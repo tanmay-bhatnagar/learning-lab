@@ -1,5 +1,19 @@
 # Topic progress research — 20 October 2026
 
+## Updated scope after user discussion — 20 October 2026
+
+Implementation is now authorized. This section supersedes the earlier recommendations below: Tanmay rejected fixed covered/unclear/next groups, `basis` and provenance fields, and predicted next steps. Progress is a single freeform note of things actually discussed, including explicitly expressed confusion. It is topic-scoped, not a proficiency or mastery assessment.
+
+**Markdown is the editable source**, including direct filesystem edits. JSON is its automatically synchronized representation: exact fields `version`, `revision`, `updated_at`, `progress`. The model receives only compact `{"progress":"…"}` as untrusted learner context. No duplicate Markdown, metadata, categories or agenda. Reconciliation occurs on the next progress read or chat/draft request; no background watcher is needed. App editing becomes durable on explicit Save. Model drafting remains on-demand, reviewed, and never auto-saved.
+
+The earlier two-authority concern is resolved by changing authority to Markdown, not making both files independently editable. Research's existing per-file atomic replacement and lock/revision findings remain relevant, but publication order reverses: write Markdown first, then refresh the JSON cache. A JSON write failure leaves the source intact, is reported visibly, and is repaired on a subsequent read. Never restore stale Markdown from JSON. Missing Markdown means empty progress, including after external deletion; missing both files leaves existing topics untouched. Corrupt cache metadata remains a visible error rather than silently resetting revision state.
+
+A 16 KiB UTF-8 content ceiling is an implementation safety bound, replacing the earlier unapproved 2 KiB candidate. It does not claim exact token cost or that every saved note fits every configured window; normal prompt preflight must refuse insufficient space without silently cutting the note. Exact JSON projection is protected. Existing topic isolation, ordinary/extra-search freshness, concurrent writers and CV-off boundaries still apply. No external research is needed to implement these known repository patterns. External editors do not participate in the app's file lock: reconciliation detects completed edits at read/validation boundaries but cannot make arbitrary concurrent external writes transactional.
+
+The coordinator and coder will validate source/cache repair, explicit-save conflicts, external edits/deletions, exact context projection, draft call count/cancellation and UI behavior. The earlier research remains below as dated decision history, not current scope.
+
+## Original research — superseded where inconsistent
+
 Separate research record, synthesized by the coordinator from the read-only research agent (configured research role, Sol High). No application implementation is authorized by this discussion. The agent acknowledged the complete development policy and research skill; no personal topics, external research, installations or runtime experiments were needed. Current local contracts were sufficient. The user-facing discussion must contain the reasoning; this report is a durable companion, not a substitute.
 
 ## Requirements and findings

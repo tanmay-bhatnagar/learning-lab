@@ -1,5 +1,42 @@
 # Topic progress design — 20 October 2026
 
+## Approved simplified design — 20 October 2026
+
+This section supersedes the earlier proposal below. Implementation is authorized after the user's explicit simplification. One Topic progress note records only things discussed and user-expressed confusion. No structured categories, basis labels, next steps, inferred mastery, progress-entry IDs, automatic proficiency changes or conversation compaction.
+
+- `progress.md` is user-editable authoritative Markdown, preserving the body verbatim.
+- `progress.json` is synchronized automatically with exactly `version:1`, monotonic `revision`, `updated_at` and `progress` string.
+- Only compact `{"progress":"…"}` is added to topic chat. Bookkeeping and a separate Markdown attachment are excluded. Empty progress adds no block.
+- All Default/named ordinary/extra-search chat paths load the latest topic note. Extra-search snapshots include its projection digest and revalidate before later inference. It does not become indexed evidence or alter CV/proficiency access.
+- Editing via the app is saved explicitly. External Markdown edits reconcile on the next progress read, chat or draft request. No background watcher or additional model call for synchronization.
+
+### API, storage and workflow
+
+`GET /api/topics/{topic}/progress` returns the exact record, synchronizing changed Markdown under a cross-process lock. Missing both files returns version1/revision0/null timestamp/empty progress without creating progress files. Missing Markdown clears cached progress rather than resurrecting old source. Malformed cache JSON is visibly corrupt. Non-UTF-8, unsafe paths and oversized source fail visibly.
+
+`PUT /api/topics/{topic}/progress` accepts `{expected_revision,progress}` and returns the record. Reconcile external source first; stale revision returns409 and preserves the editor's draft. Same text is unchanged without a revision increment. Save Markdown atomically first, then JSON cache; cache failure is explicit and recoverable from the surviving source on the next read. Directly editing JSON is unsupported. Arbitrary external editors are not transactional participants; do not claim lock protection for their writes.
+
+`POST /api/topics/{topic}/progress/draft` accepts `{conversation_id,expected_revision,start_index,end_index,model,context_limit,think}`. Range is zero-based start-inclusive/end-exclusive saved history positions. Show a human-readable range in the editor; reject invalid ranges and incomplete selected assistant messages. Include only selected conversation text, existing progress and fresh runtime policy, not PDFs/CV/other conversations. One same-local-gateway call uses the shared model lock, buffers bounded output, requires completed provider output and validates `{progress:string}`. A per-app compiled request-scoped LangGraph owns plan/preflight/generate/validate stages and uses the existing sole invocation boundary. Drafting never writes progress or conversation messages. Return candidate plus base revision and actual range. Client Save is a separate explicit operation; no paused graph/checkpointer.
+
+One frontend Topic progress surface provides an editable Markdown textarea, Save, Refresh, Draft from this chat and Stop. Show shared-topic scope and selected message range. Generated text changes only the unsaved editor candidate after success. Errors/Stop preserve the original candidate. Revision conflicts preserve the draft and require explicit reload/reconciliation. Topic changes/unmount abort requests and stale responses cannot populate another topic. Existing activity union/guards gain savingProgress and generatingProgress.
+
+Limit content to16 KiB UTF-8 as a storage safety ceiling; do not claim exact tokens. A smaller model window may refuse chat/draft preflight before user-save/inference. No hidden truncation, ranking, agenda, automatic summarization or memory omission. Draft prompt asks for discussed content only, preserves approved existing notes unless explicitly corrected, and avoids certifying mastery. Semantic accuracy remains a model-quality validation question.
+
+### Testable checkpoints and ownership
+
+Root coordinates Git, docs and integration. Coder owns backend; coder2 owns frontend; reviewer inspects independently; tester performs isolated usage. All read the complete mandatory policy. Small reproduction/implementation/repair commits precede dependent slices, even when red.
+
+1. Pure record/projection and Markdown-source store: CAS, external sync/deletion, corruption, byte limits, safe paths and partial-cache writes.
+2. Topic read/save API with locks, domain errors and no model calls.
+3. Frontend validated API/hooks then editor integration, dirty-state/conflict/abort tests.
+4. Ordinary and extra-search protected context/freshness with exact no-metadata/no-Markdown/no-cross-topic assertions.
+5. One-call draft LangGraph with range/policy/fit, provider failure/close, Stop and no-auto-save tests.
+6. Independent audit/repairs, complete checks and real isolated end-to-end usage. Model draft quality is assessed separately from shape/schema success.
+
+The original separate design below is preserved to show the decision change; it is not a competing contract. Current implementation decisions and checkpoint evidence are recorded in a separate dated implementation note.
+
+## Original design — superseded where inconsistent
+
 ## Superseded after user discussion — 20 October 2026
 
 **Shelved; not an R1 implementation requirement.** Tanmay confirmed existing saved chat history, document context and explicit conversational directions are sufficient. No separate progress files, editor, draft workflow or injected progress context will be implemented. Do not infer what the user wants to discuss next; any future retrospective note must cover only matters already discussed. Earlier feedback also rejected `basis` fields and required user-editable Markdown to update JSON automatically if the feature were ever revived. Those corrections supersede the generated-only Markdown and fixed-category proposals below, but do not authorize a replacement feature. Preserve the earlier proposal as design history. No new research was needed: this is a product-scope decision based on explicit user feedback. Reopen only on a new user request with a demonstrated need beyond existing history and document context.
