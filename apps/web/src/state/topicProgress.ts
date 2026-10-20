@@ -57,6 +57,44 @@ export function completedTopicProgressMessageCount(messages: readonly Message[])
   return count;
 }
 
+export function defaultTopicProgressMessageRange(
+  messages: readonly Message[],
+  limit = 12,
+): { startIndex: number; endIndex: number } {
+  const endLimit = completedTopicProgressMessageCount(messages);
+  let segmentStart = 0;
+  let latestStart = 0;
+  let latestEnd = 0;
+
+  for (let index = 0; index < endLimit; index += 1) {
+    const message = messages[index];
+    const following = messages[index + 1];
+    const interrupted =
+      message?.incomplete || (message?.role === 'user' && following?.role === 'assistant' && following.incomplete);
+
+    if (interrupted) {
+      if (segmentStart < index) {
+        latestStart = segmentStart;
+        latestEnd = index;
+      }
+      segmentStart = index + 1;
+      if (message?.role === 'user' && following?.role === 'assistant' && following.incomplete) {
+        index += 1;
+        segmentStart = index + 1;
+      }
+    }
+  }
+
+  if (segmentStart < endLimit) {
+    latestStart = segmentStart;
+    latestEnd = endLimit;
+  }
+
+  if (latestEnd <= latestStart) return { startIndex: 0, endIndex: 0 };
+  const safeLimit = Number.isInteger(limit) && limit > 0 ? limit : 12;
+  return { startIndex: Math.max(latestStart, latestEnd - safeLimit), endIndex: latestEnd };
+}
+
 export function topicProgressRangeIsComplete(
   messages: readonly Message[],
   startIndex: number,

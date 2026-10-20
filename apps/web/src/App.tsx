@@ -17,7 +17,11 @@ import { MyProficiencyPanel } from './components/MyProficiencyPanel';
 import { PrerequisitePanel } from './components/PrerequisitePanel';
 import { TopicProgressPanel } from './components/TopicProgressPanel';
 import { findMapSection } from './state/documentMap';
-import { completedTopicProgressMessageCount, topicProgressRangeIsComplete } from './state/topicProgress';
+import {
+  completedTopicProgressMessageCount,
+  defaultTopicProgressMessageRange,
+  topicProgressRangeIsComplete,
+} from './state/topicProgress';
 
 export function App() {
   const state = useAppState();
@@ -152,6 +156,11 @@ export function App() {
     (focused ? 'Saved section assessment' : selectedMapSection?.title || 'Saved section assessment');
   const conversationTitle = session.conversations.find((item) => item.id === session.conversation)?.title ?? 'Default';
   const progressMessageCount = completedTopicProgressMessageCount(messages);
+  const defaultProgressRange = defaultTopicProgressMessageRange(messages);
+  const sourceConversationTitle = topicProgress.sourceRange
+    ? (session.conversations.find((item) => item.id === topicProgress.sourceRange?.conversationId)?.title ??
+      (topicProgress.sourceRange.conversationId === 'default' ? 'Default' : 'Previous conversation'))
+    : conversationTitle;
   const progressThink = thinkValue(activeModel);
   const draftThink =
     typeof progressThink === 'boolean' ||
@@ -462,9 +471,13 @@ export function App() {
                 key={`${topic}:${session.conversation}`}
                 topicName={activeTopic?.name ?? topic}
                 conversationTitle={conversationTitle}
+                sourceConversationTitle={sourceConversationTitle}
                 progress={topicProgress.candidate}
                 updatedAt={topicProgress.record?.updated_at ?? null}
                 completedMessageCount={progressMessageCount}
+                defaultStartIndex={defaultProgressRange.startIndex}
+                defaultEndIndex={defaultProgressRange.endIndex}
+                ready={topicProgress.record !== null}
                 loading={topicProgress.loading}
                 busy={busy}
                 saving={topicProgress.saving}

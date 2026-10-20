@@ -5,9 +5,13 @@ type DraftRange = { firstMessage: number; lastMessage: number };
 type Props = {
   topicName: string;
   conversationTitle: string;
+  sourceConversationTitle: string;
   progress: string;
   updatedAt: string | null;
   completedMessageCount: number;
+  defaultStartIndex: number;
+  defaultEndIndex: number;
+  ready: boolean;
   loading: boolean;
   busy: boolean;
   saving: boolean;
@@ -26,9 +30,13 @@ type Props = {
 export function TopicProgressPanel({
   topicName,
   conversationTitle,
+  sourceConversationTitle,
   progress,
   updatedAt,
   completedMessageCount,
+  defaultStartIndex,
+  defaultEndIndex,
+  ready,
   loading,
   busy,
   saving,
@@ -43,8 +51,8 @@ export function TopicProgressPanel({
   onDraft,
   onStopDraft,
 }: Props) {
-  const [firstMessage, setFirstMessage] = useState(Math.max(1, completedMessageCount - 11));
-  const [lastMessage, setLastMessage] = useState(Math.max(1, completedMessageCount));
+  const [firstMessage, setFirstMessage] = useState(defaultStartIndex + 1);
+  const [lastMessage, setLastMessage] = useState(Math.max(defaultStartIndex + 1, defaultEndIndex));
   const [rangeError, setRangeError] = useState('');
   const hasRange =
     firstMessage >= 1 &&
@@ -69,7 +77,7 @@ export function TopicProgressPanel({
               Discard changes and load latest
             </button>
           )}
-          <button type="button" className="primary" disabled={!dirty || busy || loading} onClick={onSave}>
+          <button type="button" className="primary" disabled={!ready || !dirty || busy || loading} onClick={onSave}>
             {saving ? 'Saving…' : 'Save progress'}
           </button>
         </div>
@@ -83,7 +91,7 @@ export function TopicProgressPanel({
       {!loading && updatedAt && <p className="topic-progress-saved">Saved {new Date(updatedAt).toLocaleString()}</p>}
       {sourceRange && (
         <p className="topic-progress-source">
-          Drafted from messages {sourceRange.startIndex + 1}–{sourceRange.endIndex} in {conversationTitle}.
+          Drafted from messages {sourceRange.startIndex + 1}–{sourceRange.endIndex} in {sourceConversationTitle}.
         </p>
       )}
       {dirty && <p className="topic-progress-note">Unsaved changes stay here until you save them.</p>}
@@ -103,6 +111,7 @@ export function TopicProgressPanel({
         <textarea
           aria-label="Topic progress"
           value={progress}
+          disabled={!ready}
           onChange={(event) => onChange(event.currentTarget.value)}
           placeholder="Write a plain Markdown note about discussed material, questions, or confusion."
           rows={14}
@@ -116,7 +125,7 @@ export function TopicProgressPanel({
             Uses the model and settings selected in Settings with completed messages from {conversationTitle}. Unsent
             text, files, and other conversations are not included.
           </p>
-          <p>{completedMessageCount} completed messages are available for this draft.</p>
+          <p>Use saved message numbers 1–{completedMessageCount}. Interrupted turns are excluded from the draft.</p>
         </div>
         <div className="topic-progress-range">
           <label>
@@ -127,7 +136,7 @@ export function TopicProgressPanel({
               min={1}
               max={Math.max(1, completedMessageCount)}
               value={firstMessage}
-              disabled={busy || completedMessageCount === 0}
+              disabled={!ready || busy || completedMessageCount === 0}
               onChange={(event) => setFirstMessage(Number(event.currentTarget.value))}
             />
           </label>
@@ -139,7 +148,7 @@ export function TopicProgressPanel({
               min={1}
               max={Math.max(1, completedMessageCount)}
               value={lastMessage}
-              disabled={busy || completedMessageCount === 0}
+              disabled={!ready || busy || completedMessageCount === 0}
               onChange={(event) => setLastMessage(Number(event.currentTarget.value))}
             />
           </label>
@@ -151,7 +160,7 @@ export function TopicProgressPanel({
             <button
               type="button"
               className="secondary"
-              disabled={busy || loading || !hasRange}
+              disabled={!ready || busy || loading || !hasRange}
               onClick={() => setRangeError(onDraft({ firstMessage, lastMessage }) ?? '')}
             >
               Draft from this chat
