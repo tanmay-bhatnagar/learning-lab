@@ -16,18 +16,8 @@ import { DocumentMapPanel } from './components/DocumentMapPanel';
 import { MyProficiencyPanel } from './components/MyProficiencyPanel';
 import { PrerequisitePanel } from './components/PrerequisitePanel';
 import { TopicProgressPanel } from './components/TopicProgressPanel';
-import type { Message } from './api/types';
 import { findMapSection } from './state/documentMap';
-
-function completedMessageCount(messages: Message[]): number {
-  let count = messages.length;
-  while (count > 0 && messages[count - 1]?.incomplete) {
-    const last = messages[count - 1];
-    const previous = messages[count - 2];
-    count -= last?.role === 'assistant' && previous?.role === 'user' ? 2 : 1;
-  }
-  return count;
-}
+import { completedTopicProgressMessageCount, topicProgressRangeIsComplete } from './state/topicProgress';
 
 export function App() {
   const state = useAppState();
@@ -161,7 +151,7 @@ export function App() {
     focusedImport?.section_title ||
     (focused ? 'Saved section assessment' : selectedMapSection?.title || 'Saved section assessment');
   const conversationTitle = session.conversations.find((item) => item.id === session.conversation)?.title ?? 'Default';
-  const progressMessageCount = completedMessageCount(messages);
+  const progressMessageCount = completedTopicProgressMessageCount(messages);
   const progressThink = thinkValue(activeModel);
   const draftThink =
     typeof progressThink === 'boolean' ||
@@ -320,7 +310,7 @@ export function App() {
             <WorkspaceTabs tab={tab} fileCount={files.length} onTab={setTab} />
             {topic && (
               <ConversationBar
-                key={`${topic}:${session.conversation}`}
+                key={`topic-progress:${topic}:${session.conversation}`}
                 conversations={session.conversations}
                 activeId={session.conversation}
                 disabled={session.conversationPending || !topicReady}
@@ -489,9 +479,7 @@ export function App() {
                 onDraft={({ firstMessage, lastMessage }) => {
                   const start = firstMessage - 1;
                   const end = lastMessage;
-                  const range = messages.slice(start, end);
-                  const interrupted = range.some((message) => message.incomplete);
-                  if (!range.length || interrupted) {
+                  if (!topicProgressRangeIsComplete(messages, start, end)) {
                     return 'Choose a message range that contains no interrupted answer.';
                   }
                   if (!activeModel) return 'Choose a model in Settings before creating a draft.';

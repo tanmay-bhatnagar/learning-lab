@@ -1,4 +1,5 @@
 import type { TopicProgress, TopicProgressDraft } from '../api/topicProgress';
+import type { Message } from '../api/types';
 
 export type TopicProgressSourceRange = {
   conversationId: string;
@@ -44,6 +45,39 @@ export function emptyTopicProgressEditor(topicId: string): TopicProgressEditor {
 
 export function topicProgressIsDirty(editor: TopicProgressEditor): boolean {
   return editor.candidate !== (editor.record?.progress ?? '');
+}
+
+export function completedTopicProgressMessageCount(messages: readonly Message[]): number {
+  let count = messages.length;
+  while (count > 0 && messages[count - 1]?.incomplete) {
+    const last = messages[count - 1];
+    const previous = messages[count - 2];
+    count -= last?.role === 'assistant' && previous?.role === 'user' ? 2 : 1;
+  }
+  return count;
+}
+
+export function topicProgressRangeIsComplete(
+  messages: readonly Message[],
+  startIndex: number,
+  endIndex: number,
+): boolean {
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex) || startIndex < 0 || endIndex <= startIndex) {
+    return false;
+  }
+  if (endIndex > completedTopicProgressMessageCount(messages)) return false;
+  for (let index = startIndex; index < endIndex; index += 1) {
+    const message = messages[index];
+    const following = messages[index + 1];
+    if (
+      !message ||
+      message.incomplete ||
+      (message.role === 'user' && following?.role === 'assistant' && following.incomplete)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function topicProgressEditorReducer(
