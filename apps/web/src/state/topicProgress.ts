@@ -26,7 +26,7 @@ export type TopicProgressEditorAction =
       conversationId: string;
       expectedEditRevision: number;
     }
-  | { type: 'saved'; record: TopicProgress }
+  | { type: 'saved'; record: TopicProgress; expectedEditRevision: number }
   | { type: 'failed'; message: string }
   | { type: 'clearedError' };
 
@@ -52,6 +52,12 @@ export function topicProgressEditorReducer(
 ): TopicProgressEditor {
   switch (action.type) {
     case 'loaded':
+      if (topicProgressIsDirty(editor)) {
+        return {
+          ...editor,
+          error: 'Unsaved progress changes are still here. Save or discard them before loading saved progress.',
+        };
+      }
       return {
         ...editor,
         record: action.record,
@@ -103,10 +109,11 @@ export function topicProgressEditorReducer(
       return {
         ...editor,
         record: action.record,
-        candidate: action.record.progress,
+        candidate: editor.editRevision === action.expectedEditRevision ? action.record.progress : editor.candidate,
         baseRevision: action.record.revision,
-        editRevision: editor.editRevision + 1,
-        sourceRange: null,
+        editRevision:
+          editor.editRevision === action.expectedEditRevision ? editor.editRevision + 1 : editor.editRevision,
+        sourceRange: editor.editRevision === action.expectedEditRevision ? null : editor.sourceRange,
         error: '',
       };
     case 'failed':

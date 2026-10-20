@@ -8,6 +8,9 @@ export type Activity =
   | 'managingCv'
   | 'refreshingProficiency'
   | 'savingLearnerContext'
+  | 'refreshingProgress'
+  | 'savingProgress'
+  | 'generatingProgress'
   | 'generatingPrerequisites'
   | 'importingPrerequisites'
   | 'buildingMap'
@@ -23,6 +26,9 @@ export type ActivityOp =
   | 'manageCv'
   | 'refreshProficiency'
   | 'saveLearnerContext'
+  | 'refreshProgress'
+  | 'saveProgress'
+  | 'generateProgress'
   | 'generatePrerequisites'
   | 'importPrerequisites'
   | 'selectModel'
@@ -49,6 +55,12 @@ export function activityForOp(op: ActivityOp): Activity {
       return 'refreshingProficiency';
     case 'saveLearnerContext':
       return 'savingLearnerContext';
+    case 'refreshProgress':
+      return 'refreshingProgress';
+    case 'saveProgress':
+      return 'savingProgress';
+    case 'generateProgress':
+      return 'generatingProgress';
     case 'generatePrerequisites':
       return 'generatingPrerequisites';
     case 'importPrerequisites':
