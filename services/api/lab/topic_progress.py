@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import TypedDict
 
 from lab.errors import CorruptData, InvalidInput, TooLarge
 
@@ -12,7 +12,14 @@ MAX_PROGRESS_BYTES = 16_384
 _FIELDS = {"version", "revision", "updated_at", "progress"}
 
 
-def empty_progress() -> dict[str, Any]:
+class ProgressRecord(TypedDict):
+    version: int
+    revision: int
+    updated_at: str | None
+    progress: str
+
+
+def empty_progress() -> ProgressRecord:
     """Return the default versioned progress projection without writing files."""
     return {"version": PROGRESS_VERSION, "revision": 0, "updated_at": None, "progress": ""}
 
@@ -30,7 +37,7 @@ def validate_progress_text(progress: object) -> str:
     return progress
 
 
-def validate_progress(value: object) -> dict[str, Any]:
+def validate_progress(value: object) -> ProgressRecord:
     """Validate an exact persisted projection; unsupported state fails visibly."""
     if not isinstance(value, dict) or set(value) != _FIELDS:
         raise CorruptData("Saved topic progress is unsupported or malformed.")

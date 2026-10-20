@@ -30,6 +30,7 @@ from lab.web import (
     prerequisite_imports,
     settings,
     summary_imports,
+    topic_progress,
     topics,
 )
 from lab.web.deps import AppDeps, ParserFn, ProfileParserFn, RetrieverFn, StructuredParserFn
@@ -104,6 +105,7 @@ def create_app(
     app.include_router(settings.router(deps))
     app.include_router(profile.router(deps))
     app.include_router(conversation_profile.router(deps))
+    app.include_router(topic_progress.router(deps))
     app.include_router(prerequisites.router(deps))
     app.include_router(prerequisite_imports.router(deps))
     app.include_router(topics.router(deps))

@@ -7,11 +7,11 @@ import os
 import stat
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any, Iterator
+from typing import Iterator
 
 from lab.errors import Conflict, CorruptData, Forbidden, InvalidInput, NotFound
 from lab.storage import Store, read_bytes, read_json, write_json, write_text
-from lab.topic_progress import empty_progress, validate_progress, validate_progress_text
+from lab.topic_progress import ProgressRecord, empty_progress, validate_progress, validate_progress_text
 
 _MARKDOWN_FILENAME = "progress.md"
 _JSON_FILENAME = "progress.json"
@@ -46,12 +46,12 @@ class TopicProgressStore:
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
-    def read(self, topic_id: str) -> dict[str, Any]:
+    def read(self, topic_id: str) -> ProgressRecord:
         """Read and reconcile external Markdown edits under a process-shared lock."""
         with self._locked(topic_id):
             return self._read_unlocked(topic_id)
 
-    def save(self, topic_id: str, *, progress: str, expected_revision: int) -> dict[str, Any]:
+    def save(self, topic_id: str, *, progress: str, expected_revision: int) -> ProgressRecord:
         """Compare the current revision, then publish Markdown before its repairable cache."""
         progress = validate_progress_text(progress)
         if type(expected_revision) is not int or expected_revision < 0:
@@ -82,17 +82,23 @@ class TopicProgressStore:
                 raise CorruptData(_CACHE_WRITE_ERROR) from exc
             return updated
 
-    def _read_unlocked(self, topic_id: str) -> dict[str, Any]:
+    def _read_unlocked(self, topic_id: str) -> ProgressRecord:
         markdown_path = self.store.file_path(topic_id, _MARKDOWN_FILENAME)
         json_path = self.store.file_path(topic_id, _JSON_FILENAME)
         state_exists = json_path.exists()
-        current = validate_progress(read_json(json_path, empty_progress()))
+        try:
+            stored = read_json(json_path, empty_progress())
+        except OSError as exc:
+            raise CorruptData("Topic progress projection could not be read. Check file access and try again.") from exc
+        current = validate_progress(stored)
         try:
             markdown = read_bytes(markdown_path).decode("utf-8")
         except NotFound:
             markdown = ""
         except UnicodeError as exc:
             raise CorruptData("Topic progress Markdown is not valid UTF-8; edit progress.md to repair it.") from exc
+        except OSError as exc:
+            raise CorruptData("Topic progress Markdown could not be read. Check file access and try again.") from exc
         validate_progress_text(markdown)
         if markdown == current["progress"]:
             return current
