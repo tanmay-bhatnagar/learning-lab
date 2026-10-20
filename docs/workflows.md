@@ -2,7 +2,7 @@
 
 Chat, section summaries and personalized prerequisites run as LangGraph graphs. The public HTTP and NDJSON contracts did not change: the OpenAPI schema is identical to the pre-pivot baseline, and HTTP characterization tests pin event order, saved records and traces. The [pivot plan](reports/langgraph-pivot/pivot_to_langgraph.md), [validation research](reports/langgraph-pivot/2026_10_20_langgraph_validation_research.md), [validation design](reports/langgraph-pivot/2026_10_20_langgraph_validation_design.md) and [implementation record](reports/langgraph-pivot/2026_10_20_langgraph_implementation.md) hold the decisions, deviations and verification evidence.
 
-Graphs are request-scoped: `checkpointer=None`, no LangGraph Store, no interrupts, no tools. Topic files, sessions, attempts and traces remain the only durable records. Restart/resume, approvals and retrieval tools remain roadmap work; compaction is deferred. Separate topic progress memory is shelved in favor of existing saved chat history and document context. Conversational understanding questions are now part of the [runtime learning policy](runtime_policy.md#ordinary-conversational-explanations), using normal chat without a separate mode or grading workflow.
+Graphs are request-scoped: `checkpointer=None`, no LangGraph Store, no interrupts, no tools. Topic files, sessions, attempts and traces remain the only durable records. Restart/resume, approvals and retrieval tools remain roadmap work; compaction is deferred. Topic progress is a separate topic-local editable note, not graph execution memory; its explicit draft workflow is described below. Conversational understanding questions are now part of the [runtime learning policy](runtime_policy.md#ordinary-conversational-explanations), using normal chat without a separate mode or grading workflow.
 
 ## Read these modules in order
 
@@ -137,3 +137,16 @@ The [independent audit and repairs](reports/langgraph-pivot/2026_10_20_langgraph
 HTTP owns registrations until the response takes ownership: interrupted admission clears only that request's active IDs, leaving existing domain idle recovery to mark interrupted attempts. If response construction fails, the existing family finalizer runs before the original error is re-raised. Secondary cleanup diagnostics expose exception types, not private values; prerequisite deregistration is unconditional even when cleanup raises.
 
 A late graph error after confirmed publication preserves the saved result and reports an error rather than done. This differs from an ambiguous write whose successful publication is discovered during reconciliation; that established success remains valid. Stop before request confirmation does not prove rejection: the browser preserves the incomplete turn and asks the learner to reload to check saved history. Actual HTTP rejection still restores the draft and per-turn choice.
+
+## Explicit topic progress drafting
+
+The per-app compiled [progress draft graph](../services/api/lab/workflows/topic_progress.py) has four real stages:
+
+```mermaid
+flowchart LR
+    A[Plan selected saved range] --> B[Read current note and policy; preflight]
+    B --> C[One bounded model generation]
+    C --> D[Validate unsaved progress candidate]
+```
+
+Pure range/prompt/output contracts live in [topic_progress_draft.py](../services/api/lab/topic_progress_draft.py). The HTTP adapter owns the topic lease, generation task and disconnect monitor; cleanup awaits cancellation and closes the provider. No chat messages or progress are published by drafting. Saving the reviewed candidate is a later normal application operation on the [Markdown-source store](../services/api/lab/topic_progress_store.py). This is durable domain data with request-scoped orchestration, not a graph paused on human approval. Actual revision, source/cache failure and context constraints are documented in [topic progress](topic_progress.md).
