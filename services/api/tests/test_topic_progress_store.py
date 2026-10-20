@@ -8,7 +8,7 @@ import pytest
 
 from lab.errors import Conflict, CorruptData, Forbidden, TooLarge
 from lab.storage import Store, read_json, write_json
-from lab.topic_progress import empty_progress, project_progress_context, validate_progress
+from lab.topic_progress import empty_progress, project_progress_context, validate_progress, validate_progress_text
 from lab.topic_progress_store import TopicProgressStore
 
 
@@ -55,7 +55,12 @@ def test_progress_schema_rejects_invalid_or_extra_fields(value):
 def test_progress_limit_counts_utf8_bytes():
     text = "é" * 8193
     with pytest.raises(TooLarge):
-        validate_progress({"version": 1, "revision": 0, "updated_at": None, "progress": text})
+        validate_progress_text(text)
+
+
+def test_progress_text_rejects_unencodable_unicode():
+    with pytest.raises(CorruptData):
+        validate_progress({"version": 1, "revision": 0, "updated_at": None, "progress": "\ud800"})
 
 
 def test_read_defaults_without_creating_progress_files(tmp_path):
@@ -99,6 +104,21 @@ def test_external_markdown_edits_sync_on_read_and_missing_markdown_clears_cache(
     assert progress_store.read(topic_id) == cleared
 
 
+def test_stale_save_reconciles_external_markdown_before_revision_check(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    original = progress_store.save(topic_id, progress="original", expected_revision=0)
+    markdown = store.topic(topic_id) / "progress.md"
+    markdown.write_text("external update", encoding="utf-8")
+
+    with pytest.raises(Conflict):
+        progress_store.save(topic_id, progress="stale editor", expected_revision=original["revision"])
+
+    current = progress_store.read(topic_id)
+    assert current["progress"] == "external update"
+    assert current["revision"] == original["revision"] + 1
+
+
 def test_corrupt_cache_fails_visibly_without_changing_markdown_source(tmp_path):
     store, topic_id = _topic(tmp_path)
     progress_store = TopicProgressStore(store)
@@ -122,11 +142,13 @@ def test_stale_revision_and_failed_cache_write_preserve_recoverable_source(tmp_p
     assert progress_store.read(topic_id) == saved
 
     def fail_cache_write(*_args, **_kwargs):
-        raise OSError("synthetic cache failure")
+        raise OSError("SYNTHETIC_PRIVATE_PATH cache failure")
 
     monkeypatch.setattr("lab.topic_progress_store.write_json", fail_cache_write)
-    with pytest.raises(OSError):
+    with pytest.raises(CorruptData) as error:
         progress_store.save(topic_id, progress="new markdown source", expected_revision=1)
+    assert "Refresh the progress note" in error.value.message
+    assert "SYNTHETIC_PRIVATE_PATH" not in error.value.message
     assert (store.topic(topic_id) / "progress.md").read_text(encoding="utf-8") == "new markdown source"
 
     monkeypatch.undo()
