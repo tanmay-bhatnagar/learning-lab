@@ -110,4 +110,23 @@ describe('topic progress editor state', () => {
     expect(failed.baseRevision).toBe(3);
     expect(failed.error).toBe('revision conflict');
   });
+
+  test('a save response adopts the new baseline without discarding edits made while saving', () => {
+    const loaded = topicProgressEditorReducer(emptyTopicProgressEditor('topic-a'), {
+      type: 'loaded',
+      record: saved(3, 'Saved note'),
+    });
+    const submitted = topicProgressEditorReducer(loaded, { type: 'edited', candidate: 'Submitted note' });
+    const editedAgain = topicProgressEditorReducer(submitted, { type: 'edited', candidate: 'Newer unsaved edit' });
+    const savedResponse = topicProgressEditorReducer(editedAgain, {
+      type: 'saved',
+      record: saved(4, 'Submitted note'),
+      expectedEditRevision: submitted.editRevision,
+    });
+
+    expect(savedResponse.record).toEqual(saved(4, 'Submitted note'));
+    expect(savedResponse.candidate).toBe('Newer unsaved edit');
+    expect(savedResponse.baseRevision).toBe(4);
+    expect(topicProgressIsDirty(savedResponse)).toBe(true);
+  });
 });
