@@ -1,5 +1,11 @@
 # Topic progress design — 20 October 2026
 
+## Superseded after user discussion — 20 October 2026
+
+**Shelved; not an R1 implementation requirement.** Tanmay confirmed existing saved chat history, document context and explicit conversational directions are sufficient. No separate progress files, editor, draft workflow or injected progress context will be implemented. Do not infer what the user wants to discuss next; any future retrospective note must cover only matters already discussed. Earlier feedback also rejected `basis` fields and required user-editable Markdown to update JSON automatically if the feature were ever revived. Those corrections supersede the generated-only Markdown and fixed-category proposals below, but do not authorize a replacement feature. Preserve the earlier proposal as design history. No new research was needed: this is a product-scope decision based on explicit user feedback. Reopen only on a new user request with a demonstrated need beyond existing history and document context.
+
+## Earlier proposal, retained as history
+
 Separate design record, synthesized by the coordinator from the read-only design agent (configured design role, Sol Medium). The designer read the completed [separate research](2026_10_20_topic_progress_research.md) at checkpoint `852860e` before finalizing. Both agents acknowledged the full engineering/exploration policy. No implementation, runtime experiments, model calls, installations or personal-topic access occurred. These are proposals for discussion, not an approved build plan. The main chat must explain the product behavior and tradeoffs in full.
 
 ## Agreed requirements versus proposed defaults

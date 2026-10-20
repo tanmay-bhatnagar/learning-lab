@@ -23,7 +23,7 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | Order | Work |
 | --- | --- |
 | 7–8 | Retrieval tools, tool-call validation and scoped approvals on the LangGraph workflows. |
-| 9–10 | Conversational understanding questions via runtime policy; topic progress memory and restart recovery remain pending. |
+| 9–10 | Conversational understanding questions via runtime policy; restart recovery remains pending. Separate topic progress memory is shelved. |
 | 11–12 | Full R1 acceptance demonstration, then context compaction. |
 
 The ingestion and retrieval refactor and the subsequent functional-design refactor are implemented. The 1 October [architecture review](../../docs/reports/architecture/architecture-review.md) records their findings and design; current ownership and conventions are in [architecture](../../docs/architecture.md) and [engineering](../../docs/engineering.md). Completed handoff and task-brief files were removed on 3 October at Tanmay's request. Coding experiments, web research, full multimodal support and Jetson hosting belong to later releases. The 107-PDF parser comparison remains deferred until Tanmay explicitly requests it.
@@ -65,3 +65,7 @@ The [post-implementation audit](../../docs/reports/langgraph-pivot/2026_10_20_la
 ### Conversational learning — 20 October 2026
 
 Tanmay replaced the proposed separate understanding-check mode with ordinary conversational teaching: explanations end with one short relevant question, subsequent answers receive constructive corrections, and skipped answers never block progress. There are no grades or automatic My proficiency changes. Policy delivery is verified, but actual Qwen 4B checks still show multiple questions and contradictory corrections; teaching-quality acceptance remains open. See the [runtime policy and dated decision record](../../docs/runtime_policy.md#ordinary-conversational-explanations). The older audit above records the earlier roadmap; durable progress memory and restart recovery remain pending, and compaction is deferred.
+
+### Topic progress scope decision — 20 October 2026
+
+Tanmay confirmed existing saved chat history, document context and conversational directions are sufficient; separate progress memory is removed from the current R1 build scope. Do not infer future discussion plans. The [superseded design](../../docs/reports/topic-progress/2026_10_20_topic_progress_design.md) preserves the proposal and subsequent corrections; no application implementation occurred. Older pending-progress references above remain historical.
