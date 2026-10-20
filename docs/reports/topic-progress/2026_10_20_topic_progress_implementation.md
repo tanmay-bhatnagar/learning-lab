@@ -22,3 +22,9 @@ The initial raw-OSError test expectation is not the final error contract. A16KiB
 ## Remaining verification
 
 Storage/API repairs, all chat context/freshness paths, draft provider/disconnect lifecycle, UI abort/conflict/dirty state, full tests/static/build, independent review and isolated actual usage remain pending. Schema success is not evidence of draft factual quality. Subsequent checkpoints must record these results before completion.
+
+## Storage and transport checkpoint
+
+Backend coder selected the existing topic path/atomic write and `fcntl.flock` patterns over a new transactional directory format. At `359fbd5`,38 focused storage/profile tests pass with engineering/Ruff/format; the store now reconciles external Markdown before CAS, preserves verbatim source, clears deleted source, and raises an actionable domain error if the JSON cache update fails. Independent-process competing saves are tested. This proves the specified repair contract, not arbitrary external-editor transactional behavior. Routes, prompt integration and model drafting are still unverified.
+
+Frontend `f11e461` red loop was repaired in `471ea50`: save validation now rejects its Promise rather than throwing before return.21 focused API tests, ESLint, Prettier and TypeScript pass. Strict JSON response/range/revision validators are in place. Hook/editor lifecycle tests are the next frontend slice. No extra inference is introduced by transport or storage.
