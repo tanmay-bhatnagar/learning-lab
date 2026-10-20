@@ -6,7 +6,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 
 | Feature folder | Saved records |
 | --- | --- |
-| [Topic Progress](topic-progress/) | Separate [20 October research](topic-progress/2026_10_20_topic_progress_research.md) and [design](topic-progress/2026_10_20_topic_progress_design.md), preserving superseded proposals; [implementation checkpoints](topic-progress/2026_10_20_topic_progress_implementation.md), in progress. |
+| [Topic Progress](topic-progress/) | Separate [20 October research](topic-progress/2026_10_20_topic_progress_research.md) and [design](topic-progress/2026_10_20_topic_progress_design.md), preserving superseded proposals; [20 October implementation checkpoints](topic-progress/2026_10_20_topic_progress_implementation.md) and [21 October continuation](topic-progress/2026_10_21_topic_progress_implementation.md), in progress. |
 | [Document Map](document-map/) | [Original consolidated research/design plan](document-map/2026_10_05_document_map_plan.md), [regenerated plan](document-map/2026_10_05_document_map_plan_regenerated.md), [implementation decisions and validation](document-map/2026_10_05_document_map_implementation.md) |
 | [Personalized Prerequisites](personalized-prerequisites/) | Separate [research](personalized-prerequisites/2026_10_12_personalized_prerequisites_research.md) and [design](personalized-prerequisites/2026_10_12_personalized_prerequisites_design.md) reports, plus [consolidated plan](personalized-prerequisites/2026_10_12_personalized_prerequisites_plan.md) and [12 October implementation checkpoints](personalized-prerequisites/2026_10_12_personalized_prerequisites_implementation.md) and [13 October continuation](personalized-prerequisites/2026_10_13_personalized_prerequisites_implementation.md) |
 | [Evidence Retrieval](evidence-retrieval/) | Separate [research](evidence-retrieval/2026_10_15_evidence_retrieval_research.md) and [design](evidence-retrieval/2026_10_15_evidence_retrieval_design.md), plus [consolidated discussion/decisions](evidence-retrieval/2026_10_15_evidence_retrieval_discussion.md); [16 October implementation checkpoints](evidence-retrieval/2026_10_16_evidence_retrieval_implementation.md) and [18 October continuation](evidence-retrieval/2026_10_18_evidence_retrieval_implementation.md) and [19 October implementation, review and end-to-end verification](evidence-retrieval/2026_10_19_evidence_retrieval_implementation.md) |
@@ -17,7 +17,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 | [Parser Skills](parser-skills/) | [Parser-skill provenance and review](parser-skills/skills-review.md) |
 | [Foundation](foundation/) | [Initial foundation validation and follow-ups](foundation/validation.md) |
 
-These are 29 durable reports. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
+These are 30 durable reports. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
 
 ## Older local reports
 
