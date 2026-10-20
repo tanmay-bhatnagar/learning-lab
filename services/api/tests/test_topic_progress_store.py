@@ -134,6 +134,19 @@ def test_deleted_json_cache_cannot_reuse_revision_and_accept_stale_editor(tmp_pa
     assert progress_store.read(topic_id)["progress"] == "version two"
 
 
+def test_cache_loss_allocates_fresh_revision_when_markdown_is_empty(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    first = progress_store.save(topic_id, progress="nonempty", expected_revision=0)
+    cleared = progress_store.save(topic_id, progress="", expected_revision=first["revision"])
+    (store.topic(topic_id) / "progress.json").unlink()
+
+    rebuilt = progress_store.read(topic_id)
+
+    assert rebuilt["progress"] == ""
+    assert rebuilt["revision"] > cleared["revision"]
+
+
 def test_deleting_both_public_files_does_not_reset_revision(tmp_path):
     store, topic_id = _topic(tmp_path)
     progress_store = TopicProgressStore(store)
@@ -146,6 +159,53 @@ def test_deleting_both_public_files_does_not_reset_revision(tmp_path):
 
     assert current["progress"] == ""
     assert current["revision"] > saved["revision"]
+
+
+def test_read_bootstraps_anchor_for_existing_json_before_cache_removal(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    topic_path = store.topic(topic_id)
+    cached = {"version": 1, "revision": 7, "updated_at": "2026-10-20T12:00:00+00:00", "progress": "legacy"}
+    (topic_path / "progress.md").write_text("legacy", encoding="utf-8")
+    write_json(topic_path / "progress.json", cached)
+
+    assert progress_store.read(topic_id) == cached
+    (topic_path / "progress.json").unlink()
+    rebuilt = progress_store.read(topic_id)
+
+    assert rebuilt["progress"] == "legacy"
+    assert rebuilt["revision"] > cached["revision"]
+
+
+def test_corrupt_revision_anchor_fails_visibly(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    lock_path = store.topic(topic_id) / ".topic-progress.lock"
+    lock_path.write_bytes(b"not-a-revision\n")
+
+    with pytest.raises(CorruptData):
+        progress_store.read(topic_id)
+
+
+def test_revision_is_reserved_before_markdown_publication_and_not_rolled_back(tmp_path, monkeypatch):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    topic_path = store.topic(topic_id)
+    lock_path = topic_path / ".topic-progress.lock"
+
+    def fail_source_write(*_args, **_kwargs):
+        assert lock_path.read_bytes() == b"1\n"
+        raise OSError("SYNTHETIC_PRIVATE_PATH")
+
+    monkeypatch.setattr("lab.topic_progress_store.write_text", fail_source_write)
+    with pytest.raises(CorruptData) as error:
+        progress_store.save(topic_id, progress="not published", expected_revision=0)
+    assert "SYNTHETIC_PRIVATE_PATH" not in error.value.message
+
+    monkeypatch.undo()
+    recovered = progress_store.read(topic_id)
+    assert recovered["progress"] == ""
+    assert recovered["revision"] > 1
 
 
 def test_corrupt_cache_fails_visibly_without_changing_markdown_source(tmp_path):
@@ -183,7 +243,9 @@ def test_stale_revision_and_failed_cache_write_preserve_recoverable_source(tmp_p
     monkeypatch.undo()
     repaired = progress_store.read(topic_id)
     assert repaired["progress"] == "new markdown source"
-    assert repaired["revision"] == 2
+    assert repaired["revision"] > 2
+    with pytest.raises(Conflict):
+        progress_store.save(topic_id, progress="stale editor", expected_revision=saved["revision"])
 
 
 def test_progress_files_reject_symlinks(tmp_path):
