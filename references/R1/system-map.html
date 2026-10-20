@@ -1609,7 +1609,7 @@ html&gt;body{padding:0}&lt;/style&gt;
       [&#x27;Shared learning policy loading&#x27;,&#x27;built&#x27;,&#x27;Read full configured AGENTS.md before each chat and summary; fail visibly&#x27;],
       [&#x27;Mac + Jetson split&#x27;,&#x27;planned&#x27;,&#x27;Decide placement after model/latency tests&#x27;]]},
     {id:&#x27;agent&#x27;, title:&#x27;Agent workflow&#x27;, status:&#x27;partial&#x27;, x:456, y:245, parts:[
-      [&#x27;LangGraph state machine&#x27;,&#x27;built&#x27;,&#x27;Request-scoped admission and execution graphs for chat, summaries and prerequisites&#x27;],
+      [&#x27;LangGraph state machine&#x27;,&#x27;built&#x27;,&#x27;Request-scoped graphs for chat, summaries, prerequisites and progress drafts&#x27;],
       [&#x27;Retrieval tools&#x27;,&#x27;planned&#x27;,&#x27;Search and read neighbouring chunks&#x27;],
       [&#x27;Tool-call validation&#x27;,&#x27;planned&#x27;,&#x27;Check schema, topic scope and limits&#x27;],
       [&#x27;Interrupt &amp; approval&#x27;,&#x27;planned&#x27;,&#x27;Pause before actions outside the topic&#x27;],
@@ -1617,16 +1617,16 @@ html&gt;body{padding:0}&lt;/style&gt;
     {id:&#x27;learning&#x27;, title:&#x27;Learning functions&#x27;, status:&#x27;partial&#x27;, x:236, y:245, parts:[
       [&#x27;Explain &amp; investigate&#x27;,&#x27;partial&#x27;,&#x27;Grounded chat with optional extra document search; agent tools remain&#x27;],
       [&#x27;Map the material&#x27;,&#x27;built&#x27;,&#x27;On-demand sections, cited summaries and personalized prerequisites&#x27;],
-      [&#x27;Check understanding&#x27;,&#x27;planned&#x27;,&#x27;Ask, assess, hint, save attempts&#x27;],
+      [&#x27;Learning dialogue&#x27;,&#x27;partial&#x27;,&#x27;One constructive question through runtime policy; model consistency remains imperfect&#x27;],
       [&#x27;Coding experiments&#x27;,&#x27;planned&#x27;,&#x27;Later release: controlled code tools&#x27;],
       [&#x27;Web research&#x27;,&#x27;planned&#x27;,&#x27;Later release: external sources with provenance&#x27;]]},
     {id:&#x27;memory&#x27;, title:&#x27;Progress &amp; quality&#x27;, status:&#x27;partial&#x27;, x:16, y:245, parts:[
       [&#x27;Saved conversations&#x27;,&#x27;built&#x27;,&#x27;Independent durable histories within each topic&#x27;],
       [&#x27;Topic learning goal&#x27;,&#x27;built&#x27;,&#x27;User-authored goal persists and informs chat&#x27;],
-      [&#x27;Progress notes&#x27;,&#x27;planned&#x27;,&#x27;Concepts covered, learner attempts and open questions&#x27;],
+      [&#x27;Topic progress&#x27;,&#x27;built&#x27;,&#x27;Editable Markdown note, synchronized JSON-only context and explicit one-call drafting&#x27;],
       [&#x27;Per-turn timing &amp; errors&#x27;,&#x27;built&#x27;,&#x27;Topic-local metadata traces and developer inspection API&#x27;],
       [&#x27;R1 acceptance demo&#x27;,&#x27;planned&#x27;,&#x27;Map, explain, check, restart, boundary tests&#x27;],
-      [&#x27;Context compaction&#x27;,&#x27;planned&#x27;,&#x27;Last: preserve facts and citation references&#x27;]]}
+      [&#x27;Context compaction&#x27;,&#x27;planned&#x27;,&#x27;Deferred: compare known approaches before choosing&#x27;]]}
   ];
   const NS=&#x27;http://www.w3.org/2000/svg&#x27;;
   const overview=root.querySelector(&#x27;#lab-map-overview&#x27;);

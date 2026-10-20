@@ -1,6 +1,6 @@
 # Architecture and ownership
 
-Current implementation on `dev` as of 20 October 2026: chat, section summaries and prerequisites run as request-scoped LangGraph workflows ([study path](workflows.md)), including optional per-message extra document search. See the [interactive R1 map](../references/R1/system-map.html) for the system and its planned blocks, and the [R1 snapshot](../references/R1/README.md) for validation and remaining work.
+Current implementation on `dev` as of 20 October 2026: chat, section summaries, prerequisites and explicit topic-progress drafts run as request-scoped LangGraph workflows ([study path](workflows.md)), including optional per-message extra document search. See the [interactive R1 map](../references/R1/system-map.html) for the system and its planned blocks, and the [R1 snapshot](../references/R1/README.md) for validation and remaining work.
 
 ## Runtime path
 
@@ -8,7 +8,7 @@ Current implementation on `dev` as of 20 October 2026: chat, section summaries a
 
 A PDF upload follows a separate path: `browser → topic API → parser → bounded chunks and assets → topic SQLite index`. Selected MarkItDown and AnyDoc files use their Markdown as an unindexed chat attachment. Docling is the default structured parser.
 
-The API app owns one model-generation lock shared by embedding, chat, section-summary and prerequisite generation, keeping local model use serialized for bounded memory. Parsed artifact writes are atomic per file; the complete set of derived files is not transactional, and a failed parse can leave partial derived artifacts.
+The API app owns one model-generation lock shared by embedding, chat, section-summary, prerequisite and progress-draft generation, keeping local model use serialized for bounded memory. Parsed artifact writes are atomic per file; the complete set of derived files is not transactional, and a failed parse can leave partial derived artifacts.
 
 | Location | Owns |
 | --- | --- |
@@ -77,4 +77,4 @@ The shared FinalizedStreamingResponse observes disconnect during silent generati
 
 ## Topic progress modules
 
-[topic_progress.py](../services/api/lab/topic_progress.py) owns pure exact-record validation and compact JSON projection. [topic_progress_store.py](../services/api/lab/topic_progress_store.py) synchronizes editable topic-local Markdown into a revision-checked JSON cache under a cross-process lock with a durable revision anchor. [topic_progress_draft.py](../services/api/lab/topic_progress_draft.py) owns pure selected-range/full-prompt planning and strict output validation. [workflows/topic_progress.py](../services/api/lab/workflows/topic_progress.py) runs explicit plan/preflight/generate/validate stages through the sole graph invocation boundary; [web/topic_progress.py](../services/api/lab/web/topic_progress.py) owns HTTP resource/disconnect lifetime. The graph compiles once per app; the later explicit save is independent of generation. The frontend editor composes a pure reducer and abortable hook. See [topic progress](topic_progress.md) for failure semantics and limits. Full integration/actual verification status remains in dated implementation notes.
+[topic_progress.py](../services/api/lab/topic_progress.py) owns pure exact-record validation and compact JSON projection. [topic_progress_store.py](../services/api/lab/topic_progress_store.py) synchronizes editable topic-local Markdown into a revision-checked JSON cache under a cross-process lock with a durable revision anchor. [topic_progress_draft.py](../services/api/lab/topic_progress_draft.py) owns pure selected-range/full-prompt planning and strict output validation. [workflows/topic_progress.py](../services/api/lab/workflows/topic_progress.py) runs explicit plan/preflight/generate/validate stages through the sole graph invocation boundary; [web/topic_progress.py](../services/api/lab/web/topic_progress.py) owns HTTP resource/disconnect lifetime. The graph compiles once per app; the later explicit save is independent of generation. The frontend editor composes a pure reducer and abortable hook. See [topic progress](topic_progress.md) for failure semantics and limits. Full integration/actual verification and limits are recorded in dated implementation notes.

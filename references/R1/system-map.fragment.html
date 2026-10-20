@@ -70,7 +70,7 @@
       ['Shared learning policy loading','built','Read full configured AGENTS.md before each chat and summary; fail visibly'],
       ['Mac + Jetson split','planned','Decide placement after model/latency tests']]},
     {id:'agent', title:'Agent workflow', status:'partial', x:456, y:245, parts:[
-      ['LangGraph state machine','built','Request-scoped admission and execution graphs for chat, summaries and prerequisites'],
+      ['LangGraph state machine','built','Request-scoped graphs for chat, summaries, prerequisites and progress drafts'],
       ['Retrieval tools','planned','Search and read neighbouring chunks'],
       ['Tool-call validation','planned','Check schema, topic scope and limits'],
       ['Interrupt & approval','planned','Pause before actions outside the topic'],
@@ -78,16 +78,16 @@
     {id:'learning', title:'Learning functions', status:'partial', x:236, y:245, parts:[
       ['Explain & investigate','partial','Grounded chat with optional extra document search; agent tools remain'],
       ['Map the material','built','On-demand sections, cited summaries and personalized prerequisites'],
-      ['Check understanding','planned','Ask, assess, hint, save attempts'],
+      ['Learning dialogue','partial','One constructive question through runtime policy; model consistency remains imperfect'],
       ['Coding experiments','planned','Later release: controlled code tools'],
       ['Web research','planned','Later release: external sources with provenance']]},
     {id:'memory', title:'Progress & quality', status:'partial', x:16, y:245, parts:[
       ['Saved conversations','built','Independent durable histories within each topic'],
       ['Topic learning goal','built','User-authored goal persists and informs chat'],
-      ['Progress notes','planned','Concepts covered, learner attempts and open questions'],
+      ['Topic progress','built','Editable Markdown note, synchronized JSON-only context and explicit one-call drafting'],
       ['Per-turn timing & errors','built','Topic-local metadata traces and developer inspection API'],
       ['R1 acceptance demo','planned','Map, explain, check, restart, boundary tests'],
-      ['Context compaction','planned','Last: preserve facts and citation references']]}
+      ['Context compaction','planned','Deferred: compare known approaches before choosing']]}
   ];
   const NS='http://www.w3.org/2000/svg';
   const overview=root.querySelector('#lab-map-overview');

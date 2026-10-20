@@ -23,8 +23,8 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | Order | Work |
 | --- | --- |
 | 7–8 | Retrieval tools, tool-call validation and scoped approvals on the LangGraph workflows. |
-| 9–10 | Conversational understanding questions via runtime policy; restart recovery remains pending. Separate topic progress memory is shelved. |
-| 11–12 | Full R1 acceptance demonstration, then context compaction. |
+| 9–10 | Conversational questions and topic progress are implemented; reliable workflow restart recovery remains pending. |
+| 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
 
 The ingestion and retrieval refactor and the subsequent functional-design refactor are implemented. The 1 October [architecture review](../../docs/reports/architecture/architecture-review.md) records their findings and design; current ownership and conventions are in [architecture](../../docs/architecture.md) and [engineering](../../docs/engineering.md). Completed handoff and task-brief files were removed on 3 October at Tanmay's request. Coding experiments, web research, full multimodal support and Jetson hosting belong to later releases. The 107-PDF parser comparison remains deferred until Tanmay explicitly requests it.
 
@@ -69,3 +69,7 @@ Tanmay replaced the proposed separate understanding-check mode with ordinary con
 ### Topic progress scope decision — 20 October 2026
 
 Tanmay confirmed existing saved chat history, document context and conversational directions are sufficient; separate progress memory is removed from the current R1 build scope. Do not infer future discussion plans. The [superseded design](../../docs/reports/topic-progress/2026_10_20_topic_progress_design.md) preserves the proposal and subsequent corrections; no application implementation occurred. Older pending-progress references above remain historical.
+
+### Topic progress completion — 21 October 2026
+
+The latest user-approved simplified design supersedes the earlier shelved scope: topic-local editable `progress.md`, automatically synchronized exact four-field `progress.json`, and only compact `{"progress":"…"}` supplied to learning chat. Explicit edits/saves and one-call on-demand draft generation share the current local model; no fixed categories, inferred mastery, agenda or automatic proficiency mutation. The [module walkthrough](../../docs/topic_progress.md) and [completion evidence](../../docs/reports/topic-progress/2026_10_21_topic_progress_implementation.md) cover source/cache recovery, scope, context protection and limits.922backendtests plus21subtests,260webtests and static/build gates pass; actual isolated UI/local-model use verifies manual save, same-topic sharing/other-topic exclusion, external Markdown sync, unsaved draft, Stop/reuse and reload. Durable graph restart/approvals remain separate, and compaction stays deferred.
