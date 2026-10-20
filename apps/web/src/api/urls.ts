@@ -23,6 +23,10 @@ export const retrievalTracePath = (topic: string) => `${topicPath(topic)}/retrie
 
 export const learningGoalPath = (topic: string) => `${topicPath(topic)}/learning-goal`;
 
+export const topicProgressPath = (topic: string) => `${topicPath(topic)}/progress`;
+
+export const topicProgressDraftPath = (topic: string) => `${topicProgressPath(topic)}/draft`;
+
 export const topicMessagesPath = (topic: string) => `${topicPath(topic)}/messages`;
 
 export const topicFilesPath = (topic: string) => `${topicPath(topic)}/files`;

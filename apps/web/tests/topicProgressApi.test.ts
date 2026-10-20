@@ -22,6 +22,19 @@ describe('topic progress API', () => {
     expect(topicProgressSchema.safeParse({ ...emptyProgress, unrecognized: true }).success).toBe(false);
   });
 
+  test('rejects a progress body over the storage byte limit before making a request', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      saveTopicProgress('topic-a', {
+        expected_revision: 0,
+        progress: 'é'.repeat(8_193),
+      }),
+    ).rejects.toThrow(/UTF-8 bytes/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test('GET encodes the topic path and returns the server record', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(emptyProgress));
     vi.stubGlobal('fetch', fetchMock);
@@ -95,5 +108,37 @@ describe('topic progress API', () => {
       context_limit: 8192,
       think: false,
     });
+  });
+
+  test('rejects an empty range before sending and refuses a draft for another range or revision', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ revision: 3, progress: 'Candidate', start_index: 1, end_index: 6 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      draftTopicProgress('topic-a', {
+        conversation_id: 'default',
+        expected_revision: 4,
+        start_index: 2,
+        end_index: 2,
+        model: 'local-model',
+        context_limit: 8192,
+        think: null,
+      }),
+    ).rejects.toThrow(/range must not be empty/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(
+      draftTopicProgress('topic-a', {
+        conversation_id: 'default',
+        expected_revision: 4,
+        start_index: 2,
+        end_index: 7,
+        model: 'local-model',
+        context_limit: 8192,
+        think: null,
+      }),
+    ).rejects.toThrow(/does not match its selected history range/i);
   });
 });
