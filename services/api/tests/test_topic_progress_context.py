@@ -107,3 +107,68 @@ def test_progress_present_after_capture_invalidates_absent_snapshot(tmp_path):
     (deps.store.topic(topic) / "progress.md").write_text("New externally saved discussion.", encoding="utf-8")
     with pytest.raises(Conflict, match="progress"):
         revalidate_evidence_snapshot(captured.snapshot, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "action",
+    ['{"action":"search_selected","answer":"","source_labels":[],"query":"calibration"}', "invalid action"],
+)
+def test_extra_search_final_and_invalid_fallback_keep_progress_json(tmp_path, action):
+    model = EvidenceModel([action])
+    app = _app(tmp_path, model)
+    client = TestClient(app)
+    topic = client.post("/api/topics", json={"name": "Synthetic final context"}).json()["id"]
+    note = "Discussed calibration without claiming mastery."
+    client.put(f"/api/topics/{topic}/progress", json={"expected_revision": 0, "progress": note}).raise_for_status()
+    file_id = client.post(
+        f"/api/topics/{topic}/files",
+        files={"file": ("synthetic.pdf", b"%PDF-1.7 synthetic", "application/pdf")},
+        data={"parser": "docling"},
+    ).json()["id"]
+    response = client.post(
+        f"/api/topics/{topic}/chat",
+        json={"message": "Explain calibration", "file_ids": [file_id], "extra_search": True, "model": "local"},
+    )
+    assert response.status_code == 200
+    assert len(model.calls) == 2
+    for call in model.calls:
+        supplied = _progress_messages(call["messages"])
+        assert len(supplied) == 1
+        assert json.loads(supplied[0]["content"].split("\n", 1)[1]) == {"progress": note}
+
+
+def test_progress_change_after_decision_prevents_second_model_call(tmp_path):
+    class EditingModel(EvidenceModel):
+        markdown = None
+
+        def stream_chat(self, *args, **kwargs):
+            stream = super().stream_chat(*args, **kwargs)
+
+            async def editing_stream():
+                async for event in stream:
+                    if event.get("type") == "done":
+                        self.markdown.write_text("User changed the note during generation.", encoding="utf-8")
+                    yield event
+
+            return editing_stream()
+
+    model = EditingModel(['{"action":"search_selected","answer":"","source_labels":[],"query":"calibration"}'])
+    app = _app(tmp_path, model)
+    client = TestClient(app)
+    topic = client.post("/api/topics", json={"name": "Synthetic concurrent progress"}).json()["id"]
+    client.put(f"/api/topics/{topic}/progress", json={"expected_revision": 0, "progress": "Original discussion."})
+    model.markdown = app.state.deps.store.topic(topic) / "progress.md"
+    file_id = client.post(
+        f"/api/topics/{topic}/files",
+        files={"file": ("synthetic.pdf", b"%PDF-1.7 synthetic", "application/pdf")},
+        data={"parser": "docling"},
+    ).json()["id"]
+    response = client.post(
+        f"/api/topics/{topic}/chat",
+        json={"message": "Explain calibration", "file_ids": [file_id], "extra_search": True, "model": "local"},
+    )
+    assert response.status_code == 200
+    assert len(model.calls) == 1
+    events = [json.loads(line) for line in response.text.splitlines() if line]
+    assert any(event["type"] == "error" for event in events)
+    assert not any(event["type"] == "done" for event in events)
