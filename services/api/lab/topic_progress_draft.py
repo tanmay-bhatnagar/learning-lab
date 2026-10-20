@@ -25,13 +25,22 @@ def select_saved_range(messages: object, start_index: int, end_index: int) -> li
     if not isinstance(messages, list) or end_index > len(messages):
         raise InvalidInput("The selected saved conversation range is no longer available. Refresh the conversation.")
     selected: list[dict[str, str]] = []
-    for message in messages[start_index:end_index]:
+    for offset, message in enumerate(messages[start_index:end_index]):
         if not isinstance(message, dict) or message.get("role") not in {"user", "assistant"}:
             raise InvalidInput("The selected range contains an unsupported saved message.")
         if not isinstance(message.get("content"), str):
             raise InvalidInput("The selected range contains a malformed saved message.")
         if message["role"] == "assistant" and message.get("incomplete") is True:
             raise InvalidInput("The selected range contains an incomplete assistant reply.")
+        following_index = start_index + offset + 1
+        if message["role"] == "user" and following_index < len(messages):
+            following = messages[following_index]
+            if (
+                isinstance(following, dict)
+                and following.get("role") == "assistant"
+                and following.get("incomplete") is True
+            ):
+                raise InvalidInput("The selected range contains a user turn with an incomplete assistant reply.")
         selected.append({"role": message["role"], "content": message["content"]})
     return selected
 
