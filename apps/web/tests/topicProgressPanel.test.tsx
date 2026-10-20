@@ -20,6 +20,8 @@ describe('topic progress workspace panel', () => {
         'topic-a': [
           { role: 'user', content: 'I learned the basics of Python.' },
           { role: 'assistant', content: 'We discussed variables and functions.' },
+          { role: 'user', content: 'This last turn was interrupted.' },
+          { role: 'assistant', content: 'Partial answer', incomplete: true },
         ],
       },
     });
@@ -60,6 +62,7 @@ describe('topic progress workspace panel', () => {
     await user.click(screen.getByRole('button', { name: /Topic progress/i }));
 
     expect(await screen.findByRole('textbox', { name: /Topic progress/i })).toHaveValue('I know variables already.');
+    expect(screen.getByRole('spinbutton', { name: /Last message/i })).toHaveAttribute('max', '2');
     await user.clear(screen.getByRole('spinbutton', { name: /First message/i }));
     await user.type(screen.getByRole('spinbutton', { name: /First message/i }), '1');
     await user.clear(screen.getByRole('spinbutton', { name: /Last message/i }));
