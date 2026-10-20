@@ -15,7 +15,19 @@ import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { DocumentMapPanel } from './components/DocumentMapPanel';
 import { MyProficiencyPanel } from './components/MyProficiencyPanel';
 import { PrerequisitePanel } from './components/PrerequisitePanel';
+import { TopicProgressPanel } from './components/TopicProgressPanel';
+import type { Message } from './api/types';
 import { findMapSection } from './state/documentMap';
+
+function completedMessageCount(messages: Message[]): number {
+  let count = messages.length;
+  while (count > 0 && messages[count - 1]?.incomplete) {
+    const last = messages[count - 1];
+    const previous = messages[count - 2];
+    count -= last?.role === 'assistant' && previous?.role === 'user' ? 2 : 1;
+  }
+  return count;
+}
 
 export function App() {
   const state = useAppState();
@@ -106,6 +118,7 @@ export function App() {
     proficiencyCvs,
     focusedAssessment,
     prerequisiteImport,
+    topicProgress,
     runProfileActivity,
   } = state;
 
@@ -148,6 +161,7 @@ export function App() {
     focusedImport?.section_title ||
     (focused ? 'Saved section assessment' : selectedMapSection?.title || 'Saved section assessment');
   const conversationTitle = session.conversations.find((item) => item.id === session.conversation)?.title ?? 'Default';
+  const progressMessageCount = completedMessageCount(messages);
 
   const meter = contextMeter(context, settings);
   const bannerMessage = [error, migrationError, storageError].filter(Boolean).join(' ');
@@ -445,6 +459,45 @@ export function App() {
                   }}
                 />
               </>
+            ) : tab === 'progress' ? (
+              <TopicProgressPanel
+                key={`${topic}:${session.conversation}`}
+                topicName={activeTopic?.name ?? topic}
+                conversationTitle={conversationTitle}
+                progress={topicProgress.candidate}
+                updatedAt={topicProgress.record?.updated_at ?? null}
+                completedMessageCount={progressMessageCount}
+                loading={topicProgress.loading}
+                busy={busy}
+                saving={topicProgress.saving}
+                drafting={topicProgress.drafting}
+                dirty={topicProgress.dirty}
+                error={topicProgress.error}
+                sourceRange={topicProgress.sourceRange}
+                onChange={topicProgress.edit}
+                onSave={() => void topicProgress.save()}
+                onRefresh={() => void topicProgress.refresh()}
+                onDiscardAndRefresh={() => void topicProgress.refresh({ discardCandidate: true })}
+                onDraft={({ firstMessage, lastMessage }) => {
+                  const start = firstMessage - 1;
+                  const end = lastMessage;
+                  const range = messages.slice(start, end);
+                  const interrupted = range.some((message) => message.incomplete);
+                  if (!range.length || interrupted) {
+                    return 'Choose a message range that contains no interrupted answer.';
+                  }
+                  if (!activeModel) return 'Choose a model in Settings before creating a draft.';
+                  void topicProgress.draft({
+                    startIndex: start,
+                    endIndex: end,
+                    model: activeModel.id,
+                    contextLimit: settings.context_limit,
+                    think: thinkValue(activeModel) ?? null,
+                  });
+                  return null;
+                }}
+                onStopDraft={topicProgress.cancelDraft}
+              />
             ) : (
               <ChatPanel
                 messages={messages}

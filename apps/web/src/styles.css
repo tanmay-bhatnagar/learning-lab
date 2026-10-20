@@ -2085,3 +2085,102 @@ main {
   align-items: center;
   gap: 0.4rem;
 }
+
+.topic-progress-panel {
+  width: min(100% - 3rem, 900px);
+  margin: 1.5rem auto 3rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border, #dce4d2);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.topic-progress-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+.topic-progress-header h2,
+.topic-progress-draft h3 {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--ink, #293123);
+}
+.topic-progress-header p,
+.topic-progress-draft p {
+  max-width: 62ch;
+  color: var(--muted, #687260);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.topic-progress-actions,
+.topic-progress-range {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.topic-progress-field {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 1.25rem;
+  color: var(--ink, #293123);
+  font-weight: 600;
+}
+.topic-progress-field textarea {
+  width: 100%;
+  min-height: 17rem;
+  resize: vertical;
+  border: 1px solid var(--border, #dce4d2);
+  border-radius: 8px;
+  padding: 0.85rem;
+  color: var(--ink, #293123);
+  background: var(--surface, #fff);
+  font:
+    0.95rem/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.topic-progress-draft {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border, #dce4d2);
+}
+.topic-progress-range {
+  align-items: flex-end;
+  margin-top: 0.75rem;
+}
+.topic-progress-range label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted, #687260);
+  font-size: 0.8rem;
+}
+.topic-progress-range input {
+  width: 7rem;
+}
+.topic-progress-saved,
+.topic-progress-source,
+.topic-progress-note,
+.topic-progress-status {
+  color: var(--muted, #687260);
+  font-size: 0.82rem;
+}
+.topic-progress-error {
+  color: #a24735;
+  font-size: 0.9rem;
+}
+@media (max-width: 760px) {
+  .topic-progress-panel {
+    width: calc(100% - 1.5rem);
+    margin: 0.75rem auto 2rem;
+    padding: 1rem;
+  }
+  .topic-progress-header {
+    flex-direction: column;
+  }
+  .topic-progress-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+}

@@ -20,13 +20,14 @@ import { useLearnerContext } from './useLearnerContext';
 import { useFocusedAssessment } from './useFocusedAssessment';
 import { usePrerequisiteImport } from './usePrerequisiteImport';
 import { usePrerequisites } from './usePrerequisites';
+import { useTopicProgress } from './useTopicProgress';
 import { cvOriginalUrl } from '../api/profile';
 import { adaptProficiencyEntries } from '../domain/proficiency';
 import { useSidebarDefault, useTopicSidebarClose, useWindowDragGuards } from './useWindowEffects';
 
 export function useAppState() {
   const [page, setPage] = useState<'workspace' | 'settings' | 'proficiency'>('workspace');
-  const [tab, setTab] = useState<'chat' | 'files' | 'trace' | 'map'>('chat');
+  const [tab, setTab] = useState<'chat' | 'files' | 'trace' | 'map' | 'progress'>('chat');
   const [newTopic, setNewTopic] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<LabFile | null>(null);
@@ -47,6 +48,12 @@ export function useAppState() {
   const learnerContext = useLearnerContext({
     topicId: bootstrap.topic && session.topicReady && !session.conversationPending ? bootstrap.topic : null,
     conversationId: bootstrap.topic && session.topicReady && !session.conversationPending ? session.conversation : null,
+    activity: activityApi.activity,
+    activityApi,
+  });
+  const topicProgress = useTopicProgress({
+    topicId: bootstrap.topic && session.topicReady ? bootstrap.topic : null,
+    conversationId: session.topicReady && !session.conversationPending ? session.conversation : null,
     activity: activityApi.activity,
     activityApi,
   });
@@ -279,6 +286,7 @@ export function useAppState() {
     prerequisiteImport,
     proficiency,
     learnerContext,
+    topicProgress,
     proficiencyEntries,
     proficiencyCvs,
     runProfileActivity,

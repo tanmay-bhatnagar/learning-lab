@@ -1,6 +1,6 @@
-import { FileText, Map, MessageSquare, ScanSearch } from 'lucide-react';
+import { FileText, Map, MessageSquare, ScanSearch, ScrollText } from 'lucide-react';
 
-type Tab = 'chat' | 'files' | 'trace' | 'map';
+type Tab = 'chat' | 'files' | 'trace' | 'map' | 'progress';
 
 type Props = {
   tab: Tab;
@@ -22,6 +22,9 @@ export function WorkspaceTabs({ tab, fileCount, onTab }: Props) {
       </button>
       <button className={tab === 'map' ? 'active' : ''} onClick={() => onTab('map')}>
         <Map size={16} /> Map
+      </button>
+      <button className={tab === 'progress' ? 'active' : ''} onClick={() => onTab('progress')}>
+        <ScrollText size={16} /> Topic progress
       </button>
     </div>
   );
