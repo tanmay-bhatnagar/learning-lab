@@ -34,6 +34,7 @@ from lab.web import (
     topics,
 )
 from lab.web.deps import AppDeps, ParserFn, ProfileParserFn, RetrieverFn, StructuredParserFn
+from lab.workflows.topic_progress import compile_topic_progress_graph
 from lab.web.middleware import UploadBodyLimit, browser_boundary_middleware
 
 
@@ -75,6 +76,7 @@ def create_app(
         structured_parser=structured_parser,
         retriever=retriever,
         parser_map=parser_map,
+        topic_progress_draft_graph=compile_topic_progress_graph(),
     )
 
     @asynccontextmanager

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from lab.config import AppConfig
 from lab.contracts import FileRecord, IndexedChunk, ModelGateway, StoreProtocol
@@ -13,6 +14,11 @@ from lab.models import OllamaGateway
 from lab.storage import Store
 from lab.profile_store import ProfileStore
 from lab.workflows.runtime import ActiveRuns
+
+if TYPE_CHECKING:
+    from langgraph.graph.state import CompiledStateGraph
+
+    from lab.workflows.topic_progress import TopicProgressDraftContext, TopicProgressState
 
 ParserFn = Callable[[bytes, str], str]
 StructuredParserFn = Callable[..., tuple[dict[str, object], list[IndexedChunk]]]
@@ -52,6 +58,9 @@ class AppDeps:
     retriever: RetrieverFn | None = None
     parser_map: dict[str, ParserFn] | None = None
     active_runs: ActiveRuns = field(default_factory=ActiveRuns)
+    topic_progress_draft_graph: CompiledStateGraph[TopicProgressState, TopicProgressDraftContext, Any, Any] | None = (
+        None
+    )
 
     def embedder(self) -> Callable[[list[str], str], Awaitable[list[list[float]]]]:
         backend = self.model_backend
