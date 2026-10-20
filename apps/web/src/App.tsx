@@ -162,6 +162,14 @@ export function App() {
     (focused ? 'Saved section assessment' : selectedMapSection?.title || 'Saved section assessment');
   const conversationTitle = session.conversations.find((item) => item.id === session.conversation)?.title ?? 'Default';
   const progressMessageCount = completedMessageCount(messages);
+  const progressThink = thinkValue(activeModel);
+  const draftThink =
+    typeof progressThink === 'boolean' ||
+    progressThink === 'low' ||
+    progressThink === 'medium' ||
+    progressThink === 'high'
+      ? progressThink
+      : null;
 
   const meter = contextMeter(context, settings);
   const bannerMessage = [error, migrationError, storageError].filter(Boolean).join(' ');
@@ -492,7 +500,7 @@ export function App() {
                     endIndex: end,
                     model: activeModel.id,
                     contextLimit: settings.context_limit,
-                    think: thinkValue(activeModel) ?? null,
+                    think: draftThink,
                   });
                   return null;
                 }}

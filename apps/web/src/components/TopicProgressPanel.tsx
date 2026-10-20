@@ -43,8 +43,8 @@ export function TopicProgressPanel({
   onDraft,
   onStopDraft,
 }: Props) {
-  const [firstMessage, setFirstMessage] = useState(1);
-  const [lastMessage, setLastMessage] = useState(1);
+  const [firstMessage, setFirstMessage] = useState(Math.max(1, completedMessageCount - 11));
+  const [lastMessage, setLastMessage] = useState(Math.max(1, completedMessageCount));
   const [rangeError, setRangeError] = useState('');
   const hasRange =
     firstMessage >= 1 &&
@@ -104,7 +104,7 @@ export function TopicProgressPanel({
           aria-label="Topic progress"
           value={progress}
           onChange={(event) => onChange(event.currentTarget.value)}
-          placeholder="Write a concise Markdown note about what you have learned in this topic."
+          placeholder="Write a plain Markdown note about discussed material, questions, or confusion."
           rows={14}
         />
       </label>

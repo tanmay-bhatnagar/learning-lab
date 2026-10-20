@@ -63,10 +63,10 @@ describe('topic progress workspace panel', () => {
 
     expect(await screen.findByRole('textbox', { name: /Topic progress/i })).toHaveValue('I know variables already.');
     expect(screen.getByRole('spinbutton', { name: /Last message/i })).toHaveAttribute('max', '2');
+    expect(screen.getByRole('spinbutton', { name: /First message/i })).toHaveValue(1);
+    expect(screen.getByRole('spinbutton', { name: /Last message/i })).toHaveValue(2);
     await user.clear(screen.getByRole('spinbutton', { name: /First message/i }));
     await user.type(screen.getByRole('spinbutton', { name: /First message/i }), '1');
-    await user.clear(screen.getByRole('spinbutton', { name: /Last message/i }));
-    await user.type(screen.getByRole('spinbutton', { name: /Last message/i }), '2');
     await user.click(screen.getByRole('button', { name: /Draft from this chat/i }));
 
     await waitFor(() =>
@@ -91,5 +91,48 @@ describe('topic progress workspace panel', () => {
       progress: 'Drafted understanding from this conversation.',
     });
     expect(progress).toMatchObject({ revision: 2, progress: 'Drafted understanding from this conversation.' });
+  });
+
+  test('does not draft a range containing the user message from an interrupted turn', async () => {
+    const fake = createFakeApi({
+      messages: {
+        'topic-a': [
+          { role: 'user', content: 'Complete question.' },
+          { role: 'assistant', content: 'Complete answer.' },
+          { role: 'user', content: 'Interrupted question.' },
+          { role: 'assistant', content: 'Partial answer.', incomplete: true },
+          { role: 'user', content: 'Later completed question.' },
+          { role: 'assistant', content: 'Later completed answer.' },
+        ],
+      },
+    });
+    let draftRequests = 0;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const path = new URL(url, 'http://test.local').pathname;
+      if (path === '/api/topics/topic-a/progress') {
+        return new Response(JSON.stringify(savedProgress(1, 'Saved note')), { status: 200 });
+      }
+      if (path === '/api/topics/topic-a/progress/draft') {
+        draftRequests += 1;
+        return new Response('{}', { status: 200 });
+      }
+      return fake.fetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Topic A' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
+    await user.click(screen.getByRole('button', { name: /Topic progress/i }));
+    await screen.findByRole('textbox', { name: /Topic progress/i });
+    await user.clear(screen.getByRole('spinbutton', { name: /First message/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /First message/i }), '3');
+    await user.clear(screen.getByRole('spinbutton', { name: /Last message/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /Last message/i }), '3');
+    await user.click(screen.getByRole('button', { name: /Draft from this chat/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/interrupted answer/i);
+    expect(draftRequests).toBe(0);
   });
 });
