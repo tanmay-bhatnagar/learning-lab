@@ -84,6 +84,12 @@ describe('topic progress workspace panel', () => {
     });
     expect(progressRequests.some((request) => request.method === 'PUT')).toBe(false);
 
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    await user.type(screen.getByRole('textbox', { name: 'Conversation title' }), 'Later chat');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Conversation' })).toHaveValue('chat-1'));
+    expect(screen.getByText('Drafted from messages 1–2 in Main chat.')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: 'Save progress' }));
     await waitFor(() => expect(progressRequests.some((request) => request.method === 'PUT')).toBe(true));
     expect(progressRequests.find((request) => request.method === 'PUT')?.body).toEqual({
@@ -134,5 +140,27 @@ describe('topic progress workspace panel', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/interrupted answer/i);
     expect(draftRequests).toBe(0);
+  });
+
+  test('keeps the editor unavailable until the initial saved note has loaded', async () => {
+    const fake = createFakeApi();
+    let releaseProgress: (() => void) | undefined;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url, 'http://test.local').pathname === '/api/topics/topic-a/progress') {
+        await new Promise<void>((resolve) => (releaseProgress = resolve));
+        return new Response(JSON.stringify(savedProgress(2, 'Loaded note')), { status: 200 });
+      }
+      return fake.fetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
+    await user.click(screen.getByRole('button', { name: /Topic progress/i }));
+
+    expect(await screen.findByRole('textbox', { name: /Topic progress/i })).toBeDisabled();
+    releaseProgress?.();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Topic progress/i })).toHaveValue('Loaded note'));
   });
 });
