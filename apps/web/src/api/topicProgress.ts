@@ -59,7 +59,7 @@ export function getTopicProgress(topicId: string, signal?: AbortSignal): Promise
   return api(topicProgressPath(topicId), topicProgressSchema, signal ? { signal } : {});
 }
 
-export function saveTopicProgress(
+export async function saveTopicProgress(
   topicId: string,
   input: TopicProgressUpdate,
   signal?: AbortSignal,
