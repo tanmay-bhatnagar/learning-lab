@@ -132,6 +132,8 @@ describe('topic progress workspace panel', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
     await user.click(screen.getByRole('button', { name: /Topic progress/i }));
     await screen.findByRole('textbox', { name: /Topic progress/i });
+    expect(screen.getByRole('spinbutton', { name: /First message/i })).toHaveValue(5);
+    expect(screen.getByRole('spinbutton', { name: /Last message/i })).toHaveValue(6);
     await user.clear(screen.getByRole('spinbutton', { name: /First message/i }));
     await user.type(screen.getByRole('spinbutton', { name: /First message/i }), '3');
     await user.clear(screen.getByRole('spinbutton', { name: /Last message/i }));

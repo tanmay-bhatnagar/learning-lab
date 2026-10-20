@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { emptyTopicProgressEditor, topicProgressEditorReducer, topicProgressIsDirty } from '../src/state/topicProgress';
+import {
+  defaultTopicProgressMessageRange,
+  emptyTopicProgressEditor,
+  topicProgressEditorReducer,
+  topicProgressIsDirty,
+} from '../src/state/topicProgress';
 import type { TopicProgress, TopicProgressDraft } from '../src/api/topicProgress';
 
 const saved = (revision: number, progress: string): TopicProgress => ({
@@ -10,6 +15,19 @@ const saved = (revision: number, progress: string): TopicProgress => ({
 });
 
 describe('topic progress editor state', () => {
+  test('defaults to the latest contiguous complete message range after an interrupted turn', () => {
+    const messages = [
+      { role: 'user', content: 'First complete question' },
+      { role: 'assistant', content: 'First complete answer' },
+      { role: 'user', content: 'Interrupted question' },
+      { role: 'assistant', content: 'Partial answer', incomplete: true },
+      { role: 'user', content: 'Later complete question' },
+      { role: 'assistant', content: 'Later complete answer' },
+    ];
+
+    expect(defaultTopicProgressMessageRange(messages)).toEqual({ startIndex: 4, endIndex: 6 });
+  });
+
   test('a loaded server record becomes the editable baseline', () => {
     const editor = topicProgressEditorReducer(emptyTopicProgressEditor('topic-a'), {
       type: 'loaded',
