@@ -35,6 +35,8 @@ from lab.query_traces import (
 )
 from lab.retrieval import evidence_messages, search
 from lab.runtime_policy import load_runtime_policy
+from lab.topic_progress import progress_context_json
+from lab.topic_progress_store import TopicProgressStore
 from lab.profile_store import ProfileStore
 from lab.storage import read_bytes, read_json
 from lab.summary_import import validated_summary_imports
@@ -82,6 +84,7 @@ class ChatAdmissionArtifacts:
     runtime_policy: str | None = None
     learner_context: dict[str, str | None] | None = None
     learning_goal: str = ""
+    topic_progress_json: str = ""
     evidence_snapshot: object | None = None
     evidence_scope: tuple[str, ...] = ()
     capture_files: list[dict[str, object]] | None = None
@@ -291,6 +294,7 @@ async def capture_snapshot_node(
     ctx.artifacts.evidence_scope = tuple(sorted(captured.snapshot.indexed_file_ids))
     context = captured.prompt_context
     ctx.artifacts.runtime_policy = str(context["runtime_policy"])
+    ctx.artifacts.topic_progress_json = str(context["topic_progress_json"])
     ctx.artifacts.learner_context = {
         "learner_context": str(context["learner_context"]),
         "cv_text": context["cv_text"],
@@ -313,6 +317,7 @@ async def capture_snapshot_node(
 async def load_context_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdmissionContext]) -> ChatAdmissionState:
     ctx = runtime.context
     ctx.artifacts.runtime_policy = load_runtime_policy(ctx.runtime_policy_path)
+    ctx.artifacts.topic_progress_json = progress_context_json(TopicProgressStore(ctx.store).read(ctx.topic_id))
     ctx.artifacts.learner_context = load_learner_context(
         ctx.store,
         ctx.profile_store,
@@ -421,6 +426,7 @@ async def build_prompt_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
         question=ctx.message,
         active_topic=ctx.topic_id,
         learning_goal=ctx.artifacts.learning_goal,
+        topic_progress_json=ctx.artifacts.topic_progress_json,
         runtime_policy=ctx.artifacts.runtime_policy,
         context_limit=ctx.context_limit,
         retrieval_record=retrieval_record,

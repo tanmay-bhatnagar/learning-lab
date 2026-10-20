@@ -62,10 +62,10 @@ def test_progress_overflow_refuses_before_saving_or_calling_model(tmp_path):
     client = TestClient(app)
     topic = client.post("/api/topics", json={"name": "Synthetic overflow"}).json()["id"]
     client.put(
-        f"/api/topics/{topic}/progress", json={"expected_revision": 0, "progress": "x" * 4000}
+        f"/api/topics/{topic}/progress", json={"expected_revision": 0, "progress": "x" * 6000}
     ).raise_for_status()
     response = client.post(
-        f"/api/topics/{topic}/chat", json={"message": "Hello", "model": "local", "context_limit": 1024}
+        f"/api/topics/{topic}/chat", json={"message": "Hello", "model": "local", "context_limit": 4096}
     )
     assert response.status_code == 422
     assert model.calls == []

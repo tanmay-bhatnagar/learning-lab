@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import TypedDict
 
@@ -69,3 +70,9 @@ def project_progress_context(value: object) -> dict[str, str] | None:
     """Return only nonempty learner-authored progress for an untrusted model context."""
     progress = validate_progress(value)["progress"]
     return {"progress": progress} if progress else None
+
+
+def progress_context_json(value: object) -> str:
+    """Serialize only the nonempty note for protected untrusted chat context."""
+    projection = project_progress_context(value)
+    return json.dumps(projection, ensure_ascii=False, separators=(",", ":")) if projection else ""

@@ -16,6 +16,8 @@ from lab.index import IndexInputError, TopicIndex
 from lab.learner_context import load_learner_context
 from lab.profile_store import ProfileStore
 from lab.runtime_policy import load_runtime_policy
+from lab.topic_progress import progress_context_json
+from lab.topic_progress_store import TopicProgressStore
 from lab.storage import Store, read_bytes, read_json
 
 _FILE_FIELDS = (
@@ -66,6 +68,7 @@ class EvidenceSnapshot:
     policy_sha256: str
     learning_goal_sha256: str
     learner_context_sha256: str
+    topic_progress_sha256: str
     selected_file_ids: frozenset[str]
     indexed_file_ids: frozenset[str]
     file_projections: tuple[str, ...]
@@ -124,6 +127,7 @@ def capture_prompt_context(
     if current_cv != (cv_id, cv_name, cv_hash):
         raise Conflict("The selected CV changed while evidence was being captured; retry the request.")
     _validate_loaded_cv(learner, cv_name=cv_name, cv_hash=cv_hash, include_cv=preferences["include_cv"])
+    progress_json = progress_context_json(TopicProgressStore(store).read(topic_id))
     snapshot = _make_snapshot(
         topic_id=topic_id,
         conversation_id=conversation_id,
@@ -134,6 +138,7 @@ def capture_prompt_context(
         policy=policy,
         goal=goal,
         learner_context=learner["learner_context"] or "",
+        topic_progress_json=progress_json,
         selected_file_ids=frozenset(selected_file_ids),
         indexed_file_ids=indexed_ids,
         file_projections=file_projections,
@@ -141,6 +146,7 @@ def capture_prompt_context(
     )
     prompt_context = {
         "runtime_policy": policy,
+        "topic_progress_json": progress_json,
         "learning_goal": goal,
         "learner_context": learner["learner_context"] or "",
         "cv_text": learner["cv_text"],
@@ -216,6 +222,12 @@ def revalidate_evidence_snapshot(
         raise Conflict(
             "The runtime policy or topic learning goal changed during evidence generation; retry the request."
         )
+
+    if (
+        _sha256(progress_context_json(TopicProgressStore(store).read(snapshot.topic_id)))
+        != snapshot.topic_progress_sha256
+    ):
+        raise Conflict("Topic progress changed during evidence generation; retry the request.")
 
     cv_id, cv_name, cv_hash = _cv_identity(profile_store, preferences["include_cv"])
     if (cv_id, cv_name, cv_hash) != (snapshot.cv_id, snapshot.cv_name, snapshot.cv_text_sha256):
@@ -387,6 +399,7 @@ def _make_snapshot(
     policy: str,
     goal: str,
     learner_context: str,
+    topic_progress_json: str,
     selected_file_ids: frozenset[str],
     indexed_file_ids: frozenset[str],
     file_projections: tuple[str, ...],
@@ -404,6 +417,7 @@ def _make_snapshot(
         "policy_sha256": _sha256(policy),
         "learning_goal_sha256": _sha256(goal),
         "learner_context_sha256": _sha256(learner_context),
+        "topic_progress_sha256": _sha256(topic_progress_json),
         "selected_file_ids": selected_file_ids,
         "indexed_file_ids": indexed_file_ids,
         "file_projections": file_projections,
