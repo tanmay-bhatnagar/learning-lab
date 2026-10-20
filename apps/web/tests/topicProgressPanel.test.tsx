@@ -1,0 +1,92 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { App } from '../src/App';
+import { createFakeApi } from './fakeApi';
+
+const savedProgress = (revision: number, progress: string) => ({
+  version: 1,
+  revision,
+  updated_at: revision ? '2026-10-20T12:30:00Z' : null,
+  progress,
+});
+
+describe('topic progress workspace panel', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('drafts from the selected saved messages, keeps the result unsaved until explicit Save', async () => {
+    const fake = createFakeApi({
+      messages: {
+        'topic-a': [
+          { role: 'user', content: 'I learned the basics of Python.' },
+          { role: 'assistant', content: 'We discussed variables and functions.' },
+        ],
+      },
+    });
+    const progressRequests: Array<{ method: string; body?: Record<string, unknown> }> = [];
+    let progress = savedProgress(1, 'I know variables already.');
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url, 'http://test.local').pathname === '/api/topics/topic-a/progress') {
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+        progressRequests.push({ method, body });
+        if (method === 'GET') return new Response(JSON.stringify(progress), { status: 200 });
+        if (method === 'PUT') {
+          progress = savedProgress(progress.revision + 1, String(body?.progress ?? ''));
+          return new Response(JSON.stringify(progress), { status: 200 });
+        }
+      }
+      if (new URL(url, 'http://test.local').pathname === '/api/topics/topic-a/progress/draft') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        progressRequests.push({ method: 'POST', body });
+        return new Response(
+          JSON.stringify({
+            revision: body.expected_revision,
+            progress: 'Drafted understanding from this conversation.',
+            start_index: body.start_index,
+            end_index: body.end_index,
+          }),
+          { status: 200 },
+        );
+      }
+      return fake.fetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Topic A' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
+    await user.click(screen.getByRole('button', { name: /Topic progress/i }));
+
+    expect(await screen.findByRole('textbox', { name: /Topic progress/i })).toHaveValue('I know variables already.');
+    await user.clear(screen.getByRole('spinbutton', { name: /First message/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /First message/i }), '1');
+    await user.clear(screen.getByRole('spinbutton', { name: /Last message/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /Last message/i }), '2');
+    await user.click(screen.getByRole('button', { name: /Draft from this chat/i }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /Topic progress/i })).toHaveValue(
+        'Drafted understanding from this conversation.',
+      ),
+    );
+    expect(progressRequests.find((request) => request.method === 'POST')?.body).toMatchObject({
+      conversation_id: 'default',
+      expected_revision: 1,
+      start_index: 0,
+      end_index: 2,
+      model: 'qwen3.5:9b-q4_K_M',
+      context_limit: 32768,
+    });
+    expect(progressRequests.some((request) => request.method === 'PUT')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Save progress' }));
+    await waitFor(() => expect(progressRequests.some((request) => request.method === 'PUT')).toBe(true));
+    expect(progressRequests.find((request) => request.method === 'PUT')?.body).toEqual({
+      expected_revision: 1,
+      progress: 'Drafted understanding from this conversation.',
+    });
+    expect(progress).toMatchObject({ revision: 2, progress: 'Drafted understanding from this conversation.' });
+  });
+});
