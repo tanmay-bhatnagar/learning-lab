@@ -49,7 +49,10 @@ describe('useTopicProgress', () => {
   });
 
   test('refresh preserves a dirty candidate unless discard is explicit', async () => {
-    vi.mocked(getTopicProgress).mockResolvedValueOnce(record(2, 'Saved')).mockResolvedValueOnce(record(3, 'Remote'));
+    vi.mocked(getTopicProgress)
+      .mockResolvedValueOnce(record(2, 'Saved'))
+      .mockResolvedValueOnce(record(3, 'Remote'))
+      .mockResolvedValueOnce(record(4, 'Latest remote'));
     const { result } = renderHook(() =>
       useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
     );
@@ -62,7 +65,7 @@ describe('useTopicProgress', () => {
     expect(result.current.baseRevision).toBe(2);
 
     await act(async () => result.current.refresh({ discardCandidate: true }));
-    expect(result.current).toMatchObject({ candidate: 'Remote', baseRevision: 3, dirty: false });
+    expect(result.current).toMatchObject({ candidate: 'Latest remote', baseRevision: 4, dirty: false });
   });
 
   test('draft captures the saved revision and range and preserves edits made while it runs', async () => {

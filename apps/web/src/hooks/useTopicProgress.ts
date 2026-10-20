@@ -3,17 +3,11 @@ import {
   draftTopicProgress,
   getTopicProgress,
   saveTopicProgress,
-  type TopicProgress,
   type TopicProgressDraftInput,
 } from '../api/topicProgress';
 import { aborted, errorText } from '../lib/errors';
 import type { Activity } from '../state/activity';
-import {
-  emptyTopicProgressEditor,
-  topicProgressEditorReducer,
-  topicProgressIsDirty,
-  type TopicProgressEditor,
-} from '../state/topicProgress';
+import { emptyTopicProgressEditor, topicProgressEditorReducer, topicProgressIsDirty } from '../state/topicProgress';
 import type { useActivity } from './useActivity';
 
 type ActivityApi = Pick<ReturnType<typeof useActivity>, 'begin' | 'end'>;
@@ -25,14 +19,18 @@ type Options = {
   activityApi: ActivityApi;
 };
 
-type DraftOptions = Omit<TopicProgressDraftInput, 'conversation_id' | 'expected_revision'>;
+type DraftOptions = {
+  startIndex: number;
+  endIndex: number;
+  model: string;
+  contextLimit: number;
+  think: TopicProgressDraftInput['think'];
+};
 
 type Request = { controller: AbortController; topicId: string; conversationId?: string };
 
 export function useTopicProgress({ topicId, conversationId, activity, activityApi }: Options) {
   const [storedEditor, setStoredEditor] = useState(() => emptyTopicProgressEditor(topicId ?? ''));
-  const [loadingTarget, setLoadingTarget] = useState('');
-  const [reloadVersion, setReloadVersion] = useState(0);
   const currentEditor =
     storedEditor.topicId === (topicId ?? '') ? storedEditor : emptyTopicProgressEditor(topicId ?? '');
   const targetRef = useRef(topicId ?? '');
@@ -62,7 +60,6 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
     const controller = new AbortController();
     const request = { controller, topicId: requestTarget };
     loadRequest.current = request;
-    setLoadingTarget(requestTarget);
     void getTopicProgress(requestTarget, controller.signal)
       .then((record) => {
         if (!controller.signal.aborted && targetRef.current === requestTarget) {
@@ -76,7 +73,6 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
       })
       .finally(() => {
         if (loadRequest.current === request) loadRequest.current = null;
-        setLoadingTarget((current) => (current === requestTarget ? '' : current));
       });
 
     return () => {
@@ -85,7 +81,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
       if (saveRequest.current?.topicId === requestTarget) saveRequest.current.controller.abort();
       if (draftRequest.current?.topicId === requestTarget) draftRequest.current.controller.abort();
     };
-  }, [apply, reloadVersion, topicId]);
+  }, [apply, topicId]);
 
   useEffect(() => {
     const request = draftRequest.current;
@@ -115,7 +111,6 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
       const controller = new AbortController();
       const request = { controller, topicId: requestTarget };
       loadRequest.current = request;
-      setLoadingTarget(requestTarget);
       apply(requestTarget, { type: 'clearedError' });
       try {
         const record = await getTopicProgress(requestTarget, controller.signal);
@@ -132,7 +127,6 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
         }
       } finally {
         if (loadRequest.current === request) loadRequest.current = null;
-        setLoadingTarget((current) => (current === requestTarget ? '' : current));
         activityApi.end();
       }
     },
@@ -202,9 +196,13 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
         const result = await draftTopicProgress(
           requestTarget,
           {
-            ...options,
             conversation_id: requestConversation,
             expected_revision: snapshot.baseRevision,
+            start_index: options.startIndex,
+            end_index: options.endIndex,
+            model: options.model,
+            context_limit: options.contextLimit,
+            think: options.think,
           },
           controller.signal,
         );
@@ -239,7 +237,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
 
   const cancelDraft = useCallback(() => draftRequest.current?.controller.abort(), []);
   const editor = currentEditor;
-  const loading = !!topicId && loadingTarget === topicId;
+  const loading = !!topicId && ((!editor.record && !editor.error) || activity === 'refreshingProgress');
   return {
     record: editor.record,
     candidate: editor.candidate,
