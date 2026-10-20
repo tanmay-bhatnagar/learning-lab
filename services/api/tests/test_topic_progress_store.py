@@ -119,6 +119,35 @@ def test_stale_save_reconciles_external_markdown_before_revision_check(tmp_path)
     assert current["revision"] == original["revision"] + 1
 
 
+def test_deleted_json_cache_cannot_reuse_revision_and_accept_stale_editor(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    first = progress_store.save(topic_id, progress="version one", expected_revision=0)
+    second = progress_store.save(topic_id, progress="version two", expected_revision=first["revision"])
+    (store.topic(topic_id) / "progress.json").unlink()
+
+    repaired = progress_store.read(topic_id)
+    assert repaired["progress"] == "version two"
+    assert repaired["revision"] > second["revision"]
+    with pytest.raises(Conflict):
+        progress_store.save(topic_id, progress="stale editor", expected_revision=first["revision"])
+    assert progress_store.read(topic_id)["progress"] == "version two"
+
+
+def test_deleting_both_public_files_does_not_reset_revision(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    saved = progress_store.save(topic_id, progress="saved progress", expected_revision=0)
+    topic_path = store.topic(topic_id)
+    (topic_path / "progress.json").unlink()
+    (topic_path / "progress.md").unlink()
+
+    current = progress_store.read(topic_id)
+
+    assert current["progress"] == ""
+    assert current["revision"] > saved["revision"]
+
+
 def test_corrupt_cache_fails_visibly_without_changing_markdown_source(tmp_path):
     store, topic_id = _topic(tmp_path)
     progress_store = TopicProgressStore(store)
