@@ -26,6 +26,8 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | 9–10 | Conversational questions and topic progress are implemented; reliable workflow restart recovery remains pending. |
 | 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
 
+Implementation priority clarified on29October: **restart recovery first, then general message reprocessing as a separate feature immediately afterward**. Reprocessing should allow a fresh answer for any selected prior question with added/removed context documents, including completed or interrupted attempts; an active attempt must be stopped before replacement work begins. Exact editing/history-branch behavior belongs to that feature's design. It is queued, not part of the current recovery scope. Compaction remains deferred.
+
 The ingestion and retrieval refactor and the subsequent functional-design refactor are implemented. The 1 October [architecture review](../../docs/reports/architecture/architecture-review.md) records their findings and design; current ownership and conventions are in [architecture](../../docs/architecture.md) and [engineering](../../docs/engineering.md). Completed handoff and task-brief files were removed on 3 October at Tanmay's request. Coding experiments, web research, full multimodal support and Jetson hosting belong to later releases. The 107-PDF parser comparison remains deferred until Tanmay explicitly requests it.
 
 ## Historical refactor validation — 30 September 2026
