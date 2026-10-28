@@ -7,10 +7,12 @@ import hashlib
 import json
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 from lab.errors import Conflict
+from lab.chat_operations import accept_operation
 from lab.evidence_request import MAX_ACTION_BYTES, SourceImageReference, build_source_manifest
 from lab.evidence_result import PROVIDER_ERROR, consume_decision
 from lab.workflows.chat import CHAT_QUEUED_EVENT_TYPES, ChatTraceRecorder, build_chat_graphs
@@ -149,13 +151,14 @@ def _build_context(
         pytest.fail("The direct-answer path must not search")
 
     plan = initial_plan or _plan(initial_chunks, supplied_images)
+    trace_id = str(uuid4())
+    session = accept_operation({"messages": []}, "Question", list(selected_file_ids), trace_id, str(uuid4()))
     trace = ChatTraceRecorder(
-        trace_id="graph-test",
+        trace_id=trace_id,
         started_monotonic=0.0,
         trace_file=Path("/tmp/unused-trace.jsonl"),
         record={"evidence_search": {}},
     )
-    session: dict[str, object] = {"messages": []}
     observer = ChatOptInObserver()
     bundle = ChatOptInPublicationBundle(
         session=session,
@@ -164,7 +167,7 @@ def _build_context(
         save_session=lambda _session: None,
         requested_model=MODEL,
         retrieval_record=dict(plan["retrieval_record"]),
-        trace_id="graph-test",
+        trace_id=trace_id,
         file_ids=list(selected_file_ids),
         search_result={"hits": list(initial_chunks), "mode": "keyword"},
         total_retrieval_ms=0.0,

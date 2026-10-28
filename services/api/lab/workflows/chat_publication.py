@@ -8,10 +8,9 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from lab.chat_operations import operation_for_id, publish_operation, validate_operations
-from lab.chat_session import append_assistant_message, with_session_context
+from lab.chat_operations import publish_operation
+from lab.chat_session import with_session_context
 from lab.contracts import ChatPromptPlan, Session
-from lab.errors import CorruptData
 from lab.evidence_prompt import EvidencePromptPlan
 from lab.evidence_request import MAX_SOURCE_REFERENCES, merge_scoped_sources
 from lab.query_traces import duration, retrieval_fields
@@ -19,19 +18,6 @@ from lab.query_traces import duration, retrieval_fields
 logger = logging.getLogger(__name__)
 
 SaveSessionFn = Callable[[Session], None]
-
-
-def _append_assistant_for_operation(
-    session: Session,
-    assistant: dict[str, object],
-    operation_id: str,
-) -> Session:
-    operations = validate_operations(session)
-    if not operations:
-        return append_assistant_message(session, assistant)
-    if not any(operation["operation_id"] == operation_id for operation in operations):
-        raise CorruptData("Chat publication has no matching accepted operation.")
-    return publish_operation(session, assistant, operation_id)
 
 
 class QueryTraceRecorder(Protocol):
@@ -325,7 +311,7 @@ async def commit_ordinary_publication(
         actual_model = observer.provider_model
         assistant["model"] = actual_model or bundle.requested_model
         session_updated = with_session_context(
-            _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id),
+            publish_operation(bundle.session, assistant, bundle.trace_id),
             merged_context,
         )
         bundle.save_session(session_updated)
@@ -375,7 +361,7 @@ async def commit_ordinary_publication(
         )
 
     assistant["incomplete"] = True
-    session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
+    session_updated = publish_operation(bundle.session, assistant, bundle.trace_id)
     try:
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
@@ -549,7 +535,7 @@ async def commit_optin_publication(
         metadata["outcome"] = "error"
         assistant["retrieval"] = dict(retrieval_record)
         assistant["incomplete"] = True
-        session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
+        session_updated = publish_operation(bundle.session, assistant, bundle.trace_id)
         try:
             bundle.save_session(session_updated)
             bundle.trace.record["assistant_saved"] = True
@@ -617,7 +603,7 @@ async def commit_optin_publication(
     assistant["retrieval"] = dict(retrieval_record)
     assistant["incomplete"] = True
     assistant["retrieval"] = dict(retrieval_record)
-    session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
+    session_updated = publish_operation(bundle.session, assistant, bundle.trace_id)
     try:
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
@@ -724,61 +710,25 @@ async def _commit_optin_complete(
         bundle.trace.record["evidence_search"] = metadata
     try:
         session_updated = with_session_context(
-            _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id),
+            publish_operation(bundle.session, assistant, bundle.trace_id),
             merged_context,
         )
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
         bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1
-    except Exception as exc:  # noqa: BLE001 - linked turns defer ambiguous saves to exact history recovery
+    except Exception as exc:  # noqa: BLE001 - exact history recovery resolves ambiguous saves
         logger.error("Assistant save failed for query %s (%s)", bundle.trace_id, type(exc).__name__)
-        if operation_for_id(bundle.session, bundle.trace_id) is not None:
-            return ChatPublicationOutcome(
-                complete=False,
-                assistant_saved=False,
-                published=True,
-                terminal_events=[
-                    {
-                        "type": "error",
-                        "message": "The response save could not be confirmed. Reload history to check whether it was saved.",
-                    }
-                ],
-                save_failure=exc,
-            )
-        assistant["incomplete"] = True
-        metadata["outcome"] = "error"
-        assistant["retrieval"] = dict(retrieval_record)
-        session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
-        bundle.save_session(session_updated)
-        bundle.trace.record["assistant_saved"] = True
-        bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1
-        error = {
-            "stage": "generation",
-            "code": "generation_failed",
-            "exception_type": type(exc).__name__,
-            "summary": "Model generation failed.",
-        }
-        bundle.trace.persist(
-            "error",
-            "generation",
-            error=error,
-            output_chars=len(observer.content),
-            thinking_chars=len(observer.thinking),
-            assistant_saved=True,
-            assistant_message_index=bundle.trace.record.get("assistant_message_index"),
-            generation_ms=duration(_optin_generation_ms(observer)),
-            first_output_ms=_optin_first_output_ms(observer),
-        )
         return ChatPublicationOutcome(
             complete=False,
-            assistant_saved=True,
+            assistant_saved=False,
             published=True,
             terminal_events=[
                 {
                     "type": "error",
-                    "message": f"Chat failed ({type(exc).__name__}). Check the local model service and retry; your message is saved.",
+                    "message": "The response save could not be confirmed. Reload history to check whether it was saved.",
                 }
             ],
+            save_failure=exc,
         )
     trace_updates = {
         "actual_model": actual_model,
