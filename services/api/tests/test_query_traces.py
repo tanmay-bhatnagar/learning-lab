@@ -178,7 +178,13 @@ def test_final_trace_failure_is_logged_and_reported_before_done(tmp_path, monkey
     assert '"type": "done"' not in response.text
     assert "private database path" not in caplog.text
     assert "OSError" in caplog.text
-    assert client.get(f"/api/topics/{topic}/messages").json()["messages"][-1]["content"] == "answer"
+    assert client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]["status"] == "started"
+    import lab.chat_recovery as recovery_module
+
+    monkeypatch.setattr(recovery_module, "finalize", fail_finalize)
+    messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
+    assert messages[-1]["content"] == "answer"
+    assert messages[0]["chat_operation"]["recovery_warning"] == "trace_unavailable"
     assert client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]["status"] == "started"
 
 
@@ -207,12 +213,15 @@ def test_transient_trace_failure_is_not_retried_after_answer_save(tmp_path, monk
     assert '"type": "done"' not in response.text
     assert "transient database fault" not in caplog.text
     assert "OSError" in caplog.text
+    assert client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]["status"] == "started"
     messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
+    assert attempts == 1
     assert messages[-1]["content"] == "answer"
     assert "incomplete" not in messages[-1]
+    assert messages[0]["chat_operation"]["status"] == "completed"
     assert not app.state.deps.locks[topic].locked()
     traces = client.get(f"/api/topics/{topic}/query-traces").json()["traces"]
-    assert traces[0]["status"] == "started"
+    assert traces[0]["status"] == "completed"
     assert traces[0]["actual_model"] is None
 
 

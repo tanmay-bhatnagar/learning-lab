@@ -255,7 +255,7 @@ def list_traces(path: Path, *, conversation_id: str | None, limit: int) -> list[
     if not all(
         isinstance(record, dict)
         and record.get("schema_version") == SCHEMA_VERSION
-        and record.get("status") in {"started", "completed", "rejected", "error", "cancelled"}
+        and _valid_trace_status(record.get("status"))
         for record in records
     ):
         raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
@@ -281,16 +281,17 @@ def get_trace(
             objects = connection.execute("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
             _validate_v1_schema(connection, objects)
             row = connection.execute(
-                "SELECT conversation_id, record_json FROM traces WHERE id = ?", (operation_id,)
+                "SELECT conversation_id, status, record_json FROM traces WHERE id = ?", (operation_id,)
             ).fetchone()
         if row is None:
             return None
-        record = json.loads(row[1])
+        record = json.loads(row[2])
     except (sqlite3.DatabaseError, ValueError, UnicodeError) as exc:
         raise CorruptData("Invalid saved query trace data; restore a backup before retrying.") from exc
     if not isinstance(record, dict) or record.get("schema_version") != SCHEMA_VERSION:
         raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
-    if record.get("status") not in {"started", "completed", "rejected", "error", "cancelled"}:
+    json_status = record.get("status")
+    if not _valid_trace_status(json_status) or row[1] != json_status:
         raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
     if (
         record.get("id") != operation_id
@@ -306,6 +307,10 @@ def _check_database_paths(path: Path) -> None:
     checked(path)
     for suffix in ("-journal", "-wal", "-shm"):
         checked(path.with_name(path.name + suffix))
+
+
+def _valid_trace_status(value: object) -> bool:
+    return isinstance(value, str) and value in {"started", "completed", "rejected", "error", "cancelled"}
 
 
 def _validate_v1_schema(connection: sqlite3.Connection, objects: list[tuple[str]]) -> None:

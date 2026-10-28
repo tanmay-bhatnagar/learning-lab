@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-
-from lab.chat_operations import assistant_for_operation, validate_operations
-from lab.contracts import Session
-from lab.query_traces import TraceIdentityConflict, finalize, finalize_record, get_trace, trace_path
+from lab.chat_operations import validate_operations
+from lab.contracts import Message, Session
+from lab.query_traces import TraceIdentityConflict, finalize, get_trace, trace_path
 from lab.storage import Store
 
 
@@ -17,20 +16,24 @@ def recover_chat_session(store: Store, topic: str, conversation_id: str, *, now:
     session = store.session(topic, conversation_id)
     operations = validate_operations(session)
     messages = [dict(message) for message in session.get("messages", [])]
-    user_indexes = {
-        operation["operation_id"]: index
-        for index, message in enumerate(messages)
-        if message.get("role") == "user" and isinstance(message.get("chat_operation"), dict)
-        for operation in operations
-        if message["chat_operation"].get("operation_id") == operation["operation_id"]
-    }
+    user_indexes: dict[str, int] = {}
+    assistants: dict[str, tuple[int, Message]] = {}
+    for index, message in enumerate(messages):
+        marker = message.get("chat_operation")
+        if isinstance(marker, dict):
+            user_indexes[marker["operation_id"]] = index
+        operation_id = message.get("operation_id")
+        if message.get("role") == "assistant" and isinstance(operation_id, str):
+            assistants[operation_id] = (index, message)
     trace_repairs: list[dict[str, object]] = []
     changed = False
     path = trace_path(topic_path)
 
     for operation in operations:
         operation_id = operation["operation_id"]
-        assistant = assistant_for_operation(session, operation_id)
+        assistant_entry = assistants.get(operation_id)
+        assistant_index = assistant_entry[0] if assistant_entry else None
+        assistant = assistant_entry[1] if assistant_entry else None
         status = operation["status"]
         if status == "running":
             status = (
@@ -48,10 +51,28 @@ def recover_chat_session(store: Store, topic: str, conversation_id: str, *, now:
             messages[index]["chat_operation"] = updated_marker
             changed = True
         if trace is not None and trace.get("status") == "started":
-            trace_repairs.append(_repaired_trace(trace, status, now, assistant is not None))
+            trace_repairs.append(
+                (
+                    index,
+                    _repaired_trace(
+                        trace,
+                        status,
+                        now,
+                        user_index=index,
+                        assistant_index=assistant_index,
+                        assistant=assistant,
+                    ),
+                )
+            )
 
-    for repaired in trace_repairs:
-        finalize(path, repaired)
+    for index, repaired in trace_repairs:
+        try:
+            finalize(path, repaired)
+        except OSError:
+            marker = dict(messages[index]["chat_operation"])
+            marker["recovery_warning"] = "trace_unavailable"
+            messages[index]["chat_operation"] = marker
+            changed = True
     result: Session = {**session, "messages": messages}
     if changed:
         store.save_session(topic, result, conversation_id)
@@ -81,34 +102,43 @@ def _trace_warning(trace: dict[str, object] | None, status: str) -> str | None:
     return None if trace_status in compatible.get(status, set()) else "conflicting_trace"
 
 
-def _repaired_trace(trace: dict[str, object], status: str, now: str, assistant_saved: bool) -> dict[str, object]:
-    if status == "completed":
-        return finalize_record(
-            trace,
-            status="completed",
-            now=now,
-            stage="complete",
-            total_ms=0,
-            user_saved=True,
-            assistant_saved=assistant_saved,
-        )
-    if status == "incomplete":
-        return finalize_record(
-            trace,
-            status="cancelled",
-            now=now,
-            stage="generation",
-            total_ms=0,
-            user_saved=True,
-            assistant_saved=assistant_saved,
-        )
-    return finalize_record(
-        trace,
-        status="error",
-        now=now,
-        stage="generation",
-        total_ms=0,
-        error={"stage": "generation", "code": "interrupted", "summary": "Chat stopped before an answer was saved."},
-        user_saved=True,
-        assistant_saved=False,
-    )
+def _repaired_trace(
+    trace: dict[str, object],
+    status: str,
+    now: str,
+    *,
+    user_index: int,
+    assistant_index: int | None,
+    assistant: Message | None,
+) -> dict[str, object]:
+    updates = {
+        "user_saved": True,
+        "assistant_saved": assistant_index is not None,
+        "user_message_index": user_index,
+        "assistant_message_index": assistant_index,
+        "reconciled": True,
+        "recovered_at": now,
+        "output_chars": len(assistant.get("content", "")) if assistant else 0,
+        "thinking_chars": len(assistant.get("thinking", "")) if assistant else 0,
+    }
+    complete = status == "completed"
+    error = None
+    if not complete:
+        error = {
+            "stage": "generation",
+            "code": "incomplete_saved" if status == "incomplete" else "interrupted",
+            "summary": (
+                "An incomplete assistant message was saved."
+                if status == "incomplete"
+                else "Chat stopped before an answer was saved."
+            ),
+        }
+    return {
+        **trace,
+        **updates,
+        "status": "completed" if complete else "error",
+        "finished_at": now,
+        "stage": "complete" if complete else "generation",
+        "total_ms": None,
+        "error": error,
+    }

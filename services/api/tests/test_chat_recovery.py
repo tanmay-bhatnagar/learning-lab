@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lab.errors import CorruptData
-from lab.query_traces import insert_started, started_record, trace_path
+from lab.query_traces import finalize, finalize_record, insert_started, started_record, trace_path
 from lab.storage import write_json
 from lab.web.app import create_app
 from tests.fakes import FakeModel
@@ -194,6 +194,111 @@ def test_malformed_or_duplicated_operation_links_fail_without_rewriting_saved_se
         recover_chat_session(app.state.deps.store, topic, conversation, now="2026-10-29T00:01:00Z")
 
     assert path.read_bytes() == before
+
+
+def test_corrupt_trace_database_fails_read_without_rewriting_saved_answer(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {"role": "assistant", "content": "Saved answer", "operation_id": operation_id, "turn_id": turn_id},
+        ],
+    )
+    topic_path = app.state.deps.store.topic(topic)
+    trace_path(topic_path).write_bytes(b"not a sqlite database")
+    session_path = topic_path / f"conversation_{conversation}.json"
+    before = session_path.read_bytes()
+
+    response = TestClient(app, raise_server_exceptions=False).get(
+        f"/api/topics/{topic}/conversations/{conversation}/messages"
+    )
+
+    assert response.status_code == 500
+    assert session_path.read_bytes() == before
+
+
+def test_terminal_trace_conflict_warns_without_replacing_saved_completion(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    trace = _seed_trace(app, topic, conversation, operation_id)
+    failed = finalize_record(
+        trace,
+        status="error",
+        now="2026-10-29T00:01:00Z",
+        stage="generation",
+        total_ms=12,
+        error={"stage": "generation", "code": "generation_failed"},
+    )
+    assert finalize(trace_path(app.state.deps.store.topic(topic)), failed)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {
+                "role": "user",
+                "content": "Question",
+                "file_ids": [],
+                "chat_operation": _marker(operation_id, turn_id, "completed"),
+            },
+            {"role": "assistant", "content": "Saved answer", "operation_id": operation_id, "turn_id": turn_id},
+        ],
+    )
+
+    messages = TestClient(app).get(f"/api/topics/{topic}/conversations/{conversation}/messages").json()["messages"]
+
+    assert messages[0]["chat_operation"]["status"] == "completed"
+    assert messages[0]["chat_operation"]["recovery_warning"] == "conflicting_trace"
+    assert messages[1]["content"] == "Saved answer"
+
+
+def test_exact_trace_lookup_has_no_recent_history_limit(tmp_path):
+    from lab.query_traces import get_trace
+
+    app, topic, conversation = _app(tmp_path)
+    path = trace_path(app.state.deps.store.topic(topic))
+    records = [
+        started_record(
+            topic_id=topic,
+            conversation_id=conversation,
+            message_chars=1,
+            model="fake",
+            think=None,
+            context_limit=4096,
+            embedding_model=None,
+            retrieval_top_k=None,
+            now=f"2026-10-29T00:{index // 60:02d}:{index % 60:02d}Z",
+            trace_id=_id(),
+        )
+        for index in range(1002)
+    ]
+    for record in records:
+        insert_started(path, record)
+
+    result = get_trace(path, topic_id=topic, conversation_id=conversation, operation_id=records[0]["id"])
+
+    assert result["id"] == records[0]["id"]
+
+
+def test_trace_sql_status_must_match_record_status(tmp_path):
+    import sqlite3
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id = _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    path = trace_path(app.state.deps.store.topic(topic))
+    with sqlite3.connect(path) as connection:
+        connection.execute("UPDATE traces SET status = 'error' WHERE id = ?", (operation_id,))
+
+    from lab.query_traces import get_trace
+
+    with pytest.raises(CorruptData):
+        get_trace(path, topic_id=topic, conversation_id=conversation, operation_id=operation_id)
 
 
 def test_legacy_session_is_not_rewritten_or_linked_by_message_order(tmp_path):
