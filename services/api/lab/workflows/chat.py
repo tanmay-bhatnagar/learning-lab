@@ -18,6 +18,7 @@ from langgraph.runtime import Runtime
 
 from lab.chat_prompt import build_chat_prompt
 from lab.chat_operations import accept_operation
+from lab.chat_recovery import recover_chat_session
 from lab.chat_session import history_messages
 from lab.contracts import ChatPromptPlan, CloseableAsyncStream, ModelGateway, Session, StoreProtocol, TopicSettings
 from lab.errors import Conflict, DomainError, InvalidInput
@@ -240,7 +241,12 @@ def _rejected(exc: BaseException) -> bool:
 
 async def load_session_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdmissionContext]) -> ChatAdmissionState:
     ctx = runtime.context
-    session = ctx.store.session(ctx.topic_id, ctx.conversation_id)
+    session = recover_chat_session(
+        ctx.store,
+        ctx.topic_id,
+        ctx.conversation_id,
+        now=datetime.now(UTC).isoformat(),
+    )
     validated_summary_imports(session, ctx.conversation_id)
     validated_prerequisite_imports(session, ctx.conversation_id)
     ctx.artifacts.session = session
