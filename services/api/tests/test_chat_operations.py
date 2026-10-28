@@ -8,7 +8,12 @@ import uuid
 import pytest
 
 from lab.errors import CorruptData
-from lab.chat_operations import accept_operation, publish_operation
+from lab.chat_operations import (
+    accept_operation,
+    assistant_for_operation,
+    publish_operation,
+    validate_operations,
+)
 
 
 def _id() -> str:
@@ -70,9 +75,9 @@ def test_publish_links_assistant_and_updates_operation_atomically(assistant, exp
 def test_accept_rejects_duplicate_operation_or_turn_identity():
     accepted, operation_id, turn_id = _accepted()
 
-    with pytest.raises(CorruptData, match="duplicate"):
+    with pytest.raises(CorruptData, match="(?i)duplicate"):
         accept_operation(accepted, "Question again", [], operation_id, _id())
-    with pytest.raises(CorruptData, match="duplicate"):
+    with pytest.raises(CorruptData, match="(?i)duplicate"):
         accept_operation(accepted, "Question again", [], _id(), turn_id)
 
 
@@ -117,3 +122,59 @@ def test_publish_does_not_allow_terminal_operation_to_be_published_twice():
 
     with pytest.raises(CorruptData):
         publish_operation(completed, {"role": "assistant", "content": "Second answer"}, operation_id)
+
+
+def test_validator_allows_running_marker_with_exact_saved_assistant_for_recovery():
+    accepted, operation_id, turn_id = _accepted()
+    messages = list(accepted["messages"])
+    messages.append(
+        {
+            "role": "assistant",
+            "content": "Saved before the marker update.",
+            "operation_id": operation_id,
+            "turn_id": turn_id,
+        }
+    )
+    stale = {**accepted, "messages": messages}
+
+    assert validate_operations(stale)[0]["status"] == "running"
+    assert assistant_for_operation(stale, operation_id)["content"] == "Saved before the marker update."
+    with pytest.raises(CorruptData, match="already has"):
+        publish_operation(stale, {"role": "assistant", "content": "Duplicate"}, operation_id)
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        {
+            "schema_version": True,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "turn_id": "00000000-0000-4000-8000-000000000002",
+            "status": "running",
+        },
+        {
+            "schema_version": 1,
+            "operation_id": "00000000-0000-4000-8000-000000000001",
+            "turn_id": "00000000-0000-4000-8000-000000000002",
+            "status": [],
+        },
+    ],
+)
+def test_validator_rejects_malformed_version_and_status_without_type_error(marker):
+    with pytest.raises(CorruptData):
+        validate_operations(
+            {"messages": [{"role": "user", "content": "Question", "file_ids": [], "chat_operation": marker}]}
+        )
+
+
+@pytest.mark.parametrize(
+    "assistant",
+    [
+        {"role": "assistant", "content": None},
+        {"role": "assistant", "content": "Answer", "incomplete": "false"},
+    ],
+)
+def test_publish_rejects_invalid_assistant_payload(assistant):
+    accepted, operation_id, _turn_id = _accepted()
+    with pytest.raises(CorruptData):
+        publish_operation(accepted, assistant, operation_id)

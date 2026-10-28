@@ -8,9 +8,10 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from lab.chat_operations import operation_for_id, publish_operation
+from lab.chat_operations import publish_operation, validate_operations
 from lab.chat_session import append_assistant_message, with_session_context
 from lab.contracts import ChatPromptPlan, Session
+from lab.errors import CorruptData
 from lab.evidence_prompt import EvidencePromptPlan
 from lab.evidence_request import MAX_SOURCE_REFERENCES, merge_scoped_sources
 from lab.query_traces import duration, retrieval_fields
@@ -25,8 +26,11 @@ def _append_assistant_for_operation(
     assistant: dict[str, object],
     operation_id: str,
 ) -> Session:
-    if operation_for_id(session, operation_id) is None:
+    operations = validate_operations(session)
+    if not operations:
         return append_assistant_message(session, assistant)
+    if not any(operation["operation_id"] == operation_id for operation in operations):
+        raise CorruptData("Chat publication has no matching accepted operation.")
     return publish_operation(session, assistant, operation_id)
 
 

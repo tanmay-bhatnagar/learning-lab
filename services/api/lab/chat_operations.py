@@ -26,7 +26,12 @@ def validate_operations(session: Session) -> tuple[ChatOperation, ...]:
         if marker is not None:
             if message.get("role") != "user" or not _valid_operation(marker):
                 raise CorruptData("Invalid chat operation marker in the saved conversation.")
-            operation = marker
+            if not isinstance(message.get("content"), str):
+                raise CorruptData("Invalid user content on a chat operation message.")
+            file_ids = message.get("file_ids")
+            if not isinstance(file_ids, list) or not all(isinstance(file_id, str) for file_id in file_ids):
+                raise CorruptData("Invalid selected files on a chat operation message.")
+            operation = dict(marker)
             operation_id = operation["operation_id"]
             turn_id = operation["turn_id"]
             if operation_id in by_id or turn_id in turns:
@@ -35,7 +40,7 @@ def validate_operations(session: Session) -> tuple[ChatOperation, ...]:
             turns.add(turn_id)
             operations.append(operation)
 
-    linked_operations: set[str] = set()
+    assistant_by_operation: dict[str, Message] = {}
     for message in messages:
         operation_id = message.get("operation_id")
         turn_id = message.get("turn_id")
@@ -49,31 +54,42 @@ def validate_operations(session: Session) -> tuple[ChatOperation, ...]:
             or not _is_uuid(turn_id)
         ):
             raise CorruptData("Invalid assistant operation link in the saved conversation.")
+        if not isinstance(message.get("content"), str) or (
+            "incomplete" in message and not isinstance(message["incomplete"], bool)
+        ):
+            raise CorruptData("Invalid assistant payload on a chat operation message.")
         operation = by_id.get(operation_id)
-        if operation is None or operation["turn_id"] != turn_id or operation_id in linked_operations:
+        if operation is None or operation["turn_id"] != turn_id or operation_id in assistant_by_operation:
             raise CorruptData("Missing, mismatched, or duplicate assistant operation link.")
-        linked_operations.add(operation_id)
+        assistant_by_operation[operation_id] = message
 
     for operation in operations:
-        linked = operation["operation_id"] in linked_operations
+        assistant = assistant_by_operation.get(operation["operation_id"])
+        linked = assistant is not None
         status = operation["status"]
-        if (status == "running" and linked) or (status == "completed" and not linked):
+        if status == "completed" and not linked:
             raise CorruptData("Chat operation status conflicts with its saved assistant message.")
-        if status == "completed":
-            assistant = next(
-                message for message in messages if message.get("operation_id") == operation["operation_id"]
-            )
-            if assistant.get("incomplete") is True:
-                raise CorruptData("Completed chat operation links an incomplete assistant message.")
+        if status == "completed" and assistant is not None and assistant.get("incomplete") is True:
+            raise CorruptData("Completed chat operation links an incomplete assistant message.")
         if status in {"incomplete", "interrupted"} and linked:
-            assistant = next(
-                message for message in messages if message.get("operation_id") == operation["operation_id"]
-            )
-            if status == "incomplete" and assistant.get("incomplete") is not True:
+            if status == "incomplete" and assistant is not None and assistant.get("incomplete") is not True:
                 raise CorruptData("Incomplete chat operation links a complete assistant message.")
             if status == "interrupted":
                 raise CorruptData("Interrupted chat operation unexpectedly links an assistant message.")
-    return tuple(operations)
+        if status == "incomplete" and not linked:
+            raise CorruptData("Incomplete chat operation has no saved assistant message.")
+    return tuple(dict(operation) for operation in operations)
+
+
+def assistant_for_operation(session: Session, operation_id: str) -> Message | None:
+    """Return the unique validated assistant linked to this operation, if it exists."""
+    validate_operations(session)
+    matches = [
+        message
+        for message in session.get("messages", [])
+        if message.get("role") == "assistant" and message.get("operation_id") == operation_id
+    ]
+    return dict(matches[0]) if matches else None
 
 
 def operation_for_id(session: Session, operation_id: str) -> ChatOperation | None:
@@ -94,6 +110,12 @@ def accept_operation(
     operations = validate_operations(session)
     _require_uuid(operation_id, "operation")
     _require_uuid(turn_id, "turn")
+    if (
+        not isinstance(content, str)
+        or not isinstance(file_ids, list)
+        or not all(isinstance(file_id, str) for file_id in file_ids)
+    ):
+        raise CorruptData("Invalid accepted user payload for a chat operation.")
     if any(operation["operation_id"] == operation_id or operation["turn_id"] == turn_id for operation in operations):
         raise CorruptData("Duplicate chat operation identity in the saved conversation.")
     messages = [
@@ -120,6 +142,10 @@ def publish_operation(session: Session, assistant: Message, operation_id: str) -
         raise CorruptData("Chat publication has no running accepted operation.")
     if assistant.get("role") != "assistant":
         raise CorruptData("Chat operation publication must be an assistant message.")
+    if not isinstance(assistant.get("content"), str):
+        raise CorruptData("Chat operation assistant content must be text.")
+    if assistant_for_operation(session, operation_id) is not None:
+        raise CorruptData("Chat operation already has a saved assistant message.")
     if assistant.get("operation_id") not in {None, operation_id}:
         raise CorruptData("Chat publication operation ID does not match the accepted turn.")
     if assistant.get("turn_id") not in {None, operation["turn_id"]}:
@@ -152,11 +178,13 @@ def _valid_operation(value: object) -> bool:
     operation_id = value.get("operation_id")
     turn_id = value.get("turn_id")
     return (
-        value.get("schema_version") == 1
+        type(value.get("schema_version")) is int
+        and value.get("schema_version") == 1
         and isinstance(operation_id, str)
         and _is_uuid(operation_id)
         and isinstance(turn_id, str)
         and _is_uuid(turn_id)
+        and isinstance(value.get("status"), str)
         and value.get("status") in _STATUSES
     )
 
