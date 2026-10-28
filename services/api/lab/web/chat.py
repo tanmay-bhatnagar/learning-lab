@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 
 from lab.contracts import Session
+from lab.chat_recovery import recover_chat_session
 from lab.errors import InvalidInput
 from lab.query_traces import list_traces, trace_path
 from lab.prerequisite_import import validated_prerequisite_imports
@@ -29,7 +31,7 @@ def router(deps: AppDeps) -> APIRouter:
     @routes.get("/api/topics/{topic}/messages")
     async def messages(topic: str):
         async with topic_lock(deps.locks, topic):
-            session = deps.store.session(topic)
+            session = recover_chat_session(deps.store, topic, "default", now=datetime.now(UTC).isoformat())
             validated_summary_imports(session, "default")
             validated_prerequisite_imports(session, "default")
             return session
@@ -37,7 +39,7 @@ def router(deps: AppDeps) -> APIRouter:
     @routes.get("/api/topics/{topic}/conversations/{conversation_id}/messages")
     async def conversation_messages(topic: str, conversation_id: str):
         async with topic_lock(deps.locks, topic):
-            session = deps.store.session(topic, conversation_id)
+            session = recover_chat_session(deps.store, topic, conversation_id, now=datetime.now(UTC).isoformat())
             validated_summary_imports(session, conversation_id)
             validated_prerequisite_imports(session, conversation_id)
             return session

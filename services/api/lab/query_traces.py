@@ -16,6 +16,10 @@ TraceStatus = Literal["started", "completed", "rejected", "error", "cancelled"]
 SCHEMA_VERSION = 1
 
 
+class TraceIdentityConflict(CorruptData):
+    """An exact trace ID exists but belongs to a different topic or conversation."""
+
+
 def started_record(
     *,
     topic_id: str,
@@ -256,6 +260,46 @@ def list_traces(path: Path, *, conversation_id: str | None, limit: int) -> list[
     ):
         raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
     return records
+
+
+def get_trace(
+    path: Path,
+    *,
+    topic_id: str,
+    conversation_id: str,
+    operation_id: str,
+) -> dict[str, object] | None:
+    """Read one exact operation trace and reject reuse across topic or conversation scopes."""
+    _check_database_paths(path)
+    if not path.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=5)) as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version != SCHEMA_VERSION:
+                raise CorruptData("Unsupported query trace schema version.")
+            objects = connection.execute("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
+            _validate_v1_schema(connection, objects)
+            row = connection.execute(
+                "SELECT conversation_id, record_json FROM traces WHERE id = ?", (operation_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        record = json.loads(row[1])
+    except (sqlite3.DatabaseError, ValueError, UnicodeError) as exc:
+        raise CorruptData("Invalid saved query trace data; restore a backup before retrying.") from exc
+    if not isinstance(record, dict) or record.get("schema_version") != SCHEMA_VERSION:
+        raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
+    if record.get("status") not in {"started", "completed", "rejected", "error", "cancelled"}:
+        raise CorruptData("Invalid saved query trace data; restore a backup before retrying.")
+    if (
+        record.get("id") != operation_id
+        or record.get("topic_id") != topic_id
+        or record.get("conversation_id") != conversation_id
+        or row[0] != conversation_id
+    ):
+        raise TraceIdentityConflict("The query trace identity conflicts with the saved conversation.")
+    return record
 
 
 def _check_database_paths(path: Path) -> None:
