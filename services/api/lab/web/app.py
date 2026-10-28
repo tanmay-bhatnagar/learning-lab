@@ -18,6 +18,7 @@ from lab.models import OllamaGateway
 from lab.profile_store import ProfileStore
 from lab.storage import Store
 from lab.profile_parse import parse_profile_pdf
+from lab.workspace_owner import WorkspaceOwner
 from lab.web import (
     chat,
     conversations,
@@ -81,8 +82,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        yield
-        await deps.active_runs.cancel_all()
+        owner = WorkspaceOwner.acquire(loaded.learning_root)
+        try:
+            yield
+        finally:
+            try:
+                await deps.active_runs.cancel_all()
+            finally:
+                owner.release()
 
     app = FastAPI(title="Learning Lab", lifespan=lifespan)
     app.state.deps = deps

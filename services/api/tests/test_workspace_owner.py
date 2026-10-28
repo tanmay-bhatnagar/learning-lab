@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -13,10 +14,10 @@ from lab.web.app import create_app
 
 def _owner_api():
     try:
-        from lab.workspace_owner import WorkspaceAlreadyOwned, WorkspaceOwner
+        from lab.workspace_owner import WorkspaceAlreadyOwned, WorkspaceOwner, WorkspaceOwnershipUnavailable
     except ModuleNotFoundError as exc:
         pytest.fail(f"Workspace ownership API is not implemented: {exc}")
-    return WorkspaceOwner, WorkspaceAlreadyOwned
+    return WorkspaceOwner, WorkspaceAlreadyOwned, WorkspaceOwnershipUnavailable
 
 
 def _app(root: Path):
@@ -28,7 +29,7 @@ def _app(root: Path):
 
 
 def test_owner_uses_canonical_root_and_retains_a_stable_lock_inode(tmp_path):
-    WorkspaceOwner, _WorkspaceAlreadyOwned = _owner_api()
+    WorkspaceOwner, _WorkspaceAlreadyOwned, _WorkspaceOwnershipUnavailable = _owner_api()
     root = tmp_path / "Learning"
     root.mkdir()
     alias = tmp_path / "Learning-alias"
@@ -52,7 +53,7 @@ def test_owner_uses_canonical_root_and_retains_a_stable_lock_inode(tmp_path):
 
 
 def test_second_owner_is_rejected_but_an_independent_root_can_be_owned(tmp_path):
-    WorkspaceOwner, WorkspaceAlreadyOwned = _owner_api()
+    WorkspaceOwner, WorkspaceAlreadyOwned, _WorkspaceOwnershipUnavailable = _owner_api()
     first = WorkspaceOwner.acquire(tmp_path / "Learning-A")
     try:
         with pytest.raises(WorkspaceAlreadyOwned, match="already owns this learning workspace"):
@@ -63,9 +64,29 @@ def test_second_owner_is_rejected_but_an_independent_root_can_be_owned(tmp_path)
         first.release()
 
 
+def test_owner_rejects_lock_symlinks_and_nonregular_lock_paths(tmp_path):
+    WorkspaceOwner, _WorkspaceAlreadyOwned, WorkspaceOwnershipUnavailable = _owner_api()
+    root = tmp_path / "Learning-symlink"
+    root.mkdir()
+    outside = tmp_path / "outside-lock"
+    outside.write_text("do not modify", encoding="utf-8")
+    lock_path = root / ".learning-lab-workspace.lock"
+    lock_path.symlink_to(outside)
+
+    with pytest.raises(WorkspaceOwnershipUnavailable, match="unavailable or unsafe"):
+        WorkspaceOwner.acquire(root)
+    assert outside.read_text(encoding="utf-8") == "do not modify"
+
+    lock_path.unlink()
+    lock_path.mkdir()
+    with pytest.raises(WorkspaceOwnershipUnavailable, match="regular file|unavailable or unsafe"):
+        WorkspaceOwner.acquire(root)
+    assert stat.S_ISDIR(lock_path.stat().st_mode)
+
+
 @pytest.mark.parametrize("failure", [False, True])
 def test_app_lifespan_cancels_active_runs_before_releasing_workspace(tmp_path, failure):
-    WorkspaceOwner, WorkspaceAlreadyOwned = _owner_api()
+    WorkspaceOwner, WorkspaceAlreadyOwned, _WorkspaceOwnershipUnavailable = _owner_api()
     root = tmp_path / "Learning"
     app = _app(root)
     cancellation_observed = []
@@ -95,7 +116,7 @@ def test_app_lifespan_cancels_active_runs_before_releasing_workspace(tmp_path, f
 
 
 def test_second_app_backend_same_root_fails_at_startup_and_releases_on_shutdown(tmp_path):
-    _WorkspaceOwner, WorkspaceAlreadyOwned = _owner_api()
+    _WorkspaceOwner, WorkspaceAlreadyOwned, _WorkspaceOwnershipUnavailable = _owner_api()
     root = tmp_path / "Learning"
     with TestClient(_app(root)):
         with pytest.raises(WorkspaceAlreadyOwned, match="already owns this learning workspace"):
@@ -105,8 +126,24 @@ def test_second_app_backend_same_root_fails_at_startup_and_releases_on_shutdown(
         pass
 
 
+def test_workspace_lock_is_released_even_if_active_run_cancellation_fails(tmp_path):
+    root = tmp_path / "Learning"
+    app = _app(root)
+
+    async def fail_cancellation():
+        raise RuntimeError("synthetic cancellation failure")
+
+    app.state.deps.active_runs.cancel_all = fail_cancellation
+    with pytest.raises(RuntimeError, match="synthetic cancellation failure"):
+        with TestClient(app):
+            pass
+
+    with TestClient(_app(root)):
+        pass
+
+
 def test_workspace_lock_is_released_when_owner_process_is_killed(tmp_path):
-    WorkspaceOwner, WorkspaceAlreadyOwned = _owner_api()
+    WorkspaceOwner, WorkspaceAlreadyOwned, _WorkspaceOwnershipUnavailable = _owner_api()
     root = tmp_path / "Learning"
     source_root = Path(__file__).resolve().parents[1]
     child_code = (
