@@ -1,0 +1,215 @@
+"""Exact-identity recovery for accepted chat turns and their saved publications."""
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lab.errors import CorruptData
+from lab.query_traces import insert_started, started_record, trace_path
+from lab.storage import write_json
+from lab.web.app import create_app
+from tests.fakes import FakeModel
+
+
+def _id() -> str:
+    return str(uuid.uuid4())
+
+
+def _app(tmp_path):
+    app = create_app(tmp_path / "Learning", tmp_path / "state/settings.json", model_backend=FakeModel())
+    store = app.state.deps.store
+    topic = store.create("Recovery")["id"]
+    conversation = store.create_conversation(topic, "Named")["id"]
+    return app, topic, conversation
+
+
+def _marker(operation_id: str, turn_id: str, status: str = "running"):
+    return {
+        "schema_version": 1,
+        "operation_id": operation_id,
+        "turn_id": turn_id,
+        "status": status,
+    }
+
+
+def _seed_trace(app, topic, conversation, operation_id):
+    store = app.state.deps.store
+    record = started_record(
+        topic_id=topic,
+        conversation_id=conversation,
+        message_chars=8,
+        model="fake",
+        think=None,
+        context_limit=4096,
+        embedding_model=None,
+        retrieval_top_k=None,
+        now="2026-10-29T00:00:00Z",
+        trace_id=operation_id,
+    )
+    insert_started(trace_path(store.topic(topic)), record)
+    return record
+
+
+def _save_session(app, topic, conversation, messages):
+    store = app.state.deps.store
+    session = {"messages": messages}
+    if conversation == "default":
+        store.save_session(topic, session)
+    else:
+        store.save_session(topic, session, conversation)
+
+
+def test_exact_trace_lookup_checks_operation_topic_and_conversation(tmp_path):
+    from lab.query_traces import get_trace
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id = _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    path = trace_path(app.state.deps.store.topic(topic))
+
+    record = get_trace(
+        path,
+        topic_id=topic,
+        conversation_id=conversation,
+        operation_id=operation_id,
+    )
+
+    assert record["id"] == operation_id
+    with pytest.raises(CorruptData):
+        get_trace(path, topic_id=topic, conversation_id="default", operation_id=operation_id)
+    with pytest.raises(CorruptData):
+        get_trace(path, topic_id="another-topic", conversation_id=conversation, operation_id=operation_id)
+
+
+@pytest.mark.parametrize("conversation_kind", ["default", "named"])
+def test_message_read_marks_exact_running_user_interrupted_without_fabricating_answer(tmp_path, conversation_kind):
+    app, topic, named = _app(tmp_path)
+    conversation = "default" if conversation_kind == "default" else named
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+        ],
+    )
+    endpoint = (
+        f"/api/topics/{topic}/messages"
+        if conversation == "default"
+        else f"/api/topics/{topic}/conversations/{conversation}/messages"
+    )
+
+    response = TestClient(app).get(endpoint)
+
+    assert response.status_code == 200
+    messages = response.json()["messages"]
+    assert len(messages) == 1
+    assert messages[0]["chat_operation"]["status"] == "interrupted"
+    assert "assistant" not in [message["role"] for message in messages]
+    trace = (
+        TestClient(app)
+        .get(f"/api/topics/{topic}/query-traces", params={"conversation_id": conversation})
+        .json()["traces"][0]
+    )
+    assert trace["status"] == "error"
+    assert trace["error"]["code"] == "interrupted"
+
+
+def test_saved_exact_assistant_wins_over_stale_started_trace_and_repeat_read_is_idempotent(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {"role": "assistant", "content": "Saved answer", "operation_id": operation_id, "turn_id": turn_id},
+        ],
+    )
+    client = TestClient(app)
+    endpoint = f"/api/topics/{topic}/conversations/{conversation}/messages"
+
+    first = client.get(endpoint).json()
+    saved_after_first = app.state.deps.store.session(topic, conversation)
+    second = client.get(endpoint).json()
+    trace = client.get(f"/api/topics/{topic}/query-traces", params={"conversation_id": conversation}).json()["traces"][
+        0
+    ]
+
+    assert first == second
+    assert saved_after_first == app.state.deps.store.session(topic, conversation)
+    assert [message["content"] for message in second["messages"]] == ["Question", "Saved answer"]
+    assert second["messages"][0]["chat_operation"]["status"] == "completed"
+    assert trace["status"] == "completed"
+
+
+def test_incomplete_saved_assistant_stays_incomplete_and_missing_trace_is_separate_warning(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {
+                "role": "assistant",
+                "content": "Partial but plausible answer",
+                "incomplete": True,
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+            },
+        ],
+    )
+
+    response = TestClient(app).get(f"/api/topics/{topic}/conversations/{conversation}/messages")
+
+    operation = response.json()["messages"][0]["chat_operation"]
+    assert operation["status"] == "incomplete"
+    assert operation["recovery_warning"] == "missing_trace"
+    assert response.json()["messages"][1]["incomplete"] is True
+
+
+def test_malformed_or_duplicated_operation_links_fail_without_rewriting_saved_session(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    messages = [
+        {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+        {"role": "assistant", "content": "Answer", "operation_id": operation_id, "turn_id": turn_id},
+        {"role": "assistant", "content": "Duplicate", "operation_id": operation_id, "turn_id": turn_id},
+    ]
+    _save_session(app, topic, conversation, messages)
+    path = app.state.deps.store.topic(topic) / f"conversation_{conversation}.json"
+    before = path.read_bytes()
+
+    with pytest.raises(CorruptData):
+        recover_chat_session(app.state.deps.store, topic, conversation, now="2026-10-29T00:01:00Z")
+
+    assert path.read_bytes() == before
+
+
+def test_legacy_session_is_not_rewritten_or_linked_by_message_order(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    _seed_trace(app, topic, conversation, _id())
+    session = {
+        "messages": [
+            {"role": "user", "content": "Question"},
+            {"role": "assistant", "content": "Legacy answer"},
+        ]
+    }
+    _save_session(app, topic, conversation, session["messages"])
+    path = app.state.deps.store.topic(topic) / f"conversation_{conversation}.json"
+    before = path.read_bytes()
+
+    response = TestClient(app).get(f"/api/topics/{topic}/conversations/{conversation}/messages")
+
+    assert response.json() == session
+    assert path.read_bytes() == before
