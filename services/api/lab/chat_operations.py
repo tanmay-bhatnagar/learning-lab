@@ -8,6 +8,7 @@ from lab.contracts import ChatOperation, Message, Session
 from lab.errors import CorruptData
 
 _STATUSES = frozenset({"running", "completed", "incomplete", "interrupted"})
+_RECOVERY_WARNINGS = frozenset({"missing_trace", "conflicting_trace", "trace_unavailable"})
 
 
 def validate_operations(session: Session) -> tuple[ChatOperation, ...]:
@@ -177,6 +178,7 @@ def _valid_operation(value: object) -> bool:
         return False
     operation_id = value.get("operation_id")
     turn_id = value.get("turn_id")
+    warning = value.get("recovery_warning")
     return (
         type(value.get("schema_version")) is int
         and value.get("schema_version") == 1
@@ -186,6 +188,7 @@ def _valid_operation(value: object) -> bool:
         and _is_uuid(turn_id)
         and isinstance(value.get("status"), str)
         and value.get("status") in _STATUSES
+        and ("recovery_warning" not in value or isinstance(warning, str) and warning in _RECOVERY_WARNINGS)
     )
 
 

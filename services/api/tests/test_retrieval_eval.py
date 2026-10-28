@@ -507,6 +507,20 @@ def test_trace_invariants_detect_projection_privacy_and_lifecycle_mutations():
     broken = deepcopy(trace)
     broken["retrieved_chunks"][0]["rank"] = True
     assert "trace_chunk_values_invalid" in _check_trace(broken, *args[1:])
+    recovered = deepcopy(trace)
+    recovered.update(
+        {
+            "reconciled": True,
+            "recovered_at": "2026-10-04T00:00:00+00:00",
+            "retrieved_chunks": None,
+            "retained_chunks": None,
+            "unavailable_fields": ["retrieved_chunks", "retained_chunks", "retrieval_ranks"],
+        }
+    )
+    recovered_failures = _check_trace(recovered, *args[1:])
+    assert "trace_schema_fields_mismatch" in recovered_failures
+    assert "trace_retrieved_chunks_invalid" in recovered_failures
+    assert "trace_retained_chunks_invalid" in recovered_failures
 
 
 def test_production_chat_captures_same_retrieval_and_trace_scope(tmp_path: Path):

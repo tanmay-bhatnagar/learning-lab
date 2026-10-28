@@ -51,6 +51,7 @@ class TopicRecord(TypedDict, total=False):
 
 
 ChatOperationStatus = Literal["running", "completed", "incomplete", "interrupted"]
+ChatOperationRecoveryWarning = Literal["missing_trace", "conflicting_trace", "trace_unavailable"]
 
 
 class ChatOperation(TypedDict):
@@ -58,6 +59,7 @@ class ChatOperation(TypedDict):
     operation_id: str
     turn_id: str
     status: ChatOperationStatus
+    recovery_warning: NotRequired[ChatOperationRecoveryWarning]
 
 
 class Message(TypedDict, total=False):

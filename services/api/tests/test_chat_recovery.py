@@ -33,7 +33,7 @@ def _marker(operation_id: str, turn_id: str, status: str = "running"):
     }
 
 
-def _seed_trace(app, topic, conversation, operation_id):
+def _seed_trace(app, topic, conversation, operation_id, *, extra_search=False):
     store = app.state.deps.store
     record = started_record(
         topic_id=topic,
@@ -47,6 +47,25 @@ def _seed_trace(app, topic, conversation, operation_id):
         now="2026-10-29T00:00:00Z",
         trace_id=operation_id,
     )
+    if extra_search:
+        record["evidence_search"] = {
+            "schema_version": 1,
+            "requested": True,
+            "action": None,
+            "outcome": "in_progress",
+            "generation_count": 0,
+            "lookup_count": 0,
+            "initial_available_chunk_ids": [],
+            "initial_chunk_ids": [],
+            "returned_chunk_ids": [],
+            "new_chunk_ids": [],
+            "retained_new_chunk_ids": [],
+            "final_chunk_ids": [],
+            "declared_source_labels": [],
+            "search_mode": None,
+            "search_warning": None,
+            "warning": None,
+        }
     insert_started(trace_path(store.topic(topic)), record)
     return record
 
@@ -175,7 +194,11 @@ def test_recovered_trace_reports_only_saved_diagnostic_facts(tmp_path):
                 "model": "requested-or-provider-label",
                 "operation_id": operation_id,
                 "turn_id": turn_id,
-                "retrieval": {"mode": "hybrid", "citations": [citation]},
+                "retrieval": {
+                    "mode": "hybrid",
+                    "warning": "PRIVATE_WARNING_CANARY from a provider exception",
+                    "citations": [citation],
+                },
             },
         ],
     )
@@ -188,6 +211,7 @@ def test_recovered_trace_reports_only_saved_diagnostic_facts(tmp_path):
     )
 
     assert trace["retrieval_mode"] == "hybrid"
+    assert trace["retrieval_warning"] == "degraded"
     assert trace["recovered_model"] == "requested-or-provider-label"
     assert trace["actual_model"] is None
     assert trace["recovered_citations"] == [{"chunk_id": "chunk-17", "file_id": "paper-a", "pages": [4]}]
@@ -196,6 +220,39 @@ def test_recovered_trace_reports_only_saved_diagnostic_facts(tmp_path):
     assert {"retrieved_chunks", "retained_chunks", "retrieval_ranks"} <= set(trace["unavailable_fields"])
     assert "private excerpt" not in str(trace["recovered_citations"])
     assert "score" not in str(trace["recovered_citations"])
+    assert "PRIVATE_WARNING_CANARY" not in str(trace)
+
+
+def test_opted_in_recovery_does_not_keep_started_search_counts(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id, extra_search=True)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {
+                "role": "assistant",
+                "content": "Saved answer",
+                "model": "qwen-local",
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+                "retrieval": {"mode": "hybrid", "citations": []},
+            },
+        ],
+    )
+
+    TestClient(app).get(f"/api/topics/{topic}/conversations/{conversation}/messages")
+    trace = (
+        TestClient(app)
+        .get(f"/api/topics/{topic}/query-traces", params={"conversation_id": conversation})
+        .json()["traces"][0]
+    )
+
+    assert trace["evidence_search"] is None
+    assert {"evidence_search", "generation_count", "lookup_count"} <= set(trace["unavailable_fields"])
 
 
 def test_incomplete_saved_assistant_stays_incomplete_and_missing_trace_is_separate_warning(tmp_path):
@@ -244,6 +301,42 @@ def test_malformed_or_duplicated_operation_links_fail_without_rewriting_saved_se
         recover_chat_session(app.state.deps.store, topic, conversation, now="2026-10-29T00:01:00Z")
 
     assert path.read_bytes() == before
+
+
+def test_non_object_session_fails_without_rewriting_saved_bytes(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    session_path = app.state.deps.store.topic(topic) / f"conversation_{conversation}.json"
+    session_path.write_bytes(b"[]")
+
+    response = TestClient(app, raise_server_exceptions=False).get(
+        f"/api/topics/{topic}/conversations/{conversation}/messages"
+    )
+
+    assert response.status_code == 500
+    assert session_path.read_bytes() == b"[]"
+
+
+def test_unknown_recovery_warning_is_corrupt_and_preserves_session_bytes(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    marker = _marker(operation_id, turn_id)
+    marker["recovery_warning"] = "private failure detail"
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Question", "file_ids": [], "chat_operation": marker}],
+    )
+    session_path = app.state.deps.store.topic(topic) / f"conversation_{conversation}.json"
+    before = session_path.read_bytes()
+
+    response = TestClient(app, raise_server_exceptions=False).get(
+        f"/api/topics/{topic}/conversations/{conversation}/messages"
+    )
+
+    assert response.status_code == 500
+    assert session_path.read_bytes() == before
 
 
 def test_corrupt_trace_database_fails_read_without_rewriting_saved_answer(tmp_path):

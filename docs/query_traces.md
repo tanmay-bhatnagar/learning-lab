@@ -8,7 +8,7 @@ Every valid chat request whose topic resolves safely gets a trace, including bus
 
 Records live in the topic's flat `query_traces.sqlite`, separate from the retrieval index and saved histories. Version 1 is additive; existing JSON conversations and original PDFs retain their formats. Reads and writes use the existing validated topic paths. Unsupported or corrupt trace storage fails visibly.
 
-The request is first recorded as `started`, then finalized as `completed`, `rejected`, `error`, or `cancelled`. Completion means both model completion and successful answer persistence. Disconnect after durable completion does not change that outcome. A process crash can leave a `started` record; it remains visibly unfinished rather than being assigned an invented result.
+The request is first recorded as `started`, then finalized as `completed`, `rejected`, `error`, or `cancelled`. Completion means both model completion and successful answer persistence. Disconnect after durable completion does not change that outcome. A process crash can leave a `started` record; a later message read checks its exact saved chat operation and may reconcile it without running the model again. It never uses the latest trace, message order, or matching text to infer the link.
 
 ## Metadata
 
@@ -16,7 +16,13 @@ Traces contain request/topic/conversation identifiers, saved message positions, 
 
 Elapsed times use a monotonic clock. Retrieval time includes waits for embedding inference; generation time includes model queueing and provider work. First output means the first thinking or answer fragment. These route-level timings are not GPU-only or provider-only execution measurements.
 
-Trace initialization must succeed before history mutation or model work. A final trace-write failure preserves an already saved answer, releases the topic lock, reports a diagnostic stream failure where connected, and records a sanitized server error. It is not automatically retried; an existing `started` row remains honestly unfinished. Trace logging cannot guarantee successful persistence when its own storage is unavailable.
+Trace initialization must succeed before history mutation or model work. A final trace-write failure preserves an already saved answer, releases the topic lock, reports a diagnostic stream failure where connected, and records a sanitized server error. It is not retried during that response; a later message read may reconcile the exact linked result. Trace logging cannot guarantee successful persistence when its own storage is unavailable.
+
+## Crash-reconciled traces
+
+A reconciled trace has `reconciled: true` and `recovered_at`. The saved assistant is the source for `recovered_model` (the stored model label, which may be the requested-model fallback), `retrieval_mode`, output character counts, and `recovered_citations`. Recovered citations contain only chunk ID, file ID and pages; saved excerpts, labels and rank details are not copied. `actual_model` is retained only if the durable trace already reported it.
+
+Fields that cannot be recovered from the saved conversation are `null` and named in `unavailable_fields`. This includes retrieved/retained chunks and their ranks, timing, prompt/context measurements, and unfinished answer-or-search counters. `evidence_search` is null on recovery because its counters may reflect only the initial in-progress state. An interrupted user message with no saved assistant has null output/thinking counts because an uncommitted stream may have emitted text before the process stopped. A started trace is finalized from exact operation IDs; session JSON and SQLite remain separate writes, so a later read can finish reconciliation after a crash between them. Corrupt trace storage fails before the saved session is rewritten. A trace identity conflict or failed finalization is shown as an operation-level recovery warning without overwriting the saved answer.
 
 ## Developer inspection
 
