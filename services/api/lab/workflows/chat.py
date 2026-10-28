@@ -10,13 +10,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
+from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 
 from lab.chat_prompt import build_chat_prompt
-from lab.chat_session import append_user_message, history_messages
+from lab.chat_operations import accept_operation
+from lab.chat_session import history_messages
 from lab.contracts import ChatPromptPlan, CloseableAsyncStream, ModelGateway, Session, StoreProtocol, TopicSettings
 from lab.errors import Conflict, DomainError, InvalidInput
 from lab.evidence_prompt import build_initial_evidence_prompt
@@ -457,7 +459,13 @@ async def save_user_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdmiss
     ctx = runtime.context
     assert ctx.artifacts.session is not None
     assert ctx.artifacts.plan is not None
-    session = append_user_message(ctx.artifacts.session, ctx.message, ctx.file_ids)
+    session = accept_operation(
+        ctx.artifacts.session,
+        ctx.message,
+        ctx.file_ids,
+        ctx.trace.trace_id,
+        str(uuid4()),
+    )
     ctx.save_session(session)
     ctx.artifacts.session = session
     ctx.trace.record["user_saved"] = True

@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from lab.chat_operations import operation_for_id, publish_operation
 from lab.chat_session import append_assistant_message, with_session_context
 from lab.contracts import ChatPromptPlan, Session
 from lab.evidence_prompt import EvidencePromptPlan
@@ -17,6 +18,16 @@ from lab.query_traces import duration, retrieval_fields
 logger = logging.getLogger(__name__)
 
 SaveSessionFn = Callable[[Session], None]
+
+
+def _append_assistant_for_operation(
+    session: Session,
+    assistant: dict[str, object],
+    operation_id: str,
+) -> Session:
+    if operation_for_id(session, operation_id) is None:
+        return append_assistant_message(session, assistant)
+    return publish_operation(session, assistant, operation_id)
 
 
 class QueryTraceRecorder(Protocol):
@@ -310,7 +321,7 @@ async def commit_ordinary_publication(
         actual_model = observer.provider_model
         assistant["model"] = actual_model or bundle.requested_model
         session_updated = with_session_context(
-            append_assistant_message(bundle.session, assistant),
+            _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id),
             merged_context,
         )
         bundle.save_session(session_updated)
@@ -360,7 +371,7 @@ async def commit_ordinary_publication(
         )
 
     assistant["incomplete"] = True
-    session_updated = append_assistant_message(bundle.session, assistant)
+    session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
     try:
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
@@ -534,7 +545,7 @@ async def commit_optin_publication(
         metadata["outcome"] = "error"
         assistant["retrieval"] = dict(retrieval_record)
         assistant["incomplete"] = True
-        session_updated = append_assistant_message(bundle.session, assistant)
+        session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
         try:
             bundle.save_session(session_updated)
             bundle.trace.record["assistant_saved"] = True
@@ -602,7 +613,7 @@ async def commit_optin_publication(
     assistant["retrieval"] = dict(retrieval_record)
     assistant["incomplete"] = True
     assistant["retrieval"] = dict(retrieval_record)
-    session_updated = append_assistant_message(bundle.session, assistant)
+    session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
     try:
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
@@ -709,7 +720,7 @@ async def _commit_optin_complete(
         bundle.trace.record["evidence_search"] = metadata
     try:
         session_updated = with_session_context(
-            append_assistant_message(bundle.session, assistant),
+            _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id),
             merged_context,
         )
         bundle.save_session(session_updated)
@@ -720,7 +731,7 @@ async def _commit_optin_complete(
         assistant["incomplete"] = True
         metadata["outcome"] = "error"
         assistant["retrieval"] = dict(retrieval_record)
-        session_updated = append_assistant_message(bundle.session, assistant)
+        session_updated = _append_assistant_for_operation(bundle.session, assistant, bundle.trace_id)
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
         bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1

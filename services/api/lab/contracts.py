@@ -50,6 +50,16 @@ class TopicRecord(TypedDict, total=False):
     archived: bool
 
 
+ChatOperationStatus = Literal["running", "completed", "incomplete", "interrupted"]
+
+
+class ChatOperation(TypedDict):
+    schema_version: Literal[1]
+    operation_id: str
+    turn_id: str
+    status: ChatOperationStatus
+
+
 class Message(TypedDict, total=False):
     role: Literal["user", "assistant", "system", "tool"]
     content: str
@@ -60,6 +70,9 @@ class Message(TypedDict, total=False):
     retrieval: dict[str, object]
     summary_import: dict[str, object]
     prerequisite_import: dict[str, object]
+    chat_operation: ChatOperation
+    operation_id: str
+    turn_id: str
 
 
 class Session(TypedDict, total=False):
