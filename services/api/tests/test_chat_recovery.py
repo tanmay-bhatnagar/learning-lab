@@ -116,6 +116,9 @@ def test_message_read_marks_exact_running_user_interrupted_without_fabricating_a
     )
     assert trace["status"] == "error"
     assert trace["error"]["code"] == "interrupted"
+    assert trace["output_chars"] is None
+    assert trace["thinking_chars"] is None
+    assert {"output_chars", "thinking_chars"} <= set(trace["unavailable_fields"])
 
 
 def test_saved_exact_assistant_wins_over_stale_started_trace_and_repeat_read_is_idempotent(tmp_path):
@@ -146,6 +149,53 @@ def test_saved_exact_assistant_wins_over_stale_started_trace_and_repeat_read_is_
     assert [message["content"] for message in second["messages"]] == ["Question", "Saved answer"]
     assert second["messages"][0]["chat_operation"]["status"] == "completed"
     assert trace["status"] == "completed"
+
+
+def test_recovered_trace_reports_only_saved_diagnostic_facts(tmp_path):
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    citation = {
+        "chunk_id": "chunk-17",
+        "file_id": "paper-a",
+        "file_name": "research.pdf",
+        "pages": [4],
+        "text": "private excerpt must not be copied",
+        "trace": {"rank": 1, "score": 0.9},
+    }
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {
+                "role": "assistant",
+                "content": "Saved answer",
+                "model": "requested-or-provider-label",
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+                "retrieval": {"mode": "hybrid", "citations": [citation]},
+            },
+        ],
+    )
+
+    TestClient(app).get(f"/api/topics/{topic}/conversations/{conversation}/messages")
+    trace = (
+        TestClient(app)
+        .get(f"/api/topics/{topic}/query-traces", params={"conversation_id": conversation})
+        .json()["traces"][0]
+    )
+
+    assert trace["retrieval_mode"] == "hybrid"
+    assert trace["recovered_model"] == "requested-or-provider-label"
+    assert trace["actual_model"] is None
+    assert trace["recovered_citations"] == [{"chunk_id": "chunk-17", "file_id": "paper-a", "pages": [4]}]
+    assert trace["retrieved_chunks"] is None
+    assert trace["retained_chunks"] is None
+    assert {"retrieved_chunks", "retained_chunks", "retrieval_ranks"} <= set(trace["unavailable_fields"])
+    assert "private excerpt" not in str(trace["recovered_citations"])
+    assert "score" not in str(trace["recovered_citations"])
 
 
 def test_incomplete_saved_assistant_stays_incomplete_and_missing_trace_is_separate_warning(tmp_path):
