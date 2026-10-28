@@ -125,7 +125,11 @@ export function TopicProgressPanel({
             Uses the model and settings selected in Settings with completed messages from {conversationTitle}. Unsent
             text, files, and other conversations are not included.
           </p>
-          <p>Use saved message numbers 1–{completedMessageCount}. Interrupted turns are excluded from the draft.</p>
+          <p>
+            {completedMessageCount === 0
+              ? 'No completed saved messages are available to draft from.'
+              : `Use saved message numbers 1–${completedMessageCount}. Interrupted turns are excluded from the draft.`}
+          </p>
         </div>
         <div className="topic-progress-range">
           <label>
