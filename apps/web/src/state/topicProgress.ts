@@ -47,9 +47,13 @@ export function topicProgressIsDirty(editor: TopicProgressEditor): boolean {
   return editor.candidate !== (editor.record?.progress ?? '');
 }
 
+function unfinishedOperation(message: Message | undefined): boolean {
+  return message?.role === 'user' && message.chat_operation != null && message.chat_operation.status !== 'completed';
+}
+
 export function completedTopicProgressMessageCount(messages: readonly Message[]): number {
   let count = messages.length;
-  while (count > 0 && messages[count - 1]?.incomplete) {
+  while (count > 0 && (messages[count - 1]?.incomplete || unfinishedOperation(messages[count - 1]))) {
     const last = messages[count - 1];
     const previous = messages[count - 2];
     count -= last?.role === 'assistant' && previous?.role === 'user' ? 2 : 1;
@@ -70,7 +74,9 @@ export function defaultTopicProgressMessageRange(
     const message = messages[index];
     const following = messages[index + 1];
     const interrupted =
-      message?.incomplete || (message?.role === 'user' && following?.role === 'assistant' && following.incomplete);
+      unfinishedOperation(message) ||
+      message?.incomplete ||
+      (message?.role === 'user' && following?.role === 'assistant' && following.incomplete);
 
     if (interrupted) {
       if (segmentStart < index) {
@@ -109,6 +115,7 @@ export function topicProgressRangeIsComplete(
     const following = messages[index + 1];
     if (
       !message ||
+      unfinishedOperation(message) ||
       message.incomplete ||
       (message.role === 'user' && following?.role === 'assistant' && following.incomplete)
     ) {

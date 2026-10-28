@@ -225,6 +225,15 @@ export const prerequisiteImportMetadataSchema = z
   .strict();
 export type PrerequisiteImportMetadata = z.infer<typeof prerequisiteImportMetadataSchema>;
 
+export const chatOperationSchema = z.object({
+  schema_version: z.literal(1),
+  operation_id: z.uuid(),
+  turn_id: z.uuid(),
+  status: z.enum(['running', 'completed', 'incomplete', 'interrupted']),
+  recovery_warning: z.enum(['missing_trace', 'conflicting_trace', 'trace_unavailable']).nullish(),
+});
+export type ChatOperation = z.infer<typeof chatOperationSchema>;
+
 export const messageSchema = z.looseObject({
   role: z.string(),
   content: z.string(),
@@ -232,6 +241,9 @@ export const messageSchema = z.looseObject({
   model: z.string().nullish(),
   incomplete: z.boolean().nullish(),
   retrieval: messageRetrievalSchema.nullish(),
+  chat_operation: chatOperationSchema.nullish(),
+  operation_id: z.uuid().nullish(),
+  turn_id: z.uuid().nullish(),
   summary_import: summaryImportMetadataSchema.nullish(),
   prerequisite_import: prerequisiteImportMetadataSchema.nullish(),
 });

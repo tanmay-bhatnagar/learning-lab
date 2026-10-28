@@ -136,6 +136,16 @@ export function MessageList({ messages, models, topic, files, sending, bottomRef
                 <LoaderCircle className="spin" size={14} /> {message.thinking ? 'Reasoning…' : 'Waiting for model…'}
               </div>
             )}
+            {message.role === 'user' && message.chat_operation?.status === 'interrupted' && (
+              <span className="interrupted">
+                Interrupted. No complete answer was saved. Nothing restarted automatically.
+              </span>
+            )}
+            {message.chat_operation?.recovery_warning && (
+              <span className="interrupted">
+                Saved chat diagnostics could not be reconciled. Saved messages are preserved.
+              </span>
+            )}
             {message.incomplete && <span className="interrupted">Response incomplete</span>}
             {message.role === 'assistant' && (
               <MessageSources topic={topic} files={files} retrieval={message.retrieval} />

@@ -30,6 +30,9 @@ def select_saved_range(messages: object, start_index: int, end_index: int) -> li
             raise InvalidInput("The selected range contains an unsupported saved message.")
         if not isinstance(message.get("content"), str):
             raise InvalidInput("The selected range contains a malformed saved message.")
+        operation = message.get("chat_operation")
+        if message["role"] == "user" and isinstance(operation, dict) and operation.get("status") != "completed":
+            raise InvalidInput("The selected range contains an unfinished user turn.")
         if message["role"] == "assistant" and message.get("incomplete") is True:
             raise InvalidInput("The selected range contains an incomplete assistant reply.")
         following_index = start_index + offset + 1
