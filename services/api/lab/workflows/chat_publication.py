@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from lab.chat_operations import publish_operation, validate_operations
+from lab.chat_operations import operation_for_id, publish_operation, validate_operations
 from lab.chat_session import append_assistant_message, with_session_context
 from lab.contracts import ChatPromptPlan, Session
 from lab.errors import CorruptData
@@ -732,6 +732,19 @@ async def _commit_optin_complete(
         bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1
     except Exception as exc:  # noqa: BLE001 - complete save failure becomes incomplete + generation_failed trace
         logger.error("Assistant save failed for query %s (%s)", bundle.trace_id, type(exc).__name__)
+        if operation_for_id(bundle.session, bundle.trace_id) is not None:
+            return ChatPublicationOutcome(
+                complete=False,
+                assistant_saved=False,
+                published=True,
+                terminal_events=[
+                    {
+                        "type": "error",
+                        "message": "The response save could not be confirmed. Reload history to check whether it was saved.",
+                    }
+                ],
+                save_failure=exc,
+            )
         assistant["incomplete"] = True
         metadata["outcome"] = "error"
         assistant["retrieval"] = dict(retrieval_record)
