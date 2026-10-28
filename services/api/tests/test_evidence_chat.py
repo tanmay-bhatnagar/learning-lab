@@ -796,35 +796,37 @@ def test_opted_in_trace_finalize_failure_is_reported_after_answer_save(tmp_path,
         },
     )
 
+    trace_before_recovery = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     saved = client.get(f"/api/topics/{topic}/messages").json()["messages"][-1]
+    trace_after_recovery = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     assert response.status_code == 200
     assert "query trace could not be finalized" in response.text
     assert '"type": "done"' not in response.text
     assert "private trace store detail" not in response.text
     assert saved["content"] == "Grounded."
     assert saved["retrieval"]["evidence_search"]["outcome"] == "direct_answer"
-    trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
-    assert trace["status"] == "started"
+    assert trace_before_recovery["status"] == "started"
+    assert trace_after_recovery["status"] == "completed"
 
 
-def test_opted_in_assistant_save_failure_finishes_trace_and_keeps_user_turn(tmp_path):
+def test_opted_in_assistant_save_failure_keeps_question_for_history_recovery(tmp_path):
     model = EvidenceModel(
         [json.dumps({"action": "answer", "answer": "Grounded.", "source_labels": ["E1"], "query": ""})]
     )
     app = _app(tmp_path, model)
     app.state.deps.retriever = _retriever([])
     original_save = app.state.deps.store.save_session
-    failed = False
+    assistant_attempts = 0
 
-    def fail_once(topic, session, conversation_id="default"):
-        nonlocal failed
-        if not failed and any(message["role"] == "assistant" for message in session["messages"]):
-            failed = True
+    def fail_assistant_save(topic, session, conversation_id="default"):
+        nonlocal assistant_attempts
+        if any(message["role"] == "assistant" for message in session["messages"]):
+            assistant_attempts += 1
             raise OSError("private session file detail")
         return original_save(topic, session, conversation_id)
 
-    app.state.deps.store.save_session = fail_once
-    client = TestClient(app)
+    app.state.deps.store.save_session = fail_assistant_save
+    client = TestClient(app, raise_server_exceptions=False)
     topic, record = _topic_with_index(client)
 
     response = client.post(
@@ -838,13 +840,18 @@ def test_opted_in_assistant_save_failure_finishes_trace_and_keeps_user_turn(tmp_
     )
 
     events = [json.loads(line) for line in response.text.splitlines()]
+    raw_messages = app.state.deps.store.session(topic)["messages"]
+    trace_before_recovery = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
-    trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
+    trace_after_recovery = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     assert response.status_code == 200
     assert events[-1]["type"] == "error"
     assert "private session file detail" not in response.text
-    assert [message["role"] for message in messages[-2:]] == ["user", "assistant"]
-    assert messages[-1].get("incomplete") is True
-    assert messages[-1]["retrieval"]["evidence_search"]["outcome"] == "error"
-    assert trace["status"] == "error"
-    assert trace["assistant_saved"] is True
+    assert "save could not be confirmed" in events[-1]["message"]
+    assert [message["role"] for message in raw_messages] == ["user"]
+    assert raw_messages[0]["chat_operation"]["status"] == "running"
+    assert assistant_attempts == 1
+    assert trace_before_recovery["status"] == "started"
+    assert len(messages) == 1
+    assert messages[0]["chat_operation"]["status"] == "interrupted"
+    assert trace_after_recovery["status"] == "error"

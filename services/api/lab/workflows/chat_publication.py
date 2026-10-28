@@ -730,7 +730,7 @@ async def _commit_optin_complete(
         bundle.save_session(session_updated)
         bundle.trace.record["assistant_saved"] = True
         bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1
-    except Exception as exc:  # noqa: BLE001 - complete save failure becomes incomplete + generation_failed trace
+    except Exception as exc:  # noqa: BLE001 - linked turns defer ambiguous saves to exact history recovery
         logger.error("Assistant save failed for query %s (%s)", bundle.trace_id, type(exc).__name__)
         if operation_for_id(bundle.session, bundle.trace_id) is not None:
             return ChatPublicationOutcome(
