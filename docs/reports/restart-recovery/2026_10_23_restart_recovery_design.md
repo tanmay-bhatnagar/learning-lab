@@ -1,10 +1,14 @@
 # Restart recovery design — 23 October 2026
 
-Separate coordinator synthesis of the configured designer (Sol Medium), which acknowledged the full policy/design skill and read the completed [research](2026_10_23_restart_recovery_research.md) at checkpoint `62c9d28` plus pivot section11 before finalizing. No code/Git writes, personal data, installs or model calls by the designer. Discussion proposal only; no implementation approved. User walkthrough must present affected process before solutions/tradeoffs for each point. Unsaved editor text and unapproved progress candidates remain excluded.
+Separate coordinator synthesis of the configured designer (Sol Medium), which acknowledged the full policy/design skill and read the completed [research](2026_10_23_restart_recovery_research.md) at checkpoint `62c9d28` plus pivot section11 before finalizing. No code/Git writes, personal data, installs or model calls by the designer. Originally a discussion proposal; the scope is finalized by the user on29October as recorded below. This documentation change does not itself start application implementation. User walkthrough presents affected process before solutions/tradeoffs for each point. Unsaved editor text and unapproved progress candidates remain excluded.
 
-## Scope distinction
+## Final scope decisions — 29 October 2026
 
-Recommend saved-state recovery plus explicit fresh retry as a first milestone, retaining existing LangGraph execution. It recognizes committed results, identifies interruptions and reruns only after a user action. It is not persistent graph-step resume, token continuation or automatic startup inference. If R1 requires durable graph continuation, leave that visibly pending; do not redefine completion by terminology.
+The user confirms **points1–3 are the recovery implementation; point4 is deferred and expanded into general message reprocessing, the next separate feature immediately afterward**. This supersedes the original first-milestone recommendation that bundled explicit Retry into recovery.
+
+Recovery includes stable request/publication identities, single-backend workspace ownership, and reconciliation of existing saved results/status. Reopening shows saved completion or a clearly interrupted operation; this stage does not add Retry/Ask again/Regenerate controls or trigger new inference. Existing send and family-generation controls continue working; do not remove them. Recordkeeping and recovery require no model calls.
+
+Keep the existing LangGraph execution architecture. Durable saved-step graph resume is outside these first3points and is not automatically included in the queued reprocessing feature. Do not mark it delivered by terminology. Unsaved editors, unsaved generated progress candidates, periodic token snapshots and new completed-output staging are excluded from this recovery scope. RAM-only output may be lost. These are final scope choices, while exact schemas and failure handling still require implementation validation.
 
 ## 1. Record enough before execution
 
@@ -40,38 +44,40 @@ Live `PublishOnce` does not survive restart. Exact operation identity, authorita
 
 Output-preservation choices: (A) retain only existing durable outputs, smallest/least writing; (B) periodic partial snapshots, more recovery but added local I/O/retention and bounded loss; (C) stage completed validated output before publication, sometimes avoiding regeneration but adding artifact authority/reconciliation. Recommend A initially unless output salvage is required. B/C are deliberate separate gates, not implied by a checkpoint library. No preservation of the exact last displayed token or every hardware failure is promised.
 
-## 4. Explicit retry with current admission
+## 4. Deferred: general message reprocessing with current admission
+
+This section belongs to the **next separate feature**, not the recovery implementation. Expand beyond interrupted replies to a fresh answer for any selected prior question, with added/removed document context; stop active generation before starting a replacement attempt. Exact question-editing and historical answer/branch behavior require that feature’s design. Earlier narrow Retry/Ask again suggestions below are candidate UX, not approved recovery deliverables. Explicit regeneration of a completed answer creates a new attempt; the saved-completion check prevents accidental replay of the same attempt, not intentional regeneration.
 
 Affected: every new model attempt; progress save separately rechecks revision. Before inference, inspect whether exact completed output is already durable, resolve current topic/conversation and source selection, load current policy/progress/goal/proficiency/preferences, enforce CV eligibility only when enabled/required, validate source/index/map and model/settings, and preflight full fit. Retry is a fresh linked attempt through existing graphs, not stale raw-prompt replay. CV-off must still avoid CV registry/artifact reads. Changed inputs mean a new current-input attempt; historical completed results remain historical.
 
 Chat UX: if the interrupted question is latest, Retry links a new attempt to that saved turn without appending the user question again. Exclude the failed/incomplete answer from the retry prompt's authoritative context without rewriting history. If newer turns exist, Ask again prefills the old question for explicit editing/sending at the end; do not insert into the middle or reorder history. For unlinked legacy turns, do not invent association: conservative diagnostics and selected-question Ask again remain possible. Summary/prerequisite retries are fresh current-section/CV/settings attempts; show saved completion first. Stop is terminal cancellation, never a resumable pause; only a later explicit action starts another attempt.
 
-Use current conversation/Map/prerequisite/file surfaces, Interrupted labels and clear Retry/Ask again actions rather than a new recovery dashboard. Never run a model on startup, read or reconciliation. Progress editor autosave is excluded.
+The recovery stage uses existing conversation/Map/prerequisite/file surfaces to display saved results, Interrupted labels or honest uncertainty; no new recovery dashboard is needed. New Retry/Ask again/Regenerate actions are deferred with point4. Never run a model on startup, read or reconciliation. Progress editor autosave is excluded.
 
 ## LangGraph and architecture
 
-Existing runtime contexts contain prompts, observers/output buffers and capabilities outside durable graph channels. A saver alone does not recover them or atomically commit JSON/profile/trace stores. Keep phase1 recovery in family records and run retries through existing graphs. Persistent step resume remains the pivot section11 contract: safe versioned state/artifact references, durable saver, scoped thread/operation identity, fresh capability/source/CV checks, terminal cancellation records, replay-safe effects, explicit resume and retention/privacy/crash tests.
+Existing runtime contexts contain prompts, observers/output buffers and capabilities outside durable graph channels. A saver alone does not recover them or atomically commit JSON/profile/trace stores. Keep the current recovery stage in family records. Later reprocessing will run through existing graphs after its own design/implementation; it is not part of this stage. Persistent step resume remains the pivot section11 contract: safe versioned state/artifact references, durable saver, scoped thread/operation identity, fresh capability/source/CV checks, terminal cancellation records, replay-safe effects, explicit resume and retention/privacy/crash tests.
 
 A chat-operation module/store is a cohesive missing responsibility; do not replace all publishers or create a second learning-memory database. Preserve immutable user content, existing attempts, progress authority and diagnostics boundaries.
 
-## Testable implementation gates if later approved
+## Recovery implementation gates — points1–3 only
 
 1. Characterize current family recovery/ambiguous saves and legacy chat ordering.
 2. Workspace owner lock/lifespan: second owner, SIGKILL, canonical roots/reloader/teardown and isolated tests.
 3. Additive chat identity/store: exact accepted-user/publication links, old records readable, no raw prompt/CV duplication.
 4. Idempotent chat reconciliation: saved success wins, incomplete stays incomplete, unreadable remains uncertain, repeated recovery does not append.
 5. Existing-family owner integration without replacing summary/prerequisite/upload/progress repair rules.
-6. Current-input Retry/Ask again UX, cancellation exclusions and no duplicate accepted question.
-7. Isolated actual API process crashes across admission, stream, lookup, publication/ack, profile/assessment and progress cache gaps; independent review and all required checks.
-8. Optional partial/staged output preservation only if explicitly selected, with its own retention/fault tests.
+6. Interrupted/result display and isolated actual API process crashes across admission, stream, lookup, publication/ack, profile/assessment and progress cache gaps; independent review and all required checks. Confirm repeated recovery does not append messages or call models.
+
+Deferred implementation: point4’s expanded reprocessing UI and current-input admission/retry behavior are designed and built next, separately. Periodic partial/staged output preservation is not in either feature by default.
 
 Each red/WIP/implementation/repair/docs checkpoint remains small and root-owned before dependent slices. Research's18 targeted tests and OS-lock probe are existing bounded evidence, not full implementation proof. No new runtime/full build tests were run for this design. Process-crash claims do not imply power-loss durability; test stronger promises separately if requested.
 
-## Decisions still for discussion
+## Final decisions and remaining implementation questions
 
-One backend per workspace (recommended) versus concurrent worker leases; safe recovery/retry first versus durable step resume in this increment; and existing durable output only (recommended minimum) versus new partial/staged text persistence. Those choices materially change scope and must not be silently settled. Root saves this separately from research and explains the four process/solution paths directly in chat. No application implementation occurred. Assignment policy remains ignored under `.local/verification/reports/restart-recovery/`.
+Use the proposed one-backend-per-canonical-workspace ownership model and preserve already durable output, without token snapshots. Implement points1–3 as one recovery feature. Defer point4 immediately afterward as expanded message reprocessing. No additional product-scope decision is required for this split. Exact additive schemas, legacy handling, lock lifetimes and parser/crash boundaries remain implementation/test questions; source/history branching details belong to the next feature’s design. Durable LangGraph step resume remains separately undelivered. No application implementation occurred in this documentation task. Assignment policy remains ignored under `.local/verification/reports/restart-recovery/`.
 
-## Discussion clarification — 29 October 2026
+## Earlier discussion clarification — 29 October 2026 (scope split superseded above)
 
 The four numbered points were explanatory responsibilities of one coherent recovery mechanism, not four independent product features. Assigning IDs, detecting dead ownership, reading/reconciling durable records and checking current inputs require ordinary code, not extra model calls. A new generation occurs only after explicit Retry when no complete saved answer satisfies that interrupted operation. Point1 records the identity before the original normal model call; point3 uses it after failure to distinguish saved completion from interruption. Processing status alone is not proof an answer is absent. Hard-kill RAM-only partial text may be lost; reopen can show the question plus an interruption notice. Unsaved editor recovery remains excluded.
 
