@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from lab.web.app import create_app
+from lab.chat_operations import accept_operation
 from tests.fakes import FakeModel
 from tests.test_evidence_chat import EvidenceModel, _app, _retriever, _topic_with_index
 from tests.test_query_traces import payload
@@ -83,3 +85,29 @@ def test_rejected_preflight_creates_no_accepted_operation_marker(tmp_path):
     assert session["messages"] == []
     trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     assert trace["user_saved"] is False
+
+
+def test_new_chat_recovers_orphan_before_accepting_fresh_question(tmp_path):
+    model = FakeModel()
+    client = TestClient(create_app(tmp_path / "Learning", tmp_path / "settings.json", model_backend=model))
+    topic = client.post("/api/topics", json={"name": "Recover before chat"}).json()["id"]
+    store = client.app.state.deps.store
+    orphan_operation_id = str(uuid4())
+    orphan_session = accept_operation({"messages": []}, "Unfinished question", [], orphan_operation_id, str(uuid4()))
+    store.save_session(topic, orphan_session)
+
+    response = client.post(f"/api/topics/{topic}/chat", json=payload("Fresh question"))
+
+    assert _events(response)[-1]["type"] == "done"
+    saved = store.session(topic)
+    users = [message for message in saved["messages"] if message["role"] == "user"]
+    assistant = saved["messages"][-1]
+    assert users[0]["chat_operation"]["operation_id"] == orphan_operation_id
+    assert users[0]["chat_operation"]["status"] == "interrupted"
+    assert users[1]["content"] == "Fresh question"
+    assert users[1]["chat_operation"]["status"] == "completed"
+    assert assistant["operation_id"] == users[1]["chat_operation"]["operation_id"]
+    assert len(model.calls) == 1
+    serialized_prompt = json.dumps(model.calls)
+    assert orphan_operation_id not in serialized_prompt
+    assert "chat_operation" not in serialized_prompt
