@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StreamEvent, Model, Settings } from '../api/types';
 import { reprocessChat } from '../api/reprocess';
-import { conversationPath } from '../api/urls';
+import { conversationReprocessPath } from '../api/urls';
 import type { MessageReprocessDraft } from '../components/MessageReprocessEditor';
 import { errorText } from '../lib/errors';
 import { thinkingValue } from '../modelControls';
@@ -20,10 +20,6 @@ type ActiveRequest = {
 };
 
 type EventState = { scope: string; events: StreamEvent[] };
-
-function requestPath(topic: string, conversation: string): string {
-  return `${conversationPath(topic, conversation)}/reprocess`;
-}
 
 function eligibleQuestion(session: TopicSession, targetMessageId: string): boolean {
   const versioning = session.versioning;
@@ -52,13 +48,15 @@ export function useMessageReprocessing(
 ) {
   const scope = `${topic}\u0000${conversation}`;
   const scopeRef = useRef(scope);
-  scopeRef.current = scope;
   const activeRequest = useRef<ActiveRequest | null>(null);
   const [requestState, setRequestState] = useState<{ id: string; scope: string } | null>(null);
   const [eventState, setEventState] = useState<EventState>({ scope: '', events: [] });
   const events = eventState.scope === scope ? eventState.events : [];
-  const ownedRequest = requestState?.scope === scope && activeRequest.current?.id === requestState.id;
-  const isGenerating = Boolean(ownedRequest && activity === 'sending');
+  const isGenerating = Boolean(requestState?.scope === scope && activity === 'sending');
+
+  useLayoutEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
 
   useEffect(
     () => () => {
@@ -98,7 +96,7 @@ export function useMessageReprocessing(
       try {
         shouldRefresh = true;
         await reprocessChat(
-          requestPath(topic, conversation),
+          conversationReprocessPath(topic, conversation),
           {
             request_id: requestId,
             target_message_id: targetMessageId,
