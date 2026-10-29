@@ -10,11 +10,11 @@ import uuid
 import pytest
 
 from lab.errors import CorruptData, InvalidInput
-from lab.chat_operations import publish_operation
 from lab.chat_paths import (
     active_messages,
     append_to_active_path,
     append_to_path,
+    operation_message_id,
     start_candidate,
     prefix_before,
     publish_candidate,
@@ -29,9 +29,9 @@ def _id(value: int) -> str:
     return str(uuid.UUID(int=value))
 
 
-def _accepted_question(message_id: str, content: str, file_ids: list[str] | None = None) -> dict[str, object]:
+def _accepted_question(path_id: str, content: str, file_ids: list[str] | None = None) -> dict[str, object]:
     return {
-        "id": message_id,
+        "id": operation_message_id(_id(11), "user"),
         "role": "user",
         "content": content,
         "file_ids": file_ids or [],
@@ -40,6 +40,7 @@ def _accepted_question(message_id: str, content: str, file_ids: list[str] | None
             "operation_id": _id(11),
             "turn_id": _id(12),
             "status": "running",
+            "path_id": path_id,
         },
     }
 
@@ -174,13 +175,13 @@ def test_new_candidate_preserves_old_active_path_and_uses_edited_question_copy()
         original,
         source_path_id=_id(5),
         target_message_id=_id(1),
-        question_message=_accepted_question(_id(9), "Edited question copy", ["paper-b"]),
+        question_message=_accepted_question(_id(10), "Edited question copy", ["paper-b"]),
         path_id=_id(10),
     )
 
     assert original == before
     assert candidate["active_path_id"] == _id(5)
-    assert candidate["paths"][1]["message_ids"] == [_id(9)]
+    assert candidate["paths"][1]["message_ids"] == [operation_message_id(_id(11), "user")]
     new_question = candidate["messages"][-1]
     assert new_question["content"] == "Edited question copy"
     assert new_question["file_ids"] == ["paper-b"]
@@ -192,7 +193,7 @@ def test_candidate_publication_selects_only_after_assistant_is_complete():
         _v2(),
         source_path_id=_id(5),
         target_message_id=_id(1),
-        question_message=_accepted_question(_id(9), "Edited copy"),
+        question_message=_accepted_question(_id(10), "Edited copy"),
         path_id=_id(10),
     )
     before = copy.deepcopy(candidate)
@@ -203,7 +204,7 @@ def test_candidate_publication_selects_only_after_assistant_is_complete():
         completed_question,
         _id(10),
         {
-            "id": _id(13),
+            "id": operation_message_id(_id(11), "assistant"),
             "role": "assistant",
             "content": "New answer",
             "operation_id": _id(11),
@@ -222,25 +223,37 @@ def test_candidate_failure_does_not_change_active_path_or_append_to_other_branch
         _v2(),
         source_path_id=_id(5),
         target_message_id=_id(1),
-        question_message=_accepted_question(_id(9), "Edited copy"),
+        question_message=_accepted_question(_id(10), "Edited copy"),
         path_id=_id(10),
     )
-    incomplete_operation = publish_operation(
-        candidate,
+    incomplete = append_to_path(
         {
-            "id": _id(13),
-            "role": "assistant",
-            "content": "Partial",
-            "operation_id": _id(11),
-            "turn_id": _id(12),
-            "incomplete": True,
+            **candidate,
+            "messages": [
+                *candidate["messages"][:-1],
+                {
+                    **candidate["messages"][-1],
+                    "chat_operation": {**candidate["messages"][-1]["chat_operation"], "status": "incomplete"},
+                },
+                {
+                    "id": operation_message_id(_id(11), "assistant"),
+                    "role": "assistant",
+                    "content": "Partial",
+                    "operation_id": _id(11),
+                    "turn_id": _id(12),
+                    "incomplete": True,
+                },
+            ],
         },
-        _id(11),
+        _id(10),
+        operation_message_id(_id(11), "assistant"),
     )
-    incomplete = append_to_path(incomplete_operation, _id(10), _id(13))
 
     assert incomplete["active_path_id"] == _id(5)
-    assert incomplete["paths"][1]["message_ids"] == [_id(9), _id(13)]
+    assert incomplete["paths"][1]["message_ids"] == [
+        operation_message_id(_id(11), "user"),
+        operation_message_id(_id(11), "assistant"),
+    ]
 
 
 def test_append_to_active_path_adds_reference_to_existing_full_ledger_message():
