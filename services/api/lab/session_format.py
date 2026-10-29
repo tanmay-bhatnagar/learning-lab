@@ -19,7 +19,8 @@ def decode_session(value: object) -> Session:
         raise CorruptData("Invalid saved conversation; restore a backup before retrying.")
     messages = value.get("messages")
     if isinstance(messages, list):
-        if value.get("schema_version") not in (None, 1):
+        version = value.get("schema_version")
+        if version is not None and (type(version) is not int or version != 1):
             raise CorruptData("Unsupported saved conversation format.")
         return cast(Session, deepcopy(value))
     if not isinstance(messages, dict) or type(messages.get("schema_version")) is not int:
@@ -45,7 +46,8 @@ def decode_session(value: object) -> Session:
 
 def encode_session(session: Session) -> dict[str, object]:
     """Build a v2 envelope that historical flat-list readers cannot consume."""
-    if session.get("schema_version") in (None, 1):
+    version = session.get("schema_version")
+    if version is None or (type(version) is int and version == 1):
         return deepcopy(session)
     validate_session(session)
     validate_operations(session)

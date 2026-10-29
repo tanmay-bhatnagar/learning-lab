@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import stat
@@ -107,6 +108,54 @@ def write_new_bytes(path: Path | str, data: bytes) -> None:
         os.link(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _versioned_backup_path(path: Path, data: bytes) -> Path:
+    digest = hashlib.sha256(data).hexdigest()
+    return checked(path.with_name(f"{path.name}.v1.{digest}.bak"))
+
+
+def _ensure_versioned_backup(path: Path, data: bytes) -> None:
+    backup = _versioned_backup_path(path, data)
+    try:
+        write_new_bytes(backup, data)
+    except FileExistsError:
+        if read_bytes(backup) != data:
+            raise CorruptData("A hash-identified conversation backup contains unexpected bytes.") from None
+
+
+def _has_versioned_backup(path: Path, data: bytes) -> bool:
+    backup = _versioned_backup_path(path, data)
+    try:
+        existing = read_bytes(backup)
+    except NotFound:
+        return False
+    if existing != data:
+        raise CorruptData("A hash-identified conversation backup contains unexpected bytes.") from None
+    return True
+
+
+def _preserve_v1_before_upgrade(path: Path, original: bytes) -> None:
+    """Retain exact v1 snapshots before publishing a fixed-name compatibility backup."""
+    backup = checked(path.with_name(path.name + ".v1.bak"))
+    if backup.exists():
+        existing = read_bytes(backup)
+        if existing != original and not _has_versioned_backup(path, existing):
+            raise CorruptData(
+                "An existing conversation backup differs from the original; check storage before upgrading."
+            ) from None
+        _ensure_versioned_backup(path, original)
+        return
+
+    _ensure_versioned_backup(path, original)
+    try:
+        write_new_bytes(backup, original)
+    except FileExistsError:
+        existing = read_bytes(backup)
+        if existing != original and not _has_versioned_backup(path, existing):
+            raise CorruptData(
+                "An existing conversation backup differs from the original; check storage before upgrading."
+            ) from None
 
 
 class Store:
@@ -256,12 +305,5 @@ class Store:
             original = read_bytes(path)
             previous = decode_session(read_json(path))
             if previous.get("schema_version") != 2:
-                backup = checked(path.with_name(path.name + ".v1.bak"))
-                try:
-                    write_new_bytes(backup, original)
-                except FileExistsError:
-                    if read_bytes(backup) != original:
-                        raise CorruptData(
-                            "An existing conversation backup differs from the original; check storage before upgrading."
-                        ) from None
+                _preserve_v1_before_upgrade(path, original)
         write_json(path, encoded)
