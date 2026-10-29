@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 from lab.errors import CorruptData, InvalidInput
+from lab.chat_operations import publish_operation
 from lab.chat_paths import (
     active_messages,
     append_to_active_path,
@@ -158,10 +159,18 @@ def test_candidate_publication_selects_only_after_assistant_is_complete():
     )
     before = copy.deepcopy(candidate)
 
+    completed_question = copy.deepcopy(candidate)
+    completed_question["messages"][-1]["chat_operation"]["status"] = "completed"
     published = publish_candidate(
-        candidate,
+        completed_question,
         _id(10),
-        {"id": _id(13), "role": "assistant", "content": "New answer", "operation_id": _id(11), "turn_id": _id(12)},
+        {
+            "id": _id(13),
+            "role": "assistant",
+            "content": "New answer",
+            "operation_id": _id(11),
+            "turn_id": _id(12),
+        },
     )
 
     assert candidate == before
@@ -178,21 +187,19 @@ def test_candidate_failure_does_not_change_active_path_or_append_to_other_branch
         question_message=_accepted_question(_id(9), "Edited copy"),
         path_id=_id(10),
     )
-    with_candidate_answer = {
-        **candidate,
-        "messages": [
-            *candidate["messages"],
-            {
-                "id": _id(13),
-                "role": "assistant",
-                "content": "Partial",
-                "operation_id": _id(11),
-                "turn_id": _id(12),
-                "incomplete": True,
-            },
-        ],
-    }
-    incomplete = append_to_path(with_candidate_answer, _id(10), _id(13))
+    incomplete_operation = publish_operation(
+        candidate,
+        {
+            "id": _id(13),
+            "role": "assistant",
+            "content": "Partial",
+            "operation_id": _id(11),
+            "turn_id": _id(12),
+            "incomplete": True,
+        },
+        _id(11),
+    )
+    incomplete = append_to_path(incomplete_operation, _id(10), _id(13))
 
     assert incomplete["active_path_id"] == _id(5)
     assert [message["id"] for message in incomplete["paths"][1]["message_ids"]] == [_id(9), _id(13)]
