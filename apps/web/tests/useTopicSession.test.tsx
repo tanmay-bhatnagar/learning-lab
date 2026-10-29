@@ -170,9 +170,17 @@ test('loads canonical version metadata from the opt-in history projection', asyn
 
 test('refreshes canonical history without replacing current composer input or selected files', async () => {
   installFakeApi();
+  const setError = vi.fn();
+  const refreshPaths: string[] = [];
+  const originalFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    refreshPaths.push(url);
+    return originalFetch(input, init);
+  });
   const { result } = renderHook(() => {
     const activity = useActivity();
-    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+    return useTopicSession('topic-a', setError, activity.activity, activity);
   });
   await waitFor(() => expect(result.current.topicReady).toBe(true));
   act(() => {
@@ -185,4 +193,5 @@ test('refreshes canonical history without replacing current composer input or se
   expect(result.current.input).toBe('Keep this unsent draft');
   expect(result.current.selected).toContain('file-1');
   expect(result.current.topicReady).toBe(true);
+  expect(refreshPaths.some((path) => path.includes('include_versions=true'))).toBe(true);
 });

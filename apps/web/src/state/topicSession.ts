@@ -1,7 +1,14 @@
 import type { Context, LabFile, Message, Topic } from '../api/types';
+import type { MessagesWithVersions } from '../api/messageReprocessing';
+
+export type MessageVersioning = Pick<
+  MessagesWithVersions,
+  'session_revision' | 'active_path_id' | 'paths' | 'versions'
+> | null;
 
 export type TopicSessionState = {
   messages: Message[];
+  versioning: MessageVersioning;
   files: LabFile[];
   selected: string[];
   context: Context;
@@ -15,6 +22,7 @@ export type TopicSessionState = {
 
 export const emptyTopicSession = (): TopicSessionState => ({
   messages: [],
+  versioning: null,
   files: [],
   selected: [],
   context: {},
@@ -31,7 +39,7 @@ export function topicRequested(): TopicSessionState {
 }
 
 export function conversationRequested(previous: TopicSessionState): TopicSessionState {
-  return { ...previous, messages: [], context: {}, input: '', topicReady: false, topicLoading: true };
+  return { ...previous, messages: [], versioning: null, context: {}, input: '', topicReady: false, topicLoading: true };
 }
 
 export function topicLoaded(
@@ -42,12 +50,14 @@ export function topicLoaded(
     files: LabFile[];
     selected?: string[];
     topic: Topic;
+    versioning?: MessageVersioning;
   },
 ): TopicSessionState {
   const goal = payload.topic.learning_goal || '';
   return {
     ...previous,
     messages: payload.messages,
+    versioning: payload.versioning ?? null,
     context: payload.context,
     files: payload.files,
     learningGoal: goal,
@@ -119,9 +129,14 @@ export function contextChanged(previous: TopicSessionState, context: Context): T
 
 export function conversationHistoryReplaced(
   previous: TopicSessionState,
-  payload: { messages: Message[]; context: Context },
+  payload: { messages: Message[]; context: Context; versioning?: MessageVersioning },
 ): TopicSessionState {
-  return { ...previous, messages: payload.messages, context: payload.context };
+  return {
+    ...previous,
+    messages: payload.messages,
+    context: payload.context,
+    versioning: payload.versioning ?? null,
+  };
 }
 
 export type TopicSessionAction =
@@ -129,7 +144,14 @@ export type TopicSessionAction =
   | { type: 'conversationRequested' }
   | {
       type: 'topicLoaded';
-      payload: { messages: Message[]; context: Context; files: LabFile[]; selected?: string[]; topic: Topic };
+      payload: {
+        messages: Message[];
+        context: Context;
+        files: LabFile[];
+        selected?: string[];
+        topic: Topic;
+        versioning?: MessageVersioning;
+      };
     }
   | { type: 'topicFailed' }
   | { type: 'inputChanged'; value: string }
@@ -141,7 +163,7 @@ export type TopicSessionAction =
   | { type: 'fileUploaded'; file: LabFile }
   | { type: 'messagesChanged'; value: Message[] | ((messages: Message[]) => Message[]) }
   | { type: 'contextChanged'; context: Context }
-  | { type: 'conversationHistoryReplaced'; messages: Message[]; context: Context };
+  | { type: 'conversationHistoryReplaced'; messages: Message[]; context: Context; versioning?: MessageVersioning };
 
 export function topicSessionReducer(state: TopicSessionState, action: TopicSessionAction): TopicSessionState {
   switch (action.type) {
@@ -172,7 +194,11 @@ export function topicSessionReducer(state: TopicSessionState, action: TopicSessi
     case 'contextChanged':
       return contextChanged(state, action.context);
     case 'conversationHistoryReplaced':
-      return conversationHistoryReplaced(state, { messages: action.messages, context: action.context });
+      return conversationHistoryReplaced(state, {
+        messages: action.messages,
+        context: action.context,
+        versioning: action.versioning,
+      });
     default:
       return state;
   }

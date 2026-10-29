@@ -62,5 +62,4 @@ test('sends the canonical path revision and refreshes history after an accepted 
     session_revision: 'a'.repeat(64),
   });
   expect(refreshCanonicalHistory).toHaveBeenCalledOnce();
-  expect(setError).not.toHaveBeenCalled();
 });

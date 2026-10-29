@@ -14,12 +14,12 @@ import {
   conversationSchema,
   conversationsResponseSchema,
   learningGoalResponseSchema,
-  messagesResponseSchema,
   topicSchema,
   type LabFile,
   type Conversation,
   selectedFilesSchema,
 } from '../api/types';
+import { messagesWithVersionsSchema } from '../api/messageReprocessing';
 import { aborted, errorText } from '../lib/errors';
 import { canSaveLearningGoal } from '../learningGoal';
 import { isBusy, type Activity } from '../state/activity';
@@ -45,6 +45,7 @@ export function useTopicSession(
   const conversationMutationRevision = useRef(0);
   const conversationMutationController = useRef<AbortController | null>(null);
   const refreshController = useRef<AbortController | null>(null);
+  const canonicalHistoryController = useRef<AbortController | null>(null);
   const fileRevision = useRef(0);
 
   const selectionKey = `learning-lab:selected:${topic}:${conversation}`;
@@ -72,8 +73,10 @@ export function useTopicSession(
     () => () => {
       refreshController.current?.abort();
       refreshController.current = null;
+      canonicalHistoryController.current?.abort();
+      canonicalHistoryController.current = null;
     },
-    [topic],
+    [topic, conversation],
   );
   if (topic !== trackedTopic) {
     setConversationPending(false);
@@ -99,13 +102,59 @@ export function useTopicSession(
     [topic],
   );
 
+  const refreshCanonicalHistory = useCallback(async () => {
+    const targetTopic = topic;
+    const targetConversation = conversation;
+    if (!targetTopic) return false;
+    canonicalHistoryController.current?.abort();
+    const controller = new AbortController();
+    canonicalHistoryController.current = controller;
+    try {
+      const response = await api(
+        `${conversationMessagesPath(targetTopic, targetConversation)}?include_versions=true`,
+        messagesWithVersionsSchema,
+        { signal: controller.signal },
+      );
+      if (
+        controller.signal.aborted ||
+        topicRef.current !== targetTopic ||
+        conversationRef.current !== targetConversation
+      )
+        return false;
+      dispatch({
+        type: 'conversationHistoryReplaced',
+        messages: response.messages,
+        context: response.context || {},
+        versioning:
+          response.session_revision && response.active_path_id && response.paths && response.versions
+            ? {
+                session_revision: response.session_revision,
+                active_path_id: response.active_path_id,
+                paths: response.paths,
+                versions: response.versions,
+              }
+            : null,
+      });
+      return true;
+    } catch (e) {
+      if (!aborted(e) && topicRef.current === targetTopic && conversationRef.current === targetConversation) {
+        setError(errorText(e));
+      }
+      return false;
+    } finally {
+      if (canonicalHistoryController.current === controller) canonicalHistoryController.current = null;
+    }
+  }, [topic, conversation, setError]);
+
   useEffect(() => {
     const controller = new AbortController();
     if (!topic) return () => controller.abort();
     setError('');
 
     Promise.all([
-      api(conversationMessagesPath(topic, conversation), messagesResponseSchema, { signal: controller.signal }),
+      api(`${conversationMessagesPath(topic, conversation)}?include_versions=true`, messagesWithVersionsSchema, {
+        signal: controller.signal,
+      }),
       api(topicFilesPath(topic), filesResponseSchema, { signal: controller.signal }),
       api(topicPath(topic), topicSchema, { signal: controller.signal }),
       api(conversationsPath(topic), conversationsResponseSchema, { signal: controller.signal }),
@@ -119,6 +168,15 @@ export function useTopicSession(
           payload: {
             messages: history.messages,
             context: history.context || {},
+            versioning:
+              history.session_revision && history.active_path_id && history.paths && history.versions
+                ? {
+                    session_revision: history.session_revision,
+                    active_path_id: history.active_path_id,
+                    paths: history.paths,
+                    versions: history.versions,
+                  }
+                : null,
             files: attachments.files,
             selected: (() => {
               try {
@@ -293,6 +351,7 @@ export function useTopicSession(
     setInput: (value: string) => dispatch({ type: 'inputChanged', value }),
     setGoalDraft: (value: string) => dispatch({ type: 'goalDraftChanged', value }),
     reload,
+    refreshCanonicalHistory,
     adoptConversationHistory,
     refreshFiles,
     saveLearningGoal,
