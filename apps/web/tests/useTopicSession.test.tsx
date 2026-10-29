@@ -125,3 +125,64 @@ test('a captured history adopter cannot update a conversation after switching wi
   });
   expect(result.current.messages).not.toContainEqual({ role: 'user', content: 'Old conversation snapshot' });
 });
+
+test('loads canonical version metadata from the opt-in history projection', async () => {
+  installFakeApi();
+  const originalFetch = globalThis.fetch;
+  const activePath = '11111111-1111-4111-8111-111111111111';
+  const questionId = '22222222-2222-4222-8222-222222222222';
+  const revision = 'a'.repeat(64);
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    requests.push(url);
+    if (url.includes('/conversations/default/messages')) {
+      return new Response(
+        JSON.stringify({
+          messages: [{ id: questionId, role: 'user', content: 'Explain this' }],
+          context: { used: 8, limit: 1000 },
+          session_revision: revision,
+          active_path_id: activePath,
+          paths: [{ id: activePath, message_ids: [questionId] }],
+          versions: [{ question_message_id: questionId, alternatives: [] }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return originalFetch(input, init);
+  });
+  const { result } = renderHook(() => {
+    const activity = useActivity();
+    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+  });
+
+  await waitFor(() => expect(result.current.topicReady).toBe(true));
+  expect(
+    requests.some((url) => new URL(url, 'http://test.local').searchParams.get('include_versions') === 'true'),
+  ).toBe(true);
+  expect(result.current.versioning).toEqual({
+    session_revision: revision,
+    active_path_id: activePath,
+    paths: [{ id: activePath, message_ids: [questionId] }],
+    versions: [{ question_message_id: questionId, alternatives: [] }],
+  });
+});
+
+test('refreshes canonical history without replacing current composer input or selected files', async () => {
+  installFakeApi();
+  const { result } = renderHook(() => {
+    const activity = useActivity();
+    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+  });
+  await waitFor(() => expect(result.current.topicReady).toBe(true));
+  act(() => {
+    result.current.setInput('Keep this unsent draft');
+    result.current.dispatch({ type: 'selectionChanged', selected: ['file-1'] });
+  });
+
+  await act(async () => result.current.refreshCanonicalHistory());
+
+  expect(result.current.input).toBe('Keep this unsent draft');
+  expect(result.current.selected).toContain('file-1');
+  expect(result.current.topicReady).toBe(true);
+});
