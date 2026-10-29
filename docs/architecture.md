@@ -38,6 +38,7 @@ The API app owns one model-generation lock shared by embedding, chat, section-su
 | `services/api/lab/web/document_maps.py`, `document_map_summaries.py`, `summary_imports.py` | Explicit outline build/read, request-bound summary streams, and existing-conversation imports |
 | `services/api/lab/query_traces.py` | Pure diagnostic record construction and versioned topic-local SQLite trace persistence |
 | `services/api/lab/workspace_owner.py` | Exclusive OS-held backend ownership across the serving lifespan |
+| `services/api/lab/chat_paths.py`, `chat_reprocessing.py`, `session_format.py` | Pure full-ledger/path projection, explicit regeneration planning and versioned disk envelope; [contract](API.md#general-message-regeneration-and-saved-continuations) |
 | `services/api/lab/chat_operations.py`, `chat_recovery.py` | Pure chat identity/publication rules and topic-locked exact saved-result reconciliation; see [recovery](restart_recovery.md) |
 | `services/api/lab/asgi.py` | ASGI entry point |
 | `scripts/dev.py`, `scripts/verify_workspace.py` | Development and verification lifecycle |
