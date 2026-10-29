@@ -6,7 +6,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 
 | Feature folder | Saved records |
 | --- | --- |
-| [Message Reprocessing](message-reprocessing/) | Separate [29 October research](message-reprocessing/2026_10_29_message_reprocessing_research.md) in progress; design follows completed research. Discussion only, no implementation. |
+| [Message Reprocessing](message-reprocessing/) | Separate [29 October research](message-reprocessing/2026_10_29_message_reprocessing_research.md) completed; design follows this research. Discussion only, no implementation. |
 | [Restart Recovery](restart-recovery/) | Separate [23 October research](restart-recovery/2026_10_23_restart_recovery_research.md) and [design](restart-recovery/2026_10_23_restart_recovery_design.md); scope finalized29October: recovery points1–3, expanded point4 next; [29 October implementation and verification](restart-recovery/2026_10_29_restart_recovery_implementation.md), completed locally in scoped checkpoints. |
 | [Topic Progress](topic-progress/) | Separate [20 October research](topic-progress/2026_10_20_topic_progress_research.md) and [design](topic-progress/2026_10_20_topic_progress_design.md), preserving superseded proposals; [20 October implementation checkpoints](topic-progress/2026_10_20_topic_progress_implementation.md) and [21 October completion and verification](topic-progress/2026_10_21_topic_progress_implementation.md). |
 | [Document Map](document-map/) | [Original consolidated research/design plan](document-map/2026_10_05_document_map_plan.md), [regenerated plan](document-map/2026_10_05_document_map_plan_regenerated.md), [implementation decisions and validation](document-map/2026_10_05_document_map_implementation.md) |
