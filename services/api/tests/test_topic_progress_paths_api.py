@@ -89,7 +89,7 @@ def test_progress_draft_uses_one_selected_path_and_accepts_import_context(tmp_pa
     progress_path = store.topic(topic_id) / "progress.md"
     progress_path.write_text("Approved progress remains unchanged.", encoding="utf-8")
 
-    response = client.post(_draft_url(topic_id), json=_body(session))
+    response = client.post(_draft_url(topic_id), json={**_body(session), "expected_revision": 1})
 
     assert response.status_code == 200, response.text
     result = response.json()
@@ -116,3 +116,53 @@ def test_progress_draft_rejects_stale_selected_path_before_model_call(tmp_path):
     assert response.status_code == 409
     assert model.calls == []
     assert not (store.topic(topic_id) / "progress.md").exists()
+
+
+def test_versioned_progress_draft_requires_complete_selection_metadata(tmp_path):
+    model = DraftModel()
+    app, client, store, topic_id, _ = _app(tmp_path, model=model)
+    session = _versioned_session()
+    store.save_session(topic_id, session)
+    body = _body(session)
+    body.pop("message_ids")
+
+    response = client.post(_draft_url(topic_id), json=body)
+
+    assert response.status_code == 409
+    assert model.calls == []
+
+
+def test_versioned_progress_draft_rejects_different_message_ids_for_the_slice(tmp_path):
+    model = DraftModel()
+    _app_instance, client, store, topic_id, _ = _app(tmp_path, model=model)
+    session = _versioned_session()
+    store.save_session(topic_id, session)
+    body = _body(session)
+    body["message_ids"] = [_id(207), _id(209), _id(208)]
+
+    response = client.post(_draft_url(topic_id), json=body)
+
+    assert response.status_code == 409
+    assert model.calls == []
+
+
+def test_progress_draft_rechecks_path_before_generating(tmp_path, monkeypatch):
+    model = DraftModel()
+    _app_instance, client, store, topic_id, _ = _app(tmp_path, model=model)
+    captured = _versioned_session()
+    changed = {**captured, "active_path_id": _id(210), "revision": 5}
+    store.save_session(topic_id, captured)
+    original_session = store.session
+    reads = 0
+
+    def change_after_plan(topic, conversation_id="default"):
+        nonlocal reads
+        reads += 1
+        return original_session(topic, conversation_id) if reads == 1 else changed
+
+    monkeypatch.setattr(store, "session", change_after_plan)
+    response = client.post(_draft_url(topic_id), json=_body(captured))
+
+    assert response.status_code == 409
+    assert reads >= 2
+    assert model.calls == []

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
+from lab.chat_paths import active_messages, session_revision
+from lab.chat_reprocessing import require_selection
+from lab.contracts import Session
 from lab.context import estimate_messages, response_token_reserve
-from lab.errors import DoesNotFit, InvalidInput, TooLarge
+from lab.errors import Conflict, DoesNotFit, InvalidInput, TooLarge
 from lab.storage import valid_id
 from lab.topic_progress import validate_progress_text
 
@@ -16,6 +20,43 @@ PROGRESS_DRAFT_SCHEMA = {
     "required": ["progress"],
     "additionalProperties": False,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class SelectedProgressRange:
+    messages: tuple[dict[str, str], ...]
+    message_ids: tuple[str, ...]
+    path_id: str | None
+    session_revision: str | None
+
+
+def select_path_range(
+    session: Session,
+    *,
+    start_index: int,
+    end_index: int,
+    path_id: str | None,
+    session_revision_value: str | None,
+    message_ids: list[str] | None,
+) -> SelectedProgressRange:
+    """Resolve a displayed range against one active path and optional exact identity tokens."""
+    versioned = session.get("schema_version") == 2
+    supplied = (path_id is not None, session_revision_value is not None, message_ids is not None)
+    if (versioned or any(supplied)) and not all(supplied):
+        raise Conflict("Refresh the conversation and select a complete message range before drafting progress.")
+    if versioned or all(supplied):
+        require_selection(session, path_id, session_revision_value)
+
+    projection = active_messages(session, path_id if path_id is not None else None)
+    if end_index > len(projection):
+        raise InvalidInput("The selected saved conversation range is no longer available. Refresh the conversation.")
+    selected_ids = tuple(message["id"] for message in projection[start_index:end_index])
+    if message_ids is not None and tuple(message_ids) != selected_ids:
+        raise Conflict("The selected conversation messages changed. Refresh the conversation before drafting progress.")
+    selected = tuple(select_saved_range(projection, start_index, end_index))
+    current_path_id = path_id if versioned or all(supplied) else None
+    current_revision = session_revision(session) if current_path_id is not None else None
+    return SelectedProgressRange(selected, selected_ids, current_path_id, current_revision)
 
 
 def select_saved_range(messages: object, start_index: int, end_index: int) -> list[dict[str, str]]:

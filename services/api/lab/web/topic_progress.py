@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from langgraph.graph.state import CompiledStateGraph
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 
 from lab.topic_progress import ProgressRecord
 from lab.topic_progress_store import TopicProgressStore
@@ -38,6 +39,24 @@ class ProgressDraftInput(BaseModel):
     model: StrictStr = Field(min_length=1, max_length=200)
     context_limit: StrictInt = Field(ge=1024, le=32768)
     think: bool | Literal["low", "medium", "high"] | None = None
+    path_id: StrictStr | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    )
+    session_revision: StrictStr | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    message_ids: list[StrictStr] | None = Field(default=None, min_length=1, max_length=120)
+
+    @field_validator("message_ids")
+    @classmethod
+    def validate_message_ids(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        try:
+            if any(str(UUID(message_id)) != message_id for message_id in value):
+                raise ValueError("Message identities must be canonical UUIDs.")
+        except ValueError as exc:
+            raise ValueError("Message identities must be canonical UUIDs.") from exc
+        return value
 
 
 def router(deps: AppDeps) -> APIRouter:
@@ -80,6 +99,9 @@ def router(deps: AppDeps) -> APIRouter:
                     model=body.model,
                     context_limit=body.context_limit,
                     think=body.think,
+                    path_id=body.path_id,
+                    session_revision=body.session_revision,
+                    message_ids=list(body.message_ids) if body.message_ids is not None else None,
                 ),
                 initial_progress=progress,
             )

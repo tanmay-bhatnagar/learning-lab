@@ -22,7 +22,7 @@ from lab.topic_progress_draft import (
     PROGRESS_DRAFT_SCHEMA,
     build_progress_draft_messages,
     parse_progress_draft,
-    select_saved_range,
+    select_path_range,
 )
 from lab.topic_progress_store import TopicProgressStore
 from lab.workflows.runtime import invoke_graph
@@ -46,12 +46,17 @@ class TopicProgressDraftRequest:
     model: str
     context_limit: int
     think: bool | str | None
+    path_id: str | None = None
+    session_revision: str | None = None
+    message_ids: list[str] | None = None
 
 
 @dataclass
 class TopicProgressDraftArtifacts:
-    original_messages: list[dict[str, object]] = field(default_factory=list)
     selected_messages: list[dict[str, str]] = field(default_factory=list)
+    selected_path_id: str | None = None
+    selected_session_revision: str | None = None
+    selected_message_ids: list[str] = field(default_factory=list)
     progress: ProgressRecord | None = None
     runtime_policy: str | None = None
     prompt: list[dict[str, str]] = field(default_factory=list)
@@ -79,13 +84,18 @@ async def plan_range(
 ) -> TopicProgressState:
     ctx = runtime.context
     session = ctx.store.session(ctx.request.topic_id, ctx.request.conversation_id)
-    messages = session.get("messages")
-    ctx.artifacts.original_messages = list(messages) if isinstance(messages, list) else []
-    ctx.artifacts.selected_messages = select_saved_range(
-        ctx.artifacts.original_messages,
-        ctx.request.start_index,
-        ctx.request.end_index,
+    selected = select_path_range(
+        session,
+        start_index=ctx.request.start_index,
+        end_index=ctx.request.end_index,
+        path_id=ctx.request.path_id,
+        session_revision_value=ctx.request.session_revision,
+        message_ids=ctx.request.message_ids,
     )
+    ctx.artifacts.selected_messages = list(selected.messages)
+    ctx.artifacts.selected_path_id = selected.path_id
+    ctx.artifacts.selected_session_revision = selected.session_revision
+    ctx.artifacts.selected_message_ids = list(selected.message_ids)
     return {}
 
 
@@ -99,9 +109,20 @@ async def preflight(
     if progress["revision"] != request.expected_revision or progress != ctx.initial_progress:
         raise Conflict("Topic progress changed. Refresh it before requesting a draft.")
     session = ctx.store.session(request.topic_id, request.conversation_id)
-    current_messages = session.get("messages")
-    current_selection = select_saved_range(current_messages, request.start_index, request.end_index)
-    if current_selection != ctx.artifacts.selected_messages:
+    current_selection = select_path_range(
+        session,
+        start_index=request.start_index,
+        end_index=request.end_index,
+        path_id=request.path_id,
+        session_revision_value=request.session_revision,
+        message_ids=request.message_ids,
+    )
+    if (
+        list(current_selection.messages) != ctx.artifacts.selected_messages
+        or current_selection.path_id != ctx.artifacts.selected_path_id
+        or current_selection.session_revision != ctx.artifacts.selected_session_revision
+        or list(current_selection.message_ids) != ctx.artifacts.selected_message_ids
+    ):
         raise Conflict("The selected conversation range changed. Refresh it before requesting a draft.")
     ctx.store.topic(request.topic_id)
     ctx.artifacts.progress = progress
@@ -222,9 +243,16 @@ async def run_topic_progress_draft(
     draft = context.artifacts.draft
     if progress is None or draft is None:
         raise RuntimeError("Topic progress draft graph finished without validated output.")
-    return {
+    result = {
         "revision": progress["revision"],
         "progress": draft,
         "start_index": context.request.start_index,
         "end_index": context.request.end_index,
     }
+    if context.artifacts.selected_path_id is not None:
+        result.update(
+            path_id=context.artifacts.selected_path_id,
+            session_revision=context.artifacts.selected_session_revision,
+            message_ids=context.artifacts.selected_message_ids,
+        )
+    return result
