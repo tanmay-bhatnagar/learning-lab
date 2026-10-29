@@ -151,3 +151,64 @@ def test_legacy_writer_is_refused_after_upgrade_without_path_tokens(tmp_path):
     assert response.status_code == 409
     assert store.session(topic, conversation) == saved
     assert len(model.calls) == 1
+
+
+@pytest.mark.parametrize("action", ["answer", "search_selected"])
+def test_regeneration_extra_search_uses_same_bounded_graph_without_hidden_history(tmp_path, action):
+    from tests.test_evidence_chat import EvidenceModel, _app, _retriever, _topic_with_index
+
+    decision = {
+        "action": action,
+        "answer": "The value is 42." if action == "answer" else "",
+        "source_labels": ["E1"] if action == "answer" else [],
+        "query": "validation value" if action == "search_selected" else "",
+    }
+    model = EvidenceModel([json.dumps(decision)])
+    app = _app(tmp_path, model)
+    calls = []
+    app.state.deps.retriever = _retriever(calls)
+    client = TestClient(app)
+    topic, record = _topic_with_index(client)
+    base = f"/api/topics/{topic}"
+    app.state.deps.store.save_session(
+        topic,
+        {
+            "messages": [
+                {"role": "user", "content": "Original question", "file_ids": []},
+                {"role": "assistant", "content": "HIDDEN_ANSWER_CANARY", "thinking": "HIDDEN_THINKING_CANARY"},
+                {"role": "user", "content": "HIDDEN_LATER_CANARY", "file_ids": []},
+            ]
+        },
+    )
+    original = read(client, base)
+    response = client.post(
+        base + "/reprocess",
+        json=payload(
+            original,
+            question="What value?",
+            model="local",
+            file_ids=[record["id"]],
+            extra_search=True,
+        ),
+    )
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert events[-1]["type"] == "done"
+    assert len(model.calls) == (1 if action == "answer" else 2)
+    for call in model.calls:
+        prompt = json.dumps(call["messages"])
+        assert "What value?" in prompt
+        assert all(
+            canary not in prompt
+            for canary in (
+                "HIDDEN_ANSWER_CANARY",
+                "HIDDEN_THINKING_CANARY",
+                "HIDDEN_LATER_CANARY",
+            )
+        )
+    assert all(ids == (record["id"],) for _, ids in calls)
+    assert len(calls) == (1 if action == "answer" else 2)
+    selected = read(client, base)
+    assert selected["active_path_id"] != original["active_path_id"]
+    assert selected["messages"][0]["content"] == "What value?"
+    assert len(selected["messages"]) == 2
