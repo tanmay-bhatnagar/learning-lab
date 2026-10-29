@@ -41,8 +41,9 @@ export async function reprocessChat(
     let payload: unknown;
     try {
       payload = await response.json();
-    } catch {
-      throw new Error('Invalid reprocess response: body is not JSON');
+    } catch (error) {
+      // Replace implementation-specific JSON parser errors with a stable protocol message.
+      throw new Error('Invalid reprocess response: body is not JSON', { cause: error });
     }
     const result = parsePayload(alreadyAcceptedReprocessSchema, payload, 'reprocess response');
     onAccepted();

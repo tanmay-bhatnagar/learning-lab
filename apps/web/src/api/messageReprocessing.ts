@@ -41,6 +41,37 @@ export const messagesWithVersionsSchema = z
     const hasProjection = projectionFields.some((value) => value !== undefined);
     if (hasProjection && projectionFields.some((value) => value === undefined)) {
       context.addIssue({ code: 'custom', message: 'Versioned history metadata must be complete.' });
+      return;
+    }
+    if (!hasProjection) return;
+
+    const visibleIds = response.messages.map((message) => message.id);
+    if (visibleIds.some((id) => !id) || new Set(visibleIds).size !== visibleIds.length) {
+      context.addIssue({ code: 'custom', message: 'Versioned messages must have unique stable IDs.' });
+      return;
+    }
+    const paths = response.paths ?? [];
+    const activePath = paths.find((path) => path.id === response.active_path_id);
+    if (
+      !activePath ||
+      activePath.message_ids.length !== visibleIds.length ||
+      activePath.message_ids.some((id, index) => id !== visibleIds[index])
+    ) {
+      context.addIssue({ code: 'custom', message: 'The visible messages must match the active path.' });
+    }
+    const pathById = new Map(paths.map((path) => [path.id, path]));
+    for (const version of response.versions ?? []) {
+      if (!visibleIds.includes(version.question_message_id)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Version metadata references a question outside the visible path.',
+        });
+      }
+      for (const alternative of version.alternatives) {
+        if (!pathById.get(alternative.path_id)?.message_ids.includes(alternative.message_id)) {
+          context.addIssue({ code: 'custom', message: 'An answer version does not belong to its declared path.' });
+        }
+      }
     }
   });
 

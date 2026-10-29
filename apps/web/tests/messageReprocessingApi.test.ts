@@ -56,7 +56,7 @@ describe('message reprocessing API contract', () => {
     expect(history.messages[0].id).toBe(targetId);
     expect(history.messages[0].file_ids).toEqual(['paper-a']);
     expect(history.active_path_id).toBe(originalPathId);
-    expect(history.versions[0].alternatives[1]).toMatchObject({
+    expect(history.versions?.[0]?.alternatives[1]).toMatchObject({
       message_id: alternateQuestionId,
       path_id: alternatePathId,
       status: 'running',
@@ -71,6 +71,16 @@ describe('message reprocessing API contract', () => {
         versions: [],
       }),
     ).toThrow();
+  });
+
+  test('accepts older message history without inventing version IDs', () => {
+    const history = messagesWithVersionsSchema.parse({
+      messages: [{ role: 'user', content: 'Legacy question' }],
+    });
+
+    expect(history.session_revision).toBeUndefined();
+    expect(history.active_path_id).toBeUndefined();
+    expect(history.messages[0].id).toBeUndefined();
   });
 
   test('returns an already-accepted operation without treating its JSON body as a stream', async () => {
