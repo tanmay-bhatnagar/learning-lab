@@ -132,6 +132,43 @@ def test_failed_first_v2_publish_does_not_block_later_v1_edits_and_upgrade(tmp_p
     assert latest_legacy in backups
 
 
+def test_failed_backup_publication_preserves_original_for_later_upgrade(tmp_path, monkeypatch):
+    store, topic = fixture_store(tmp_path)
+    path = store.topic(topic) / "session.json"
+    original = b'{"messages": [{"role": "user", "content": "Before backup failure"}]}\n'
+    path.write_bytes(original)
+    real_write_new_bytes = storage_module.write_new_bytes
+
+    def fail_fixed_backup(target, data):
+        if target.name.endswith(".v1.bak"):
+            raise OSError("synthetic backup publication failure")
+        real_write_new_bytes(target, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage_module, "write_new_bytes", fail_fixed_backup)
+        with pytest.raises(OSError, match="synthetic"):
+            store.save_session(topic, versioned())
+
+    assert path.read_bytes() == original
+    store.save_session(
+        topic,
+        {"messages": [{"role": "user", "content": "After backup failure", "file_ids": []}]},
+    )
+    latest_legacy = path.read_bytes()
+    replacement = versioned()
+    replacement["revision"] = 3
+    store.save_session(topic, replacement)
+
+    backups = {
+        candidate.read_bytes()
+        for candidate in path.parent.iterdir()
+        if candidate.name.startswith(path.name + ".v1") and candidate.name.endswith(".bak")
+    }
+    assert original in backups
+    assert latest_legacy in backups
+    assert store.session(topic) == replacement
+
+
 @pytest.mark.parametrize(
     "value",
     [
