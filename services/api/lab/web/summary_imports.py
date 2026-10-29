@@ -15,6 +15,7 @@ from lab.summary_import import (
     build_summary_import_message,
     existing_summary_import,
     find_section_summary,
+    summary_import_is_attached,
 )
 from lab.web.deps import AppDeps
 from lab.web.locks import acquire_topic_lock
@@ -30,7 +31,6 @@ def router(deps: AppDeps) -> APIRouter:
         try:
             session = deps.store.session(topic, conversation_id)
             versioned = session.get("schema_version") == 2
-            require_selection(session, body.path_id, body.session_revision)
             prior = existing_summary_import(
                 session,
                 conversation_id,
@@ -39,6 +39,8 @@ def router(deps: AppDeps) -> APIRouter:
                 section_id=body.section_id,
                 summary_id=body.summary_id,
             )
+            if not (versioned and prior is not None and summary_import_is_attached(session, body.path_id, prior)):
+                require_selection(session, body.path_id, body.session_revision)
             if prior is not None:
                 updated_session = attach_summary_import(session, prior) if versioned else session
                 if versioned and updated_session != session:

@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from lab.chat_paths import append_to_active_path, upgrade_session
+from lab.chat_paths import active_messages, append_to_active_path, upgrade_session
 from lab.contracts import Message, Session
 from lab.errors import Conflict, CorruptData, InvalidInput
 from lab.section_summary import SummarySource, validate_source_markers
@@ -172,6 +172,16 @@ def attach_summary_import(session: Session, message: Message) -> Session:
     if not isinstance(message_id, str):
         raise CorruptData("Saved summary-import message has no stable identity.")
     return append_to_active_path(current, message_id)
+
+
+def summary_import_is_attached(session: Session, path_id: str | None, message: Message | None) -> bool:
+    """Recognize an exact lost-ack replay only when its record is already on the current path."""
+    if not isinstance(path_id, str) or not isinstance(message, dict) or not isinstance(message.get("id"), str):
+        return False
+    current = upgrade_session(session)
+    return path_id == current["active_path_id"] and any(
+        item.get("id") == message["id"] for item in active_messages(current, path_id)
+    )
 
 
 def find_section_summary(map_record: dict[str, object], section_id: str) -> dict[str, object] | None:

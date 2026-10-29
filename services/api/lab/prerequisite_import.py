@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from lab.chat_paths import active_messages, append_to_active_path, upgrade_session
 from lab.contracts import Message, Session
 from lab.errors import CorruptData, InvalidInput
 from lab.section_summary import SummarySource
@@ -152,4 +153,34 @@ def existing_prerequisite_import(
             if message["prerequisite_import"]["import_id"] == target
         ),
         None,
+    )
+
+
+def append_prerequisite_import(session: Session, message: Message) -> tuple[Session, Message]:
+    """Append one immutable prerequisite record and its active-path reference atomically."""
+    current = upgrade_session(session)
+    record = upgrade_session({"messages": [message]})["messages"][0]
+    updated = append_to_active_path(
+        {**current, "messages": [*current["messages"], record]},
+        record["id"],
+    )
+    return updated, record
+
+
+def attach_prerequisite_import(session: Session, message: Message) -> Session:
+    """Attach one existing full-ledger prerequisite record without copying its snapshot."""
+    current = upgrade_session(session)
+    message_id = message.get("id")
+    if not isinstance(message_id, str):
+        raise CorruptData("Saved prerequisite-import message has no stable identity.")
+    return append_to_active_path(current, message_id)
+
+
+def prerequisite_import_is_attached(session: Session, path_id: str | None, message: Message | None) -> bool:
+    """Recognize an exact focus-repair replay only when its record remains on the active path."""
+    if not isinstance(path_id, str) or not isinstance(message, dict) or not isinstance(message.get("id"), str):
+        return False
+    current = upgrade_session(session)
+    return path_id == current["active_path_id"] and any(
+        item.get("id") == message["id"] for item in active_messages(current, path_id)
     )
