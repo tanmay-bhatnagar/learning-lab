@@ -15,6 +15,14 @@ from lab.errors import CorruptData, InvalidInput
 _SCHEMA_VERSION = 2
 _LEGACY_MESSAGE_NAMESPACE = "learning-lab:legacy-message:v1"
 _LEGACY_PATH_NAMESPACE = "learning-lab:legacy-path:v1"
+_OPERATION_MESSAGE_NAMESPACE = "learning-lab:operation-message:v1"
+
+
+def operation_message_id(operation_id: str, role: str) -> str:
+    """Return the stable physical message ID for one accepted operation and role."""
+    if not _is_uuid(operation_id) or not isinstance(role, str) or role not in {"user", "assistant"}:
+        raise InvalidInput("A chat message identity needs a valid operation and role.")
+    return str(uuid5(NAMESPACE_URL, f"{_OPERATION_MESSAGE_NAMESPACE}:{operation_id}:{role}"))
 
 
 def upgrade_session(session: Session) -> Session:
@@ -261,13 +269,17 @@ def publish_candidate(session: Session, path_id: str, assistant: Message) -> Ses
         or assistant.get("turn_id") != marker.get("turn_id")
     ):
         raise InvalidInput("The candidate answer does not match its completed accepted question.")
-    with_assistant = {
+    paths = [
+        {**item, "message_ids": [*item["message_ids"], assistant_id]} if item.get("id") == path_id else item
+        for item in current["paths"]
+    ]
+    selected = {
         **current,
+        "revision": current["revision"] + 1,
         "messages": [*current["messages"], copy.deepcopy(assistant)],
+        "paths": paths,
+        "active_path_id": path_id,
     }
-    selected = append_to_path(with_assistant, path_id, cast(str, assistant_id))
-    if selected["active_path_id"] != path_id:
-        selected = {**selected, "revision": selected["revision"] + 1, "active_path_id": path_id}
     validate_session(selected)
     return cast(Session, selected)
 

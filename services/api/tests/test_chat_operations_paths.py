@@ -107,6 +107,16 @@ def test_v2_acceptance_requires_explicit_current_path():
         accept_operation(_v2_session(), "Next question", [], _id(32), _id(33))
 
 
+def test_v2_acceptance_rejects_stale_path_without_mutating_session():
+    session = _v2_session()
+    before = copy.deepcopy(session)
+
+    with pytest.raises(Conflict):
+        accept_operation(session, "Next question", [], _id(34), _id(35), path_id=_id(36))
+
+    assert session == before
+
+
 def test_complete_candidate_publication_attaches_once_and_selects_candidate():
     accepted, operation_id, _turn_id, candidate_path_id = _accepted_candidate()
     before = copy.deepcopy(accepted)
@@ -119,6 +129,7 @@ def test_complete_candidate_publication_attaches_once_and_selects_candidate():
 
     assert accepted == before
     assert published["active_path_id"] == candidate_path_id
+    assert published["revision"] == accepted["revision"] + 1
     assert published["messages"][-1]["id"] == operation_message_id(operation_id, "assistant")
     assert published["messages"][-1]["operation_id"] == operation_id
     assert published["messages"][-2]["chat_operation"]["status"] == "completed"
@@ -173,3 +184,34 @@ def test_reprocessing_lookup_does_not_match_an_unaccepted_request():
     accepted, _operation_id, _turn_id, _candidate_path_id = _accepted_candidate()
 
     assert operation_for_request(accepted, _id(99), "c" * 64) is None
+
+
+def test_versioned_session_accepts_terminal_legacy_operation_without_path_metadata():
+    session = _v2_session()
+    operation_id, turn_id = _id(40), _id(41)
+    user_id, assistant_id = _id(42), _id(43)
+    session["messages"].extend(
+        [
+            {
+                "id": user_id,
+                "role": "user",
+                "content": "Legacy terminal turn",
+                "file_ids": [],
+                "chat_operation": {
+                    "schema_version": 1,
+                    "operation_id": operation_id,
+                    "turn_id": turn_id,
+                    "status": "completed",
+                },
+            },
+            {
+                "id": assistant_id,
+                "role": "assistant",
+                "content": "Legacy answer",
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+            },
+        ]
+    )
+
+    assert validate_operations(session)[0]["status"] == "completed"
