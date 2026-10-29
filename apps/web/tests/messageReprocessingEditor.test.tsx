@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { MessageReprocessEditor } from '../src/components/MessageReprocessEditor';
 import type { LabFile } from '../src/api/types';
 
+const questionId = '71a92efe-30fb-4e02-97f4-4ed0c707b125';
 const files: LabFile[] = [
   { id: 'paper-a', name: 'paper-a.pdf', status: 'ready', parser: 'docling', index_status: 'ready' },
   { id: 'paper-b', name: 'paper-b.pdf', status: 'ready', parser: 'docling', index_status: 'ready' },
@@ -24,7 +25,7 @@ function renderEditor(onGenerate = vi.fn()) {
         <button onClick={() => setOpen(true)}>Regenerate answer</button>
         {open && (
           <MessageReprocessEditor
-            question={{ id: 'question-id', role: 'user', content: 'Original question', file_ids: ['paper-a'] }}
+            question={{ id: questionId, role: 'user', content: 'Original question', file_ids: ['paper-a'] }}
             files={files}
             fileIds={['paper-a']}
             model="local-model"
@@ -94,7 +95,7 @@ describe('message reprocessing editor', () => {
     const onGenerate = vi.fn();
     render(
       <MessageReprocessEditor
-        question={{ id: 'question-id', role: 'user', content: 'Original question', file_ids: ['paper-a'] }}
+        question={{ id: questionId, role: 'user', content: 'Original question', file_ids: ['paper-a'] }}
         files={files}
         fileIds={['paper-a']}
         model="local-model"
@@ -108,5 +109,62 @@ describe('message reprocessing editor', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Generate answer version' })).toBeDisabled();
+  });
+
+  test('keeps unavailable original files visible until the learner removes them', async () => {
+    const onGenerate = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MessageReprocessEditor
+        question={{ id: questionId, role: 'user', content: 'Original question', file_ids: ['missing-paper'] }}
+        files={files}
+        fileIds={['missing-paper']}
+        model="local-model"
+        contextLimit={32768}
+        think={false}
+        extraSearch={false}
+        busy={false}
+        onCancel={vi.fn()}
+        onGenerate={onGenerate}
+      />,
+    );
+
+    const unavailable = screen.getByRole('checkbox', { name: /unavailable document.*missing-paper/i });
+    expect(unavailable).toBeChecked();
+    await user.click(unavailable);
+    await user.click(screen.getByRole('button', { name: 'Generate answer version' }));
+
+    expect(onGenerate).toHaveBeenCalledWith({
+      question: 'Original question',
+      file_ids: [],
+      extra_search: false,
+    });
+  });
+
+  test('allows extra search only while a ready indexed file is selected', async () => {
+    const user = userEvent.setup();
+    render(
+      <MessageReprocessEditor
+        question={{ id: questionId, role: 'user', content: 'Original question', file_ids: ['paper-a'] }}
+        files={[
+          ...files,
+          { id: 'markdown', name: 'notes.md', status: 'ready', parser: 'markitdown', index_status: 'not_indexed' },
+        ]}
+        fileIds={['paper-a']}
+        model="local-model"
+        contextLimit={32768}
+        think={false}
+        extraSearch={false}
+        busy={false}
+        onCancel={vi.fn()}
+        onGenerate={vi.fn()}
+      />,
+    );
+
+    const extraSearch = screen.getByRole('checkbox', { name: 'Allow extra search' });
+    expect(extraSearch).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Include paper-a.pdf' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Include notes.md' }));
+    expect(extraSearch).toBeDisabled();
   });
 });

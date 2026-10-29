@@ -835,6 +835,74 @@ main {
   min-width: 0;
   flex: 1;
 }
+.message-reprocess-editor {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #dfe5d8;
+  border-radius: 10px;
+  background: #fbfcf8;
+}
+.message-reprocess-editor h3 {
+  margin: 0 0 7px;
+  color: #46583b;
+  font-size: 13px;
+}
+.message-reprocess-editor > p {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.message-reprocess-editor .field textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  background: #fff;
+  border: 1px solid #dce4d2;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #536744;
+  font: inherit;
+}
+.message-reprocess-files {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #e0e6d8;
+  border-radius: 7px;
+}
+.message-reprocess-files legend {
+  padding: 0 4px;
+  color: #6f7e60;
+  font-size: 12px;
+}
+.message-reprocess-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #536744;
+  font-size: 11px;
+}
+.message-reprocess-file > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message-reprocess-search {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #68765b;
+  font-size: 11px;
+}
+.message-reprocess-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
 .evidence-search-disclosure {
   margin-top: 12px;
   padding: 10px 12px;
