@@ -1,6 +1,6 @@
 # General message reprocessing design — 29 October 2026
 
-Separate coordinator synthesis of the configured designer (`gpt-6.1-sol`, medium), which acknowledged the entire Code policy, design skill and read-only scope, read the completed [research](2026_10_29_message_reprocessing_research.md) at checkpoint `be58695`, and inspected operation/recovery/message contracts. This is a proposal for discussion, not an approved implementation. No application/docs/Git writes, model calls, installations or personal-data access occurred in the designer role; the coordinator owns this report and its commits.
+Separate coordinator synthesis of the configured designer (`gpt-6.1-sol`, medium), which acknowledged the entire Code policy, design skill and read-only scope, read the completed [research](2026_10_29_message_reprocessing_research.md) at checkpoint `be58695`, and inspected operation/recovery/message contracts. This report preserves the original proposal; Tanmay approved implementation on29October, including the recommended editable copies. Follow the separate implementation record for validated refinements. No application/docs/Git writes, model calls, installations or personal-data access occurred in the designer role; the coordinator owns this report and its commits.
 
 ## Recommended learner experience
 
@@ -24,7 +24,7 @@ A1 version 2: Method Y.             [Paper B]
 
 Q2/A2 remain with version 1. They do not appear after version 2 as though “Why is X better?” followed “Method Y.” Selecting version 1 restores its continuation; selecting version 2 shows its continuation. A new message follows the selected version. Both live inside the same existing Default/named conversation, with no separate sidebar chat. Selection itself performs no inference.
 
-This recommendation requires user confirmation. It is not already implemented.
+Tanmay approved this recommendation for implementation on29October. This design report alone is not proof of implemented behavior.
 
 ## Alternatives and tradeoffs
 
