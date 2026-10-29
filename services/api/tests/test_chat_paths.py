@@ -240,7 +240,7 @@ def test_candidate_failure_does_not_change_active_path_or_append_to_other_branch
     incomplete = append_to_path(incomplete_operation, _id(10), _id(13))
 
     assert incomplete["active_path_id"] == _id(5)
-    assert [message["id"] for message in incomplete["paths"][1]["message_ids"]] == [_id(9), _id(13)]
+    assert incomplete["paths"][1]["message_ids"] == [_id(9), _id(13)]
 
 
 def test_append_to_active_path_adds_reference_to_existing_full_ledger_message():
