@@ -6,7 +6,9 @@ from uuid import uuid4
 import pytest
 
 from lab.errors import CorruptData
+from lab.session_format import decode_session, encode_session
 from lab.storage import Store
+import lab.storage as storage_module
 
 
 def fixture_store(tmp_path):
@@ -88,3 +90,57 @@ def test_unknown_envelope_is_rejected_without_rewrite(tmp_path):
     with pytest.raises(CorruptData):
         store.session(topic)
     assert path.read_bytes() == original
+
+
+def test_failed_first_v2_publish_does_not_block_later_v1_edits_and_upgrade(tmp_path, monkeypatch):
+    store, topic = fixture_store(tmp_path)
+    path = store.topic(topic) / "session.json"
+    original = b'{"messages": [{"role": "user", "content": "First version"}]}\n'
+    path.write_bytes(original)
+    real_write_json = storage_module.write_json
+
+    def fail_session_publish(target, data):
+        if target == path:
+            raise OSError("synthetic session publication failure")
+        real_write_json(target, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage_module, "write_json", fail_session_publish)
+        with pytest.raises(OSError, match="synthetic"):
+            store.save_session(topic, versioned())
+
+    assert path.read_bytes() == original
+    first_backup = path.with_name(path.name + ".v1.bak")
+    assert first_backup.read_bytes() == original
+
+    store.save_session(
+        topic,
+        {"messages": [{"role": "user", "content": "Later legacy edit", "file_ids": []}]},
+    )
+    latest_legacy = path.read_bytes()
+    replacement = versioned()
+    replacement["revision"] = 2
+    store.save_session(topic, replacement)
+
+    assert store.session(topic) == replacement
+    backups = {
+        candidate.read_bytes()
+        for candidate in path.parent.iterdir()
+        if candidate.name.startswith(path.name + ".v1") and candidate.name.endswith(".bak")
+    }
+    assert original in backups
+    assert latest_legacy in backups
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"schema_version": True, "messages": []},
+        {"schema_version": True, "messages": [{"role": "user", "content": "Legacy"}]},
+    ],
+)
+def test_session_codec_rejects_boolean_legacy_schema_version(value):
+    with pytest.raises(CorruptData):
+        decode_session(value)
+    with pytest.raises(CorruptData):
+        encode_session(value)
