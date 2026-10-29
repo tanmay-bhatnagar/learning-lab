@@ -54,15 +54,37 @@ ChatOperationStatus = Literal["running", "completed", "incomplete", "interrupted
 ChatOperationRecoveryWarning = Literal["missing_trace", "conflicting_trace", "trace_unavailable"]
 
 
+class ReprocessingIdentity(TypedDict):
+    request_id: str
+    payload_sha256: str
+    origin_message_id: str
+    origin_path_id: str
+    candidate_path_id: str
+
+
+class ConversationPathOrigin(TypedDict):
+    path_id: str
+    question_message_id: str
+
+
+class ConversationPath(TypedDict):
+    id: str
+    message_ids: list[str]
+    origin: NotRequired[ConversationPathOrigin]
+
+
 class ChatOperation(TypedDict):
     schema_version: Literal[1]
     operation_id: str
     turn_id: str
     status: ChatOperationStatus
     recovery_warning: NotRequired[ChatOperationRecoveryWarning]
+    path_id: NotRequired[str]
+    reprocessing: NotRequired[ReprocessingIdentity]
 
 
 class Message(TypedDict, total=False):
+    id: str
     role: Literal["user", "assistant", "system", "tool"]
     content: str
     thinking: str
@@ -78,6 +100,10 @@ class Message(TypedDict, total=False):
 
 
 class Session(TypedDict, total=False):
+    schema_version: Literal[1, 2]
+    revision: int
+    paths: list[ConversationPath]
+    active_path_id: str
     messages: list[Message]
     context: dict[str, object]
 

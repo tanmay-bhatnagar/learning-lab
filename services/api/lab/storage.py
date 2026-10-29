@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from lab.contracts import FileRecord, Session
+from lab.session_format import decode_session, encode_session
 
 from .errors import CorruptData, Forbidden, InvalidInput, NotFound
 
@@ -186,7 +187,7 @@ class Store:
             conversation_id = session_path.stem.removeprefix("conversation_")
             if not ID.fullmatch(conversation_id) or conversation_id == "default" or conversation_id in ids:
                 continue
-            session = read_json(session_path)
+            session = decode_session(read_json(session_path))
             if not isinstance(session, dict) or not isinstance(session.get("messages"), list):
                 raise CorruptData(f"Invalid saved data in {session_path.name}; restore a backup before retrying.")
             records.append({"id": conversation_id, "title": f"Recovered chat {conversation_id[:8]}"})
@@ -244,9 +245,23 @@ class Store:
         path = self.topic(topic) / name
         if conversation_id != "default" and not path.exists():
             raise CorruptData(f"Missing saved conversation {name}; restore a backup before retrying.")
-        return read_json(path, {"messages": []})
+        return decode_session(read_json(path, {"messages": []}))
 
     def save_session(self, topic: str, session: Session, conversation_id: str = "default") -> None:
         self.conversation(topic, conversation_id)
         name = "session.json" if conversation_id == "default" else f"conversation_{conversation_id}.json"
-        write_json(self.topic(topic) / name, session)
+        path = self.topic(topic) / name
+        encoded = encode_session(session)
+        if session.get("schema_version") == 2 and path.exists():
+            original = read_bytes(path)
+            previous = decode_session(read_json(path))
+            if previous.get("schema_version") != 2:
+                backup = checked(path.with_name(path.name + ".v1.bak"))
+                try:
+                    write_new_bytes(backup, original)
+                except FileExistsError:
+                    if read_bytes(backup) != original:
+                        raise CorruptData(
+                            "An existing conversation backup differs from the original; check storage before upgrading."
+                        ) from None
+        write_json(path, encoded)
