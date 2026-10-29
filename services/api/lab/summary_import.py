@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from lab.chat_paths import append_to_active_path, upgrade_session
 from lab.contracts import Message, Session
 from lab.errors import Conflict, CorruptData, InvalidInput
 from lab.section_summary import SummarySource, validate_source_markers
@@ -151,6 +152,26 @@ def existing_summary_import(
     if message is not None and message["summary_import"]["section_id"] != section_id:
         raise Conflict("This saved summary was previously imported from a different section.")
     return message
+
+
+def append_summary_import(session: Session, message: Message) -> tuple[Session, Message]:
+    """Append a new immutable summary record and its active-path reference in one transition."""
+    current = upgrade_session(session)
+    record = upgrade_session({"messages": [message]})["messages"][0]
+    updated = append_to_active_path(
+        {**current, "messages": [*current["messages"], record]},
+        record["id"],
+    )
+    return updated, record
+
+
+def attach_summary_import(session: Session, message: Message) -> Session:
+    """Attach an existing full-ledger summary record to the active path without copying it."""
+    current = upgrade_session(session)
+    message_id = message.get("id")
+    if not isinstance(message_id, str):
+        raise CorruptData("Saved summary-import message has no stable identity.")
+    return append_to_active_path(current, message_id)
 
 
 def find_section_summary(map_record: dict[str, object], section_id: str) -> dict[str, object] | None:

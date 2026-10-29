@@ -8,7 +8,14 @@ from fastapi import APIRouter
 
 from lab.document_map_store import get_document_map
 from lab.errors import Conflict, NotFound
-from lab.summary_import import build_summary_import_message, existing_summary_import, find_section_summary
+from lab.chat_reprocessing import canonical_view, require_selection
+from lab.summary_import import (
+    append_summary_import,
+    attach_summary_import,
+    build_summary_import_message,
+    existing_summary_import,
+    find_section_summary,
+)
 from lab.web.deps import AppDeps
 from lab.web.locks import acquire_topic_lock
 from lab.web.schemas import SummaryImportInput
@@ -22,6 +29,8 @@ def router(deps: AppDeps) -> APIRouter:
         lease = await acquire_topic_lock(deps.locks, topic, reject_if_busy=True)
         try:
             session = deps.store.session(topic, conversation_id)
+            versioned = session.get("schema_version") == 2
+            require_selection(session, body.path_id, body.session_revision)
             prior = existing_summary_import(
                 session,
                 conversation_id,
@@ -31,13 +40,23 @@ def router(deps: AppDeps) -> APIRouter:
                 summary_id=body.summary_id,
             )
             if prior is not None:
-                return {
+                updated_session = attach_summary_import(session, prior) if versioned else session
+                if versioned and updated_session != session:
+                    deps.store.save_session(topic, updated_session, conversation_id)
+                response = {
                     "conversation_id": conversation_id,
                     "imported": False,
                     "message": prior,
-                    "messages": session["messages"],
-                    **({"context": session["context"]} if session.get("context") is not None else {}),
                 }
+                return (
+                    {**response, **canonical_view(updated_session, include_versions=True)}
+                    if versioned
+                    else {
+                        **response,
+                        "messages": session["messages"],
+                        **({"context": session["context"]} if session.get("context") is not None else {}),
+                    }
+                )
 
             response = get_document_map(deps.store, topic, body.file_id)
             if response["status"] != "ready" or response["map"] is None:
@@ -56,15 +75,25 @@ def router(deps: AppDeps) -> APIRouter:
                 summary=summary,
                 imported_at=datetime.now(UTC).isoformat(),
             )
-            updated_session = {**session, "messages": [*session["messages"], message]}
+            if versioned:
+                updated_session, message = append_summary_import(session, message)
+            else:
+                updated_session = {**session, "messages": [*session["messages"], message]}
             deps.store.save_session(topic, updated_session, conversation_id)
-            return {
+            response = {
                 "conversation_id": conversation_id,
                 "imported": True,
                 "message": message,
-                "messages": updated_session["messages"],
-                **({"context": updated_session["context"]} if updated_session.get("context") is not None else {}),
             }
+            return (
+                {**response, **canonical_view(updated_session, include_versions=True)}
+                if versioned
+                else {
+                    **response,
+                    "messages": updated_session["messages"],
+                    **({"context": updated_session["context"]} if updated_session.get("context") is not None else {}),
+                }
+            )
         finally:
             lease.release()
 

@@ -62,6 +62,8 @@ class SummaryImportInput(BaseModel):
     revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     section_id: str = Field(min_length=1, max_length=100)
     summary_id: str = Field(min_length=1, max_length=100)
+    path_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    session_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class RetrievalInput(BaseModel):
