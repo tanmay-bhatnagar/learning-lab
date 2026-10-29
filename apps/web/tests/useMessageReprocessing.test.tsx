@@ -209,6 +209,13 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
       requestSignal = init?.signal as AbortSignal;
       return streamResponseWithOpenBody((controller) => {
         streamController = controller;
+        requestSignal?.addEventListener('abort', () => {
+          try {
+            controller.error(new DOMException('Aborted', 'AbortError'));
+          } catch {
+            // The stream may already be closed if Stop follows a completed response.
+          }
+        });
       });
     }
     return originalFetch(input, init);
@@ -241,7 +248,7 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
   expect(session.refreshCanonicalHistory).toHaveBeenCalledOnce();
   expect(result.current.isGenerating).toBe(false);
   await act(async () => generation);
-  streamController?.error(new DOMException('Aborted', 'AbortError'));
+  expect(streamController).toBeDefined();
 });
 
 test('legacy histories and imported or hidden targets cannot start regeneration', async () => {
@@ -249,7 +256,22 @@ test('legacy histories and imported or hidden targets cannot start regeneration'
   const originalFetch = globalThis.fetch;
   const fetchSpy = vi.fn(originalFetch);
   vi.stubGlobal('fetch', fetchSpy);
-  const imported = { ...question, summary_import: { import_id: 'b'.repeat(64), imported_at: '2026-01-01T00:00:00Z' } };
+  const imported = {
+    ...question,
+    summary_import: {
+      schema_version: 1 as const,
+      import_id: 'b'.repeat(64),
+      file_id: 'paper-id',
+      revision: 'c'.repeat(64),
+      section_id: 'section-1',
+      summary_id: 'summary-1',
+      section_title: 'Imported summary',
+      model: 'model-a',
+      summary_created_at: '2026-01-01T00:00:00Z',
+      imported_at: '2026-01-01T00:00:00Z',
+      sources: [],
+    },
+  };
   const session = makeSession({ versioning: null, messages: [imported] });
   const { result } = renderHook(() => {
     const activity = useActivity();
