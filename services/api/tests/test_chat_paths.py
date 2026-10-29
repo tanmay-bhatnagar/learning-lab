@@ -93,6 +93,44 @@ def test_upgrade_projects_legacy_session_deterministically_without_mutating_it()
     assert first["paths"][0]["message_ids"] == ids
 
 
+def test_legacy_ids_use_operation_and_import_identities_not_mutable_status_fields():
+    legacy = {
+        "messages": [
+            {
+                "role": "user",
+                "content": "Question",
+                "file_ids": [],
+                "chat_operation": {
+                    "schema_version": 1,
+                    "operation_id": _id(21),
+                    "turn_id": _id(22),
+                    "status": "running",
+                    "recovery_warning": "missing_trace",
+                },
+            },
+            {
+                "role": "user",
+                "content": "Imported summary",
+                "summary_import": {"import_id": "summary-id"},
+            },
+        ]
+    }
+    changed = copy.deepcopy(legacy)
+    changed["messages"][0]["chat_operation"].update(status="interrupted", recovery_warning="trace_unavailable")
+
+    assert [item["id"] for item in upgrade_session(legacy)["messages"]] == [
+        item["id"] for item in upgrade_session(changed)["messages"]
+    ]
+
+
+def test_legacy_message_content_change_changes_content_derived_identity():
+    legacy = _legacy()
+    changed = copy.deepcopy(legacy)
+    changed["messages"][0]["content"] = "Different question"
+
+    assert upgrade_session(legacy)["messages"][0]["id"] != upgrade_session(changed)["messages"][0]["id"]
+
+
 def test_revision_hash_covers_canonical_full_session_not_only_active_view():
     session = _v2()
     hidden = copy.deepcopy(session)
@@ -243,6 +281,64 @@ def test_attaching_existing_import_reference_is_idempotent():
 def test_v2_validation_rejects_bad_versions_ids_and_references(mutate):
     session = _v2()
     mutate(session)
+
+    with pytest.raises(CorruptData):
+        validate_session(session)
+
+
+def test_v2_validation_rejects_unhashable_message_role_as_domain_corruption():
+    session = _v2()
+    session["messages"][0]["role"] = ["user"]
+
+    with pytest.raises(CorruptData):
+        validate_session(session)
+
+
+def test_v2_validation_rejects_cyclic_path_origins():
+    session = _v2()
+    first, second = _id(8), _id(9)
+    session["messages"].extend(
+        [
+            {"id": _id(6), "role": "user", "content": "First candidate", "file_ids": []},
+            {"id": _id(7), "role": "user", "content": "Second candidate", "file_ids": []},
+        ]
+    )
+    session["paths"].extend(
+        [
+            {
+                "id": first,
+                "origin": {"path_id": second, "question_message_id": _id(7)},
+                "message_ids": [_id(6)],
+            },
+            {
+                "id": second,
+                "origin": {"path_id": first, "question_message_id": _id(6)},
+                "message_ids": [_id(7)],
+            },
+        ]
+    )
+
+    with pytest.raises(CorruptData):
+        validate_session(session)
+
+
+def test_v2_validation_rejects_generated_context_as_candidate_question():
+    session = _v2()
+    session["messages"].append(
+        {
+            "id": _id(6),
+            "role": "user",
+            "content": "Imported summary",
+            "summary_import": {"import_id": "summary-id"},
+        }
+    )
+    session["paths"].append(
+        {
+            "id": _id(8),
+            "origin": {"path_id": _id(5), "question_message_id": _id(1)},
+            "message_ids": [_id(6)],
+        }
+    )
 
     with pytest.raises(CorruptData):
         validate_session(session)

@@ -80,7 +80,11 @@ def validate_session(session: Session) -> None:
         role, content = message.get("role"), message.get("content")
         if not _is_uuid(message_id) or message_id in message_by_id:
             raise CorruptData("Invalid or duplicate chat message identity.")
-        if role not in {"user", "assistant", "system", "tool"} or not isinstance(content, str):
+        if (
+            not isinstance(role, str)
+            or role not in {"user", "assistant", "system", "tool"}
+            or not isinstance(content, str)
+        ):
             raise CorruptData("Invalid saved chat message payload.")
         file_ids = message.get("file_ids")
         if file_ids is not None and (
@@ -127,8 +131,13 @@ def validate_session(session: Session) -> None:
         if len(candidate_ids) <= len(prefix) or candidate_ids[: len(prefix)] != prefix:
             raise CorruptData("A candidate chat path does not preserve its source prefix.")
         replacement = message_by_id[candidate_ids[len(prefix)]]
-        if replacement.get("role") != "user" or candidate_ids[len(prefix)] == question_id:
+        if (
+            replacement.get("role") != "user"
+            or _is_generated_context(replacement)
+            or candidate_ids[len(prefix)] == question_id
+        ):
             raise CorruptData("A candidate chat path has no replacement learner question.")
+    _validate_acyclic_origins(path_by_id)
 
 
 def session_revision(session: Session) -> str:
@@ -314,11 +323,43 @@ def _valid_running_operation(value: object) -> bool:
 
 
 def _legacy_message_id(index: int, message: Mapping[str, object]) -> str:
-    return str(uuid5(NAMESPACE_URL, f"{_LEGACY_MESSAGE_NAMESPACE}:{index}:{_canonical_json(message)}"))
+    role = message.get("role")
+    operation = message.get("chat_operation")
+    operation_id = operation.get("operation_id") if isinstance(operation, dict) else message.get("operation_id")
+    if isinstance(operation_id, str) and _is_uuid(operation_id):
+        identity = f"operation:{operation_id}:{role}"
+    else:
+        summary_import = message.get("summary_import")
+        prerequisite_import = message.get("prerequisite_import")
+        summary_id = summary_import.get("import_id") if isinstance(summary_import, dict) else None
+        prerequisite_id = prerequisite_import.get("import_id") if isinstance(prerequisite_import, dict) else None
+        import_id = summary_id or prerequisite_id
+        identity = (
+            f"import:{import_id}:{role}"
+            if isinstance(import_id, str) and import_id
+            else f"legacy:{index}:{role}:{message.get('content', '')}"
+        )
+    return str(uuid5(NAMESPACE_URL, f"{_LEGACY_MESSAGE_NAMESPACE}:{identity}"))
 
 
 def _is_generated_context(message: Message) -> bool:
     return "summary_import" in message or "prerequisite_import" in message
+
+
+def _validate_acyclic_origins(paths: dict[str, dict[str, object]]) -> None:
+    for path_id in paths:
+        ancestors: set[str] = set()
+        current_id = path_id
+        while True:
+            path = paths[current_id]
+            origin = path.get("origin")
+            if origin is None:
+                break
+            parent_id = cast(str, origin["path_id"])
+            if parent_id in ancestors or parent_id == path_id:
+                raise CorruptData("Saved chat path origins contain a cycle.")
+            ancestors.add(current_id)
+            current_id = parent_id
 
 
 def _is_uuid(value: object) -> bool:
