@@ -48,6 +48,14 @@ export async function stream(
   onAccepted: () => void = () => {},
 ) {
   const response = await fetch(`/api${path}`, { ...json(body), signal });
+  await streamResponse(response, onEvent, onAccepted);
+}
+
+export async function streamResponse(
+  response: Response,
+  onEvent: (event: StreamEvent) => void,
+  onAccepted: () => void = () => {},
+) {
   if (!response.ok) {
     throw new Error(await readErrorDetail(response, `Chat failed (${response.status})`));
   }

@@ -235,8 +235,10 @@ export const chatOperationSchema = z.object({
 export type ChatOperation = z.infer<typeof chatOperationSchema>;
 
 export const messageSchema = z.looseObject({
+  id: z.uuid().nullish(),
   role: z.string(),
   content: z.string(),
+  file_ids: z.array(z.string()).nullish(),
   thinking: z.string().nullish(),
   model: z.string().nullish(),
   incomplete: z.boolean().nullish(),

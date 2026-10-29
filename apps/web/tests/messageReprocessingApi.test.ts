@@ -4,6 +4,7 @@ import { reprocessChat } from '../src/api/reprocess';
 
 const operationId = '32a53572-c86a-4ebf-b1b0-b4dab107af1d';
 const targetId = '840a27dc-944c-42b6-b6c4-bdb4c384e98a';
+const alternateQuestionId = 'c3134bc6-b024-4268-a1b9-69a2b534c139';
 const originalPathId = '53f21507-9689-44e1-8569-46e4a2642b7c';
 const alternatePathId = '0f358019-6c85-478c-b283-954a3d7940f4';
 const sessionRevision = 'a'.repeat(64);
@@ -37,7 +38,7 @@ describe('message reprocessing API contract', () => {
         { id: originalPathId, message_ids: [targetId, operationId] },
         {
           id: alternatePathId,
-          message_ids: [targetId],
+          message_ids: [alternateQuestionId],
           origin: { path_id: originalPathId, question_message_id: targetId },
         },
       ],
@@ -45,8 +46,8 @@ describe('message reprocessing API contract', () => {
         {
           question_message_id: targetId,
           alternatives: [
-            { message_id: operationId, path_id: originalPathId, status: 'saved', selected: true },
-            { message_id: targetId, path_id: alternatePathId, status: 'running', selected: false },
+            { message_id: targetId, path_id: originalPathId, status: 'saved', selected: true },
+            { message_id: alternateQuestionId, path_id: alternatePathId, status: 'running', selected: false },
           ],
         },
       ],
@@ -56,6 +57,7 @@ describe('message reprocessing API contract', () => {
     expect(history.messages[0].file_ids).toEqual(['paper-a']);
     expect(history.active_path_id).toBe(originalPathId);
     expect(history.versions[0].alternatives[1]).toMatchObject({
+      message_id: alternateQuestionId,
       path_id: alternatePathId,
       status: 'running',
       selected: false,
