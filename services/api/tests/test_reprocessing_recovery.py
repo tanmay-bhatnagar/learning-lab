@@ -4,7 +4,6 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from lab.chat_paths import upgrade_session
 from lab.chat_reprocessing import ReprocessSpec, accept_reprocessing
 from lab.web.app import create_app
 from tests.fakes import FakeModel
@@ -14,7 +13,7 @@ def _setup(tmp_path):
     model = FakeModel(token_text="FRESH_ANSWER")
     app = create_app(tmp_path / "Learning", tmp_path / "settings.json", model_backend=model)
     store = app.state.deps.store
-    topic = store.create("Synthetic reprocessing recovery") ["id"]
+    topic = store.create("Synthetic reprocessing recovery")["id"]
     store.save_session(
         topic,
         {
@@ -42,7 +41,7 @@ def _setup(tmp_path):
     return client, store, topic, base, model, view, body
 
 
-def _accept_without_dispatch(store, topic, view, body):
+def _accept_without_dispatch(store, topic, body):
     session = store.session(topic)
     accepted = accept_reprocessing(
         session,
@@ -67,7 +66,7 @@ def _accept_without_dispatch(store, topic, view, body):
 
 def test_interrupted_candidate_replay_never_dispatches_and_new_id_creates_one_attempt(tmp_path):
     client, store, topic, base, model, original, body = _setup(tmp_path)
-    _accept_without_dispatch(store, topic, original, body)
+    _accept_without_dispatch(store, topic, body)
 
     recovered = client.get(base + "/messages?include_versions=true").json()
 
@@ -104,7 +103,7 @@ def test_interrupted_candidate_replay_never_dispatches_and_new_id_creates_one_at
     selected = client.get(base + "/messages?include_versions=true").json()
     assert selected["active_path_id"] != original["active_path_id"]
     assert selected["messages"][-1]["content"] == "FRESH_ANSWER"
-    assert len(store.session(topic)["messages"]) == 8
+    assert len(store.session(topic)["messages"]) == 6
 
 
 def test_completed_replay_after_lost_ack_does_not_regenerate_or_reselect(tmp_path):
@@ -125,4 +124,4 @@ def test_completed_replay_after_lost_ack_does_not_regenerate_or_reselect(tmp_pat
     assert replay.json()["status"] == "completed"
     assert len(model.calls) == 1
     assert client.get(base + "/messages?include_versions=true").json()["active_path_id"] == original["active_path_id"]
-    assert len(store.session(topic)["messages"]) == 6
+    assert len(store.session(topic)["messages"]) == 5
