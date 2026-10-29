@@ -75,6 +75,7 @@ export function useChat(
 
       const message = input;
       const originalDraft = session.input;
+      const canonicalVersioning = session.versioning;
       let accepted = false;
       const controller = new AbortController();
       streamController.current = controller;
@@ -92,11 +93,11 @@ export function useChat(
         const request = chatRequest(settings, activeModel, thinking, message, selected, extraSearch);
         await stream(
           conversationChatPath(target, targetConversation),
-          session.versioning
+          canonicalVersioning
             ? {
                 ...request,
-                path_id: session.versioning.active_path_id,
-                session_revision: session.versioning.session_revision,
+                path_id: canonicalVersioning.active_path_id,
+                session_revision: canonicalVersioning.session_revision,
               }
             : request,
           controller.signal,
@@ -154,7 +155,7 @@ export function useChat(
         setSearchProgressState((current) =>
           current.scope === `${target}\u0000${targetConversation}` ? { ...current, progress: null } : current,
         );
-        await session.refreshCanonicalHistory();
+        if (canonicalVersioning) await session.refreshCanonicalHistory();
         if (streamController.current === controller) {
           streamController.current = null;
           resolveStream.current?.();
