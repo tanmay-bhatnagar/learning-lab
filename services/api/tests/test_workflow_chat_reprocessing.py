@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 from lab.chat_paths import upgrade_session
+from lab.errors import Conflict
 from lab.chat_reprocessing import (
     ReprocessSpec,
     ReprocessingReplay,
@@ -62,7 +63,16 @@ def _spec(session: dict[str, object]) -> ReprocessSpec:
     )
 
 
-async def _admit(deps, topic: str, spec: ReprocessSpec, *, acquire_lease=None):
+async def _admit(
+    deps,
+    topic: str,
+    spec: ReprocessSpec,
+    *,
+    acquire_lease=None,
+    reprocessing: ReprocessSpec | None = None,
+    path_id: str | None = None,
+    session_revision_value: str | None = None,
+):
     async def acquire():
         return await acquire_topic_lock(deps.locks, topic, reject_if_busy=True)
 
@@ -84,9 +94,13 @@ async def _admit(deps, topic: str, spec: ReprocessSpec, *, acquire_lease=None):
         context_limit=spec.context_limit,
         extra_search=spec.extra_search,
         admission_graph=build_chat_graphs().admission,
-        reprocessing=spec,
-        path_id=spec.path_id,
-        session_revision_value=spec.session_revision,
+        reprocessing=reprocessing,
+        path_id=spec.path_id if path_id is None and reprocessing is not None else path_id,
+        session_revision_value=(
+            spec.session_revision
+            if session_revision_value is None and reprocessing is not None
+            else session_revision_value
+        ),
     )
 
 
@@ -95,7 +109,7 @@ def test_admission_uses_exact_regeneration_prefix_but_keeps_full_session(tmp_pat
     original = upgrade_session(_history())
     deps.store.save_session(topic, original)
     spec = _spec(original)
-    admitted = asyncio.run(_admit(deps, topic, spec))
+    admitted = asyncio.run(_admit(deps, topic, spec, reprocessing=spec))
     try:
         prompt_text = "\n".join(str(message.get("content", "")) for message in admitted.plan["prompt"])
         saved = deps.store.session(topic)
@@ -132,10 +146,53 @@ def test_duplicate_accepted_reprocessing_replays_before_trace_lease_or_model(tmp
         return await acquire_topic_lock(deps.locks, topic, reject_if_busy=True)
 
     with pytest.raises(ReprocessingReplay) as replay:
-        asyncio.run(_admit(deps, topic, spec, acquire_lease=acquire))
+        asyncio.run(_admit(deps, topic, spec, acquire_lease=acquire, reprocessing=spec))
 
     assert replay.value.operation["reprocessing"]["request_id"] == spec.request_id
     assert lease_acquisitions == []
     assert model.calls == []
     assert list_traces(trace_path(deps.store.topic(topic)), conversation_id="default", limit=10) == []
     assert deps.store.session(topic) == accepted
+
+
+def test_locked_replay_check_catches_request_accepted_after_pretrace_check(tmp_path):
+    deps, topic, model = _resources(tmp_path)
+    session = upgrade_session(_history())
+    deps.store.save_session(topic, session)
+    spec = _spec(session)
+    acquired = []
+
+    async def acquire_and_accept():
+        lease = await acquire_topic_lock(deps.locks, topic, reject_if_busy=True)
+        accepted = accept_reprocessing(session, spec, operation_id=str(uuid4()), turn_id=str(uuid4()))
+        deps.store.save_session(topic, accepted)
+        acquired.append(lease)
+        return lease
+
+    with pytest.raises(ReprocessingReplay):
+        asyncio.run(_admit(deps, topic, spec, acquire_lease=acquire_and_accept, reprocessing=spec))
+
+    assert len(acquired) == 1
+    assert deps.locks[topic].locked() is False
+    assert model.calls == []
+    traces = list_traces(trace_path(deps.store.topic(topic)), conversation_id="default", limit=10)
+    assert len(traces) == 1
+    assert traces[0]["status"] == "rejected"
+    assert traces[0]["error"]["code"] == "already_accepted"
+
+
+def test_normal_admission_requires_path_revision_for_versioned_session(tmp_path):
+    deps, topic, model = _resources(tmp_path)
+    session = upgrade_session(_history())
+    deps.store.save_session(topic, session)
+    spec = _spec(session)
+
+    with pytest.raises(Conflict, match="(?i)conversation"):
+        asyncio.run(_admit(deps, topic, spec, reprocessing=None))
+
+    saved = deps.store.session(topic)
+    assert saved == session
+    assert model.calls == []
+    traces = list_traces(trace_path(deps.store.topic(topic)), conversation_id="default", limit=10)
+    assert len(traces) == 1
+    assert traces[0]["user_saved"] is False

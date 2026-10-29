@@ -17,11 +17,20 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 
 from lab.chat_prompt import build_chat_prompt
-from lab.chat_operations import accept_operation
+from lab.chat_operations import accept_operation, operation_for_request
+from lab.chat_paths import active_messages
 from lab.chat_recovery import recover_chat_session
 from lab.chat_session import history_messages
 from lab.contracts import ChatPromptPlan, CloseableAsyncStream, ModelGateway, Session, StoreProtocol, TopicSettings
 from lab.errors import Conflict, DomainError, InvalidInput
+from lab.chat_reprocessing import (
+    ReprocessSpec,
+    ReprocessingReplay,
+    accept_reprocessing,
+    prepare_reprocessing,
+    require_selection,
+    request_fingerprint,
+)
 from lab.evidence_prompt import build_initial_evidence_prompt
 from lab.evidence_result import initial_outcomes, retrieval_warning_for_search_mode
 from lab.evidence_snapshot import capture_prompt_context
@@ -81,6 +90,7 @@ class ChatAdmissionState(TypedDict, total=False):
 @dataclass
 class ChatAdmissionArtifacts:
     session: Session | None = None
+    prompt_history: list[dict[str, object]] = field(default_factory=list)
     selected_records: list[dict[str, object]] = field(default_factory=list)
     attachments: list[dict[str, object]] = field(default_factory=list)
     indexed_ids: list[str] = field(default_factory=list)
@@ -153,6 +163,9 @@ class ChatAdmissionContext:
     think: bool | str | None
     context_limit: int
     extra_search: bool
+    reprocessing: ReprocessSpec | None
+    path_id: str | None
+    session_revision_value: str | None
     current_settings: TopicSettings
     trace: ChatTraceRecorder
     save_session: Callable[[Session], None]
@@ -241,6 +254,15 @@ def _rejected(exc: BaseException) -> bool:
 
 async def load_session_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdmissionContext]) -> ChatAdmissionState:
     ctx = runtime.context
+    if ctx.reprocessing is not None:
+        raw = ctx.store.session(ctx.topic_id, ctx.conversation_id)
+        replay = operation_for_request(
+            raw,
+            ctx.reprocessing.request_id,
+            request_fingerprint(ctx.reprocessing),
+        )
+        if replay is not None:
+            raise ReprocessingReplay(replay)
     session = recover_chat_session(
         ctx.store,
         ctx.topic_id,
@@ -249,6 +271,19 @@ async def load_session_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
     )
     validated_summary_imports(session, ctx.conversation_id)
     validated_prerequisite_imports(session, ctx.conversation_id)
+    if ctx.reprocessing is not None:
+        replay = operation_for_request(
+            session,
+            ctx.reprocessing.request_id,
+            request_fingerprint(ctx.reprocessing),
+        )
+        if replay is not None:
+            raise ReprocessingReplay(replay)
+        plan = prepare_reprocessing(session, ctx.reprocessing)
+        ctx.artifacts.prompt_history = [dict(message) for message in plan.history]
+    else:
+        require_selection(session, ctx.path_id, ctx.session_revision_value)
+        ctx.artifacts.prompt_history = [dict(message) for message in active_messages(session)]
     ctx.artifacts.session = session
     return {"stage": "session_loaded"}
 
@@ -427,7 +462,7 @@ async def build_prompt_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
     if ctx.extra_search:
         retrieval_record["evidence_search"] = initial_outcomes()
     prompt_kwargs = dict(
-        history=history_messages(ctx.artifacts.session),
+        history=history_messages({"messages": ctx.artifacts.prompt_history}),
         evidence=evidence,
         citations=citations,
         attachments=ctx.artifacts.attachments,
@@ -465,13 +500,22 @@ async def save_user_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdmiss
     ctx = runtime.context
     assert ctx.artifacts.session is not None
     assert ctx.artifacts.plan is not None
-    session = accept_operation(
-        ctx.artifacts.session,
-        ctx.message,
-        ctx.file_ids,
-        ctx.trace.trace_id,
-        str(uuid4()),
-    )
+    if ctx.reprocessing is not None:
+        session = accept_reprocessing(
+            ctx.artifacts.session,
+            ctx.reprocessing,
+            operation_id=ctx.trace.trace_id,
+            turn_id=str(uuid4()),
+        )
+    else:
+        session = accept_operation(
+            ctx.artifacts.session,
+            ctx.message,
+            ctx.file_ids,
+            ctx.trace.trace_id,
+            str(uuid4()),
+            path_id=(ctx.path_id if ctx.artifacts.session.get("schema_version") == 2 else None),
+        )
     ctx.save_session(session)
     ctx.artifacts.session = session
     ctx.trace.record["user_saved"] = True
@@ -619,9 +663,20 @@ async def admit_chat(
     context_limit: int,
     extra_search: bool,
     admission_graph: CompiledStateGraph[ChatAdmissionState, ChatAdmissionContext, Any, Any],
+    reprocessing: ReprocessSpec | None = None,
+    path_id: str | None = None,
+    session_revision_value: str | None = None,
 ) -> AdmittedChat:
     """Run chat preflight: trace, lease, admission graph, single user save."""
     store.topic(topic_id)
+    if reprocessing is not None:
+        replay = operation_for_request(
+            store.session(topic_id, conversation_id),
+            reprocessing.request_id,
+            request_fingerprint(reprocessing),
+        )
+        if replay is not None:
+            raise ReprocessingReplay(replay)
     started = time.monotonic()
     trace_id = new_trace_id()
     record: dict[str, object] = started_record(
@@ -699,6 +754,9 @@ async def admit_chat(
         think=think,
         context_limit=context_limit,
         extra_search=extra_search,
+        reprocessing=reprocessing,
+        path_id=path_id,
+        session_revision_value=session_revision_value,
         current_settings=current,
         trace=trace,
         save_session=save,
@@ -707,6 +765,18 @@ async def admit_chat(
         await invoke_graph(admission_graph, {}, context=context, recursion_limit=ADMISSION_RECURSION_LIMIT)
     except BaseException as exc:
         lease.release()
+        if isinstance(exc, ReprocessingReplay):
+            trace.persist(
+                "rejected",
+                "preflight",
+                error={
+                    "stage": "preflight",
+                    "code": "already_accepted",
+                    "exception_type": type(exc).__name__,
+                    "summary": "This reprocessing request was already accepted.",
+                },
+            )
+            raise
         status = (
             "cancelled"
             if isinstance(exc, (asyncio.CancelledError, GeneratorExit))
