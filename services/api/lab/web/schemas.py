@@ -46,6 +46,30 @@ class ChatInput(BaseModel):
     think: bool | str | None = None
     context_limit: int = Field(default=32768, ge=1024, le=32768)
     extra_search: StrictBool = False
+    path_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    session_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class ReprocessInput(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    request_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    target_message_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    path_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    session_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    question: str = Field(min_length=1, max_length=200000)
+    file_ids: list[str] = Field(default_factory=list, max_length=100)
+    model: str = Field(min_length=1, max_length=200)
+    think: bool | str | None = None
+    context_limit: int = Field(default=32768, ge=1024, le=32768)
+    extra_search: StrictBool = False
+
+
+class PathSelectionInput(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    path_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    session_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class SectionSummaryInput(BaseModel):
