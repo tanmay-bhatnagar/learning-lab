@@ -17,8 +17,16 @@ from lab.chat_paths import (
     start_candidate,
     upgrade_session,
 )
-from lab.contracts import Message, Session
+from lab.contracts import ChatOperation, Message, Session
 from lab.errors import Conflict, CorruptData, InvalidInput
+
+
+class ReprocessingReplay(Exception):
+    """Signal an already accepted explicit action without dispatching another model call."""
+
+    def __init__(self, operation: ChatOperation) -> None:
+        super().__init__("This reprocessing request was already accepted.")
+        self.operation = deepcopy(operation)
 
 
 @dataclass(frozen=True, slots=True)
