@@ -732,10 +732,15 @@ def test_default_chat_trace_finalize_failure_after_answer_save(tmp_path, monkeyp
     assert _ndjson_types(response) == ["thinking", "token", "error"]
     assert _terminal_message(events) == ("The answer was saved, but its query trace could not be finalized.")
     assert '"type": "done"' not in response.text
+    before_recovery = _trace(client, topic)
+    assert before_recovery["status"] == "started"
+    assert before_recovery["assistant_saved"] is False
     assert client.get(f"/api/topics/{topic}/messages").json()["messages"][-1]["content"] == "saved answer"
     trace = _trace(client, topic)
-    assert trace["status"] == "started"
-    assert trace["assistant_saved"] is False
+    assert trace["status"] == "completed"
+    assert trace["assistant_saved"] is True
+    assert trace["reconciled"] is True
+    assert len(model.calls) == 1
 
 
 def test_extra_search_assistant_save_failure_terminal_sequence_and_trace(tmp_path):
@@ -745,17 +750,17 @@ def test_extra_search_assistant_save_failure_terminal_sequence_and_trace(tmp_pat
     app = evidence_app(tmp_path, model)
     app.state.deps.retriever = _retriever([])
     original_save = app.state.deps.store.save_session
-    failed = False
+    assistant_attempts = 0
 
     def fail_once(topic, session, conversation_id="default"):
-        nonlocal failed
-        if not failed and any(message["role"] == "assistant" for message in session["messages"]):
-            failed = True
+        nonlocal assistant_attempts
+        if any(message["role"] == "assistant" for message in session["messages"]):
+            assistant_attempts += 1
             raise OSError("private session file detail")
         return original_save(topic, session, conversation_id)
 
     app.state.deps.store.save_session = fail_once
-    client = TestClient(app)
+    client = TestClient(app, raise_server_exceptions=False)
     topic, record = _topic_with_index(client)
 
     response = client.post(
@@ -772,13 +777,17 @@ def test_extra_search_assistant_save_failure_terminal_sequence_and_trace(tmp_pat
     assert response.status_code == 200
     assert _ndjson_types(response) == ["evidence_status", "evidence_status", "token", "error"]
     assert _terminal_message(events) == (
-        "Chat failed (OSError). Check the local model service and retry; your message is saved."
+        "The response save could not be confirmed. Reload history to check whether it was saved."
     )
+    assert "private session file detail" not in response.text
+    assert assistant_attempts == 1
+    assert _trace(client, topic)["status"] == "started"
+    assert app.state.deps.store.session(topic)["messages"][0]["chat_operation"]["status"] == "running"
     messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
-    assert [message["role"] for message in messages[-2:]] == ["user", "assistant"]
-    assert messages[-1].get("incomplete") is True
-    assert messages[-1]["retrieval"]["evidence_search"]["outcome"] == "error"
+    assert [message["role"] for message in messages] == ["user"]
+    assert messages[0]["chat_operation"]["status"] == "interrupted"
     trace = _trace(client, topic)
     assert trace["status"] == "error"
-    assert trace["assistant_saved"] is True
-    assert trace["error"]["code"] == "generation_failed"
+    assert trace["assistant_saved"] is False
+    assert trace["error"]["code"] == "interrupted"
+    assert len(model.calls) == 1
