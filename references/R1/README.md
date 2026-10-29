@@ -1,6 +1,6 @@
 # R1 current state
 
-Completion status reconciled with the ordered roadmap on 20 October 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
+Completion status reconciled with the ordered roadmap on 29 October 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
 
 ## Built
 
@@ -16,6 +16,8 @@ Completion status reconciled with the ordered roadmap on 20 October 2026; histor
 - Personalized section prerequisites from a selected CV, and optional per-message extra document search (one app-executed lookup at most) in chat. See [proficiency](../../docs/proficiency.md) and [extra document search](../../docs/evidence_search.md).
 - Request-scoped LangGraph admission and execution graphs for chat, section summaries and prerequisites, with unchanged HTTP contracts. See the [workflow study path](../../docs/workflows.md).
 
+- Saved-state restart recovery: exclusive backend ownership, linked accepted turns/results, truthful interruption display and existing-family reconciliation. [Contracts and limits](../../docs/restart_recovery.md).
+
 ## R1 still to build
 
 Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8 is complete; graphs are request-scoped with no checkpointer, tools or interrupts.
@@ -23,7 +25,7 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | Order | Work |
 | --- | --- |
 | 7–8 | Retrieval tools, tool-call validation and scoped approvals on the LangGraph workflows. |
-| 9–10 | Conversational questions and topic progress are implemented; reliable workflow restart recovery remains pending. |
+| 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume remains pending. |
 | 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
 
 Final implementation split confirmed on29October: **points1–3 (request identity, backend ownership and saved-state reconciliation) form restart recovery; point4 is deferred into general message reprocessing immediately afterward**. Recovery displays saved results/interruption without new Retry/Ask again/Regenerate controls or automatic model calls. Existing normal sending/generation remains available. The next feature covers fresh answers for any selected prior question with added/removed context documents, including completed or interrupted attempts; active generation stops first. Exact editing/history-branch behavior belongs to its design. Unsaved editor/candidate recovery, periodic token snapshots and durable saved-step graph resume are outside this recovery increment. Compaction remains deferred.
@@ -75,3 +77,7 @@ Tanmay confirmed existing saved chat history, document context and conversationa
 ### Topic progress completion — 21 October 2026
 
 The latest user-approved simplified design supersedes the earlier shelved scope: topic-local editable `progress.md`, automatically synchronized exact four-field `progress.json`, and only compact `{"progress":"…"}` supplied to learning chat. Explicit edits/saves and one-call on-demand draft generation share the current local model; no fixed categories, inferred mastery, agenda or automatic proficiency mutation. The [module walkthrough](../../docs/topic_progress.md) and [completion evidence](../../docs/reports/topic-progress/2026_10_21_topic_progress_implementation.md) cover source/cache recovery, scope, context protection and limits.922backendtests plus21subtests,260webtests and static/build gates pass; actual isolated UI/local-model use verifies manual save, same-topic sharing/other-topic exclusion, external Markdown sync, unsaved draft, Stop/reuse and reload. Durable graph restart/approvals remain separate, and compaction stays deferred.
+
+### Saved-state recovery completion — 29 October 2026
+
+The approved first three recovery responsibilities are implemented in small local `dev` checkpoints: exclusive backend workspace ownership, atomic accepted-turn/publication identity, and exact saved-result reconciliation. The UI preserves complete results or shows an interrupted question; no new retry controls or automatic inference. Existing summaries, prerequisites, uploads and progress retain their own stores and repair semantics. The [module walkthrough](../../docs/restart_recovery.md) and [dated implementation/verification record](../../docs/reports/restart-recovery/2026_10_29_restart_recovery_implementation.md) distinguish process-crash proof, diagnostic unknowns, legacy compatibility and remaining limits. Full regression passes: 965 backend tests plus 21 subtests, 263 web tests, static checks and production build. General message reprocessing is next as separately agreed. Durable saved-step graph resume, scoped approvals and full R1 acceptance remain separate; compaction stays deferred.
