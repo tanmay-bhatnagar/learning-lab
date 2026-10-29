@@ -1,10 +1,12 @@
 import type { Context, LabFile, Message, Topic } from '../api/types';
 import type { MessagesWithVersions } from '../api/messageReprocessing';
 
-export type MessageVersioning = Pick<
-  MessagesWithVersions,
-  'session_revision' | 'active_path_id' | 'paths' | 'versions'
-> | null;
+export type MessageVersioning = {
+  session_revision: NonNullable<MessagesWithVersions['session_revision']>;
+  active_path_id: NonNullable<MessagesWithVersions['active_path_id']>;
+  paths: NonNullable<MessagesWithVersions['paths']>;
+  versions: NonNullable<MessagesWithVersions['versions']>;
+} | null;
 
 export type TopicSessionState = {
   messages: Message[];

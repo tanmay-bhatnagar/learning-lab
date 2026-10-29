@@ -20,13 +20,30 @@ import {
   selectedFilesSchema,
 } from '../api/types';
 import { messagesWithVersionsSchema } from '../api/messageReprocessing';
+import type { MessagesWithVersions } from '../api/messageReprocessing';
 import { aborted, errorText } from '../lib/errors';
 import { canSaveLearningGoal } from '../learningGoal';
 import { isBusy, type Activity } from '../state/activity';
-import { emptyTopicSession, topicSessionReducer } from '../state/topicSession';
+import { emptyTopicSession, topicSessionReducer, type MessageVersioning } from '../state/topicSession';
 import type { useActivity } from './useActivity';
 
 type ActivityApi = Pick<ReturnType<typeof useActivity>, 'begin' | 'end'>;
+
+function versioningFromHistory(history: MessagesWithVersions): MessageVersioning {
+  if (
+    typeof history.session_revision !== 'string' ||
+    typeof history.active_path_id !== 'string' ||
+    !history.paths ||
+    !history.versions
+  )
+    return null;
+  return {
+    session_revision: history.session_revision,
+    active_path_id: history.active_path_id,
+    paths: history.paths,
+    versions: history.versions,
+  };
+}
 
 export function useTopicSession(
   topic: string,
@@ -125,15 +142,7 @@ export function useTopicSession(
         type: 'conversationHistoryReplaced',
         messages: response.messages,
         context: response.context || {},
-        versioning:
-          response.session_revision && response.active_path_id && response.paths && response.versions
-            ? {
-                session_revision: response.session_revision,
-                active_path_id: response.active_path_id,
-                paths: response.paths,
-                versions: response.versions,
-              }
-            : null,
+        versioning: versioningFromHistory(response),
       });
       return true;
     } catch (e) {
@@ -168,15 +177,7 @@ export function useTopicSession(
           payload: {
             messages: history.messages,
             context: history.context || {},
-            versioning:
-              history.session_revision && history.active_path_id && history.paths && history.versions
-                ? {
-                    session_revision: history.session_revision,
-                    active_path_id: history.active_path_id,
-                    paths: history.paths,
-                    versions: history.versions,
-                  }
-                : null,
+            versioning: versioningFromHistory(history),
             files: attachments.files,
             selected: (() => {
               try {
