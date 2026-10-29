@@ -70,6 +70,7 @@ describe('topicSession', () => {
 function empty() {
   return {
     messages: [],
+    versioning: null,
     files: [],
     selected: [],
     context: {},

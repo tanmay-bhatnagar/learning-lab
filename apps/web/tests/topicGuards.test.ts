@@ -15,6 +15,7 @@ describe('topic response guards', () => {
   test('goal save ignores stale response after topic switch', () => {
     const before = {
       messages: [],
+      versioning: null,
       files: [],
       selected: [],
       context: {},

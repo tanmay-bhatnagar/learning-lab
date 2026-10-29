@@ -178,7 +178,6 @@ export function useChat(
       activityApi,
       onTurnStart,
       extraSearch,
-      session.versioning,
     ],
   );
 
