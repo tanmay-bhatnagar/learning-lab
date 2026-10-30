@@ -35,6 +35,7 @@ export function useMessageReprocessing(
 ) {
   const scope = `${topic}\u0000${conversation}`;
   const scopeRef = useRef(scope);
+  const mounted = useRef(true);
   const activeRequest = useRef<ActiveRequest | null>(null);
   const [requestState, setRequestState] = useState<{ id: string; scope: string } | null>(null);
   const [eventState, setEventState] = useState<EventState>({ scope: '', questionId: '', events: [] });
@@ -46,12 +47,13 @@ export function useMessageReprocessing(
     scopeRef.current = scope;
   }, [scope]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       if (activeRequest.current?.scope === scope) activeRequest.current.controller.abort();
-    },
-    [scope],
-  );
+    };
+  }, [scope]);
 
   const generate = useCallback(
     async (targetMessageId: string, draft: MessageReprocessDraft): Promise<boolean> => {
@@ -103,7 +105,7 @@ export function useMessageReprocessing(
           },
           controller.signal,
           (event) => {
-            if (scopeRef.current !== scope || activeRequest.current?.id !== requestId) return;
+            if (!mounted.current || scopeRef.current !== scope || activeRequest.current?.id !== requestId) return;
             if (event.type === 'done') completed = true;
             setEventState((current) => ({
               scope,
@@ -113,16 +115,18 @@ export function useMessageReprocessing(
           },
         );
       } catch (error) {
-        if (scopeRef.current === scope && activeRequest.current?.id === requestId) {
+        if (mounted.current && scopeRef.current === scope && activeRequest.current?.id === requestId) {
           setError(controller.signal.aborted ? 'Response stopped. Checking saved answer versions.' : errorText(error));
         }
       } finally {
-        if (shouldRefresh && scopeRef.current === scope) refreshed = await session.refreshCanonicalHistory();
-        if (refreshed && scopeRef.current === scope) {
+        if (shouldRefresh && mounted.current && scopeRef.current === scope) {
+          refreshed = await session.refreshCanonicalHistory();
+        }
+        if (mounted.current && refreshed && scopeRef.current === scope) {
           setEventState({ scope, questionId: '', events: [] });
         }
         if (activeRequest.current?.id === requestId) activeRequest.current = null;
-        setRequestState((current) => (current?.id === requestId ? null : current));
+        if (mounted.current) setRequestState((current) => (current?.id === requestId ? null : current));
         activityApi.end();
         resolve();
       }

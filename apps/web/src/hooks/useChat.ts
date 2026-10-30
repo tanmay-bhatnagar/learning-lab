@@ -52,8 +52,17 @@ export function useChat(
   const streamController = useRef<AbortController | null>(null);
   const streamSettled = useRef<Promise<void> | null>(null);
   const resolveStream = useRef<(() => void) | null>(null);
+  const mounted = useRef(true);
   const topicRef = useRef(topic);
   const conversationRef = useRef(conversation);
+
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      streamController.current?.abort();
+    },
+    [],
+  );
 
   useEffect(() => {
     topicRef.current = topic;
@@ -155,7 +164,14 @@ export function useChat(
         setSearchProgressState((current) =>
           current.scope === `${target}\u0000${targetConversation}` ? { ...current, progress: null } : current,
         );
-        if (canonicalVersioning) await session.refreshCanonicalHistory();
+        if (
+          canonicalVersioning &&
+          mounted.current &&
+          topicRef.current === target &&
+          conversationRef.current === targetConversation
+        ) {
+          await session.refreshCanonicalHistory();
+        }
         if (streamController.current === controller) {
           streamController.current = null;
           resolveStream.current?.();
