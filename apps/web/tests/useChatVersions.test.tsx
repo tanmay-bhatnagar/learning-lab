@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { expect, test, vi } from 'vitest';
 import type { Model, Settings } from '../src/api/types';
 import type { TopicSession } from '../src/hooks/useTopicSession';
@@ -47,10 +48,13 @@ test('sends the canonical path revision and refreshes history after an accepted 
   };
   const setError = vi.fn();
 
-  const { result } = renderHook(() => {
-    const activity = useActivity();
-    return useChat('topic-a', 'default', settings, [model], {}, [], true, session, setError, activity, vi.fn());
-  });
+  const { result } = renderHook(
+    () => {
+      const activity = useActivity();
+      return useChat('topic-a', 'default', settings, [model], {}, [], true, session, setError, activity, vi.fn());
+    },
+    { wrapper: StrictMode },
+  );
 
   await act(async () => {
     await result.current.send({ preventDefault: vi.fn() } as unknown as React.FormEvent);
