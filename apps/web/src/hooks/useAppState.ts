@@ -55,6 +55,7 @@ export function useAppState() {
   const topicProgress = useTopicProgress({
     topicId: bootstrap.topic && session.topicReady ? bootstrap.topic : null,
     conversationId: session.topicReady && !session.conversationPending ? session.conversation : null,
+    selection: session.versioning,
     activity: activityApi.activity,
     activityApi,
   });
@@ -159,9 +160,12 @@ export function useAppState() {
     think: thinkValue(activeModel),
     activity: activityApi.activity,
     activityApi,
+    selection: session.versioning,
     reloadMap: documentMap.reload,
-    onImported: (destination) => {
-      if (session.conversation === destination) session.reload();
+    onImported: (destination, result) => {
+      if (session.conversation === destination) {
+        session.adoptConversationHistory(bootstrap.topic, destination, result.messages, result.context ?? {}, result);
+      }
     },
   });
   const selectedCvId = proficiency.profile?.active_cv_id ?? null;
@@ -208,8 +212,9 @@ export function useAppState() {
     preferenceError: learnerContext.error,
     activity: activityApi.activity,
     activityApi,
+    selection: session.versioning,
     onImported: (topicId, result) => {
-      session.adoptConversationHistory(topicId, result.conversation_id, result.messages, result.context ?? {});
+      session.adoptConversationHistory(topicId, result.conversation_id, result.messages, result.context ?? {}, result);
       learnerContext.reload();
     },
   });

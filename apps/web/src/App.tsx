@@ -472,10 +472,12 @@ export function App() {
                 key={`${topic}:${session.conversation}`}
                 topicName={activeTopic?.name ?? topic}
                 conversationTitle={conversationTitle}
+                conversationId={session.conversation}
                 sourceConversationTitle={sourceConversationTitle}
                 progress={topicProgress.candidate}
                 updatedAt={topicProgress.record?.updated_at ?? null}
                 completedMessageCount={progressMessageCount}
+                activePathId={session.versioning?.active_path_id ?? null}
                 defaultStartIndex={defaultProgressRange.startIndex}
                 defaultEndIndex={defaultProgressRange.endIndex}
                 ready={topicProgress.record !== null}
@@ -497,12 +499,37 @@ export function App() {
                     return 'Choose a message range that contains no interrupted answer.';
                   }
                   if (!activeModel) return 'Choose a model in Settings before creating a draft.';
+                  const messageIds: string[] = [];
+                  for (const message of messages.slice(start, end)) {
+                    if (typeof message.id !== 'string') {
+                      return 'Refresh the conversation before drafting from messages without saved identities.';
+                    }
+                    messageIds.push(message.id);
+                  }
+                  if (session.versioning) {
+                    const activePath = session.versioning.paths.find(
+                      (path) => path.id === session.versioning?.active_path_id,
+                    );
+                    if (
+                      !activePath ||
+                      JSON.stringify(activePath.message_ids.slice(start, end)) !== JSON.stringify(messageIds)
+                    ) {
+                      return 'Refresh the conversation before drafting from a changed answer version.';
+                    }
+                  }
                   void topicProgress.draft({
                     startIndex: start,
                     endIndex: end,
                     model: activeModel.id,
                     contextLimit: settings.context_limit,
                     think: draftThink,
+                    ...(session.versioning
+                      ? {
+                          pathId: session.versioning.active_path_id,
+                          sessionRevision: session.versioning.session_revision,
+                          messageIds,
+                        }
+                      : {}),
                   });
                   return null;
                 }}

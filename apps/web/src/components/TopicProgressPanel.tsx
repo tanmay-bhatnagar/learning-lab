@@ -5,10 +5,12 @@ type DraftRange = { firstMessage: number; lastMessage: number };
 type Props = {
   topicName: string;
   conversationTitle: string;
+  conversationId: string;
   sourceConversationTitle: string;
   progress: string;
   updatedAt: string | null;
   completedMessageCount: number;
+  activePathId?: string | null;
   defaultStartIndex: number;
   defaultEndIndex: number;
   ready: boolean;
@@ -18,7 +20,14 @@ type Props = {
   drafting: boolean;
   dirty: boolean;
   error: string;
-  sourceRange: { conversationId: string; startIndex: number; endIndex: number } | null;
+  sourceRange: {
+    conversationId: string;
+    startIndex: number;
+    endIndex: number;
+    pathId?: string;
+    sessionRevision?: string;
+    messageIds?: string[];
+  } | null;
   onChange: (progress: string) => void;
   onSave: () => void;
   onRefresh: () => void;
@@ -30,10 +39,12 @@ type Props = {
 export function TopicProgressPanel({
   topicName,
   conversationTitle,
+  conversationId,
   sourceConversationTitle,
   progress,
   updatedAt,
   completedMessageCount,
+  activePathId = null,
   defaultStartIndex,
   defaultEndIndex,
   ready,
@@ -91,7 +102,11 @@ export function TopicProgressPanel({
       {!loading && updatedAt && <p className="topic-progress-saved">Saved {new Date(updatedAt).toLocaleString()}</p>}
       {sourceRange && (
         <p className="topic-progress-source">
-          Drafted from messages {sourceRange.startIndex + 1}–{sourceRange.endIndex} in {sourceConversationTitle}.
+          Drafted from messages {sourceRange.startIndex + 1}–{sourceRange.endIndex} in {sourceConversationTitle}
+          {sourceRange.conversationId === conversationId && sourceRange.pathId && sourceRange.pathId !== activePathId
+            ? ', from a different saved answer version'
+            : ''}
+          .
         </p>
       )}
       {dirty && <p className="topic-progress-note">Unsaved changes stay here until you save them.</p>}

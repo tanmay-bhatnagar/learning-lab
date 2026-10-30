@@ -115,10 +115,21 @@ export function useTopicSession(
   }, []);
 
   const adoptConversationHistory = useCallback(
-    (targetTopic: string, targetConversation: string, messages: Message[], context: Context) => {
+    (
+      targetTopic: string,
+      targetConversation: string,
+      messages: Message[],
+      context: Context,
+      canonical?: MessagesWithVersions,
+    ) => {
       if (topic !== targetTopic || topicRef.current !== targetTopic || conversationRef.current !== targetConversation)
         return;
-      dispatch({ type: 'conversationHistoryReplaced', messages, context });
+      dispatch({
+        type: 'conversationHistoryReplaced',
+        messages,
+        context,
+        versioning: canonical ? versioningFromHistory(canonical) : undefined,
+      });
     },
     [topic],
   );

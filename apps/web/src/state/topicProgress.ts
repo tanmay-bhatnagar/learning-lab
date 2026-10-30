@@ -5,6 +5,9 @@ export type TopicProgressSourceRange = {
   conversationId: string;
   startIndex: number;
   endIndex: number;
+  pathId?: string;
+  sessionRevision?: string;
+  messageIds?: string[];
 };
 
 export type TopicProgressEditor = {
@@ -181,6 +184,9 @@ export function topicProgressEditorReducer(
           conversationId: action.conversationId,
           startIndex: action.draft.start_index,
           endIndex: action.draft.end_index,
+          ...(action.draft.path_id ? { pathId: action.draft.path_id } : {}),
+          ...(action.draft.session_revision ? { sessionRevision: action.draft.session_revision } : {}),
+          ...(action.draft.message_ids ? { messageIds: action.draft.message_ids } : {}),
         },
         error: '',
       };
