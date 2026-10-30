@@ -29,6 +29,13 @@ const otherFiles: LabFile[] = [
   { id: 'markdown-file', name: 'Markdown.pdf', status: 'ready', parser: 'markitdown' },
   { id: 'processing-file', name: 'Processing.pdf', status: 'processing', parser: 'docling' },
 ];
+const versionedQuestionId = '22222222-2222-4222-8222-222222222222';
+const versionedAnswerId = '33333333-3333-4333-8333-333333333333';
+const versionedPathId = '11111111-1111-4111-8111-111111111111';
+const alternateQuestionId = '44444444-4444-4444-8444-444444444444';
+const alternateAnswerId = '55555555-5555-4555-8555-555555555555';
+const alternatePathId = '66666666-6666-4666-8666-666666666666';
+const versionedSessionRevision = 'a'.repeat(64);
 
 function installMapApi(
   options: {
@@ -39,9 +46,17 @@ function installMapApi(
     deferSummary?: boolean;
     deferImport?: boolean;
     changeRevisionAfterFirstGet?: boolean;
+    versionedImport?: boolean;
   } = {},
 ) {
-  const base = createFakeApi({ files: { 'topic-a': otherFiles } });
+  const versionedBaseMessages = [
+    { id: versionedQuestionId, role: 'user', content: 'Original question' },
+    { id: versionedAnswerId, role: 'assistant', content: 'Original answer' },
+  ];
+  const base = createFakeApi({
+    files: { 'topic-a': otherFiles },
+    messages: options.versionedImport ? { 'topic-a': versionedBaseMessages } : undefined,
+  });
   vi.stubGlobal('fetch', base.fetch);
   const mapCalls: { method: string; path: string }[] = [];
   const summaryCalls: { body: Record<string, unknown>; signal?: AbortSignal }[] = [];
@@ -55,9 +70,51 @@ function installMapApi(
   let releaseBuild: (() => void) | null = null;
   let releaseSummary: (() => void) | null = null;
   let releaseImport: (() => void) | null = null;
+  let importedVersionedMessage: Record<string, unknown> | null = null;
+  let canonicalHistoryGets = 0;
   const fakeFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const parsed = new URL(url, 'http://test.local');
+    if (
+      options.versionedImport &&
+      parsed.pathname === '/api/topics/topic-a/conversations/default/messages' &&
+      parsed.searchParams.get('include_versions') === 'true'
+    ) {
+      canonicalHistoryGets += 1;
+      const currentMessages = importedVersionedMessage
+        ? [...versionedBaseMessages, importedVersionedMessage]
+        : versionedBaseMessages;
+      const currentPath = {
+        id: versionedPathId,
+        message_ids: currentMessages.map((message) => String(message.id)),
+      };
+      return new Response(
+        JSON.stringify({
+          messages: currentMessages,
+          context: { used: 20, limit: 8192 },
+          session_revision: importedVersionedMessage ? 'b'.repeat(64) : versionedSessionRevision,
+          active_path_id: versionedPathId,
+          paths: [
+            currentPath,
+            {
+              id: alternatePathId,
+              message_ids: [alternateQuestionId, alternateAnswerId],
+              origin: { path_id: versionedPathId, question_message_id: versionedQuestionId },
+            },
+          ],
+          versions: [
+            {
+              question_message_id: versionedQuestionId,
+              alternatives: [
+                { message_id: versionedQuestionId, path_id: versionedPathId, status: 'saved', selected: true },
+                { message_id: alternateQuestionId, path_id: alternatePathId, status: 'completed', selected: false },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
     const summaryMatch = parsed.pathname.match(
       /^\/api\/topics\/([^/]+)\/files\/([^/]+)\/map\/sections\/([^/]+)\/summary$/,
     );
@@ -134,6 +191,7 @@ function installMapApi(
       const sourceMessage = summaryContract.import.message;
       const message = {
         ...sourceMessage,
+        ...(options.versionedImport ? { id: '77777777-7777-4777-8777-777777777777' } : {}),
         summary_import: {
           ...sourceMessage.summary_import,
           file_id: body.file_id,
@@ -142,12 +200,39 @@ function installMapApi(
           summary_id: body.summary_id,
         },
       };
+      if (options.versionedImport) importedVersionedMessage = message;
+      const currentMessages = options.versionedImport ? [...versionedBaseMessages, message] : [message];
+      const pathVersions = options.versionedImport
+        ? {
+            session_revision: 'b'.repeat(64),
+            active_path_id: versionedPathId,
+            paths: [
+              { id: versionedPathId, message_ids: currentMessages.map((item) => String(item.id)) },
+              {
+                id: alternatePathId,
+                message_ids: [alternateQuestionId, alternateAnswerId],
+                origin: { path_id: versionedPathId, question_message_id: versionedQuestionId },
+              },
+            ],
+            versions: [
+              {
+                question_message_id: versionedQuestionId,
+                alternatives: [
+                  { message_id: versionedQuestionId, path_id: versionedPathId, status: 'saved', selected: true },
+                  { message_id: alternateQuestionId, path_id: alternatePathId, status: 'completed', selected: false },
+                ],
+              },
+            ],
+          }
+        : {};
       const result = new Response(
         JSON.stringify({
           conversation_id: decodeURIComponent(importMatch[2]),
           imported: true,
           message,
-          messages: [message],
+          messages: currentMessages,
+          context: { used: 25, limit: 8192 },
+          ...pathVersions,
         }),
         { status: 200 },
       );
@@ -208,6 +293,7 @@ function installMapApi(
     mapCalls,
     summaryCalls,
     importCalls,
+    canonicalHistoryGets: () => canonicalHistoryGets,
     resolveFirstGet: () => releaseFirstGet?.(),
     resolveBuild: () => releaseBuild?.(),
     resolveSummary: () => releaseSummary?.(),
@@ -416,6 +502,29 @@ describe('document map navigation', () => {
     await waitFor(() => expect(screen.queryByText('Added to “Map Study”.')).not.toBeInTheDocument());
 
     expect(screen.queryByText('Added to “Map Study”.')).not.toBeInTheDocument();
+  });
+
+  test('summary import adopts canonical versions without reloading over composer state', async () => {
+    const { canonicalHistoryGets } = installMapApi({ versionedImport: true });
+    const user = userEvent.setup();
+    render(<App />);
+    await waitForReady();
+    const composer = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(composer, 'Keep this unsent note');
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /PDF for map/i }), 'synthetic-paper');
+    await user.click(await screen.findByRole('button', { name: /Build outline/i }));
+    await user.click((await screen.findAllByRole('button', { name: 'Select section' }))[0]);
+    await user.click(screen.getByRole('button', { name: 'Generate summary' }));
+    await screen.findByText('Saved summary');
+    await user.click(screen.getByRole('button', { name: 'Add to “Main chat”' }));
+    await waitFor(() => expect(screen.getByText(/Added to “Main chat”/)).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /Conversation/i }));
+
+    expect(await screen.findByText(/Saved section summary/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /answer version for original question/i })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Keep this unsent note');
+    expect(canonicalHistoryGets()).toBe(1);
   });
 
   test('stale outline offers explicit rebuild and displays original page links', async () => {

@@ -102,6 +102,46 @@ test('adopts imported history without clearing same-conversation input and ignor
   expect(result.current.input).toBe('');
 });
 
+test('adopts canonical version metadata with an import without clearing input or selected files', async () => {
+  installFakeApi();
+  const { result } = renderHook(() => {
+    const activity = useActivity();
+    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+  });
+  await waitFor(() => expect(result.current.topicReady).toBe(true));
+  act(() => {
+    result.current.setInput('Keep this unsent question');
+    result.current.dispatch({ type: 'selectionChanged', selected: ['file-1'] });
+  });
+  const importedMessage = {
+    id: '22222222-2222-4222-8222-222222222222',
+    role: 'user',
+    content: 'Imported learning snapshot',
+  };
+  const canonical = {
+    messages: [importedMessage],
+    context: { used: 16, limit: 4096 },
+    session_revision: 'a'.repeat(64),
+    active_path_id: '11111111-1111-4111-8111-111111111111',
+    paths: [{ id: '11111111-1111-4111-8111-111111111111', message_ids: [importedMessage.id] }],
+    versions: [],
+  };
+
+  act(() => {
+    result.current.adoptConversationHistory('topic-a', 'default', canonical.messages, canonical.context, canonical);
+  });
+
+  expect(result.current.messages).toEqual([importedMessage]);
+  expect(result.current.versioning).toEqual({
+    session_revision: canonical.session_revision,
+    active_path_id: canonical.active_path_id,
+    paths: canonical.paths,
+    versions: [],
+  });
+  expect(result.current.input).toBe('Keep this unsent question');
+  expect(result.current.selected).toEqual(['file-1']);
+});
+
 test('a captured history adopter cannot update a conversation after switching within the same topic', async () => {
   installFakeApi();
   const setError = vi.fn();

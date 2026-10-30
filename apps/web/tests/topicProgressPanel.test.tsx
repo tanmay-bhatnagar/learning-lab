@@ -14,6 +14,78 @@ const savedProgress = (revision: number, progress: string) => ({
 describe('topic progress workspace panel', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  test('drafts from the selected canonical path with its exact saved message identities', async () => {
+    const questionId = '22222222-2222-4222-8222-222222222222';
+    const answerId = '33333333-3333-4333-8333-333333333333';
+    const pathId = '11111111-1111-4111-8111-111111111111';
+    const sessionRevision = 'a'.repeat(64);
+    const messages = [
+      { id: questionId, role: 'user', content: 'What does this proof establish?' },
+      { id: answerId, role: 'assistant', content: 'It establishes the stated bound.' },
+    ];
+    const fake = createFakeApi({ messages: { 'topic-a': messages } });
+    let draftBody: Record<string, unknown> | null = null;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(url, 'http://test.local');
+      if (
+        parsed.pathname === '/api/topics/topic-a/conversations/default/messages' &&
+        parsed.searchParams.get('include_versions') === 'true'
+      ) {
+        return new Response(
+          JSON.stringify({
+            messages,
+            context: { used: 20, limit: 4096 },
+            session_revision: sessionRevision,
+            active_path_id: pathId,
+            paths: [{ id: pathId, message_ids: [questionId, answerId] }],
+            versions: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (parsed.pathname === '/api/topics/topic-a/progress') {
+        return new Response(JSON.stringify(savedProgress(2, 'Saved note.')), { status: 200 });
+      }
+      if (parsed.pathname === '/api/topics/topic-a/progress/draft') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        draftBody = body;
+        return new Response(
+          JSON.stringify({
+            revision: body.expected_revision,
+            progress: 'Draft from this selected answer path.',
+            start_index: body.start_index,
+            end_index: body.end_index,
+            path_id: body.path_id,
+            session_revision: body.session_revision,
+            message_ids: body.message_ids,
+          }),
+          { status: 200 },
+        );
+      }
+      return fake.fetch(input, init);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Topic A' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
+    await user.click(screen.getByRole('button', { name: /Topic progress/i }));
+    await screen.findByRole('textbox', { name: /Topic progress/i });
+    await user.click(screen.getByRole('button', { name: /Draft from this chat/i }));
+
+    await waitFor(() => expect(draftBody).not.toBeNull());
+    expect(draftBody).toMatchObject({
+      conversation_id: 'default',
+      expected_revision: 2,
+      start_index: 0,
+      end_index: 2,
+      path_id: pathId,
+      session_revision: sessionRevision,
+      message_ids: [questionId, answerId],
+    });
+  });
+
   test('drafts from the selected saved messages, keeps the result unsaved until explicit Save', async () => {
     const fake = createFakeApi({
       messages: {
