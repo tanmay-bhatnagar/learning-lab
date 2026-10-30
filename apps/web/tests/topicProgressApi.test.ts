@@ -110,6 +110,74 @@ describe('topic progress API', () => {
     });
   });
 
+  test('draft POST binds the exact selected path, revision, and contiguous message IDs', async () => {
+    const selection = {
+      path_id: '11111111-1111-4111-8111-111111111111',
+      session_revision: 'a'.repeat(64),
+      message_ids: ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'],
+    };
+    const draft = {
+      revision: 4,
+      progress: 'A note tied to this answer version.',
+      start_index: 2,
+      end_index: 4,
+      ...selection,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(draft));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      draftTopicProgress('topic-a', {
+        conversation_id: 'default',
+        expected_revision: 4,
+        start_index: 2,
+        end_index: 4,
+        model: 'local-model',
+        context_limit: 8192,
+        think: false,
+        ...selection,
+      }),
+    ).resolves.toMatchObject(selection);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject(selection);
+  });
+
+  test('rejects incomplete path selection and mismatched echoed selection', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        revision: 4,
+        progress: 'Wrong branch.',
+        start_index: 2,
+        end_index: 4,
+        path_id: '11111111-1111-4111-8111-111111111111',
+        session_revision: 'a'.repeat(64),
+        message_ids: ['33333333-3333-4333-8333-333333333333'],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const base = {
+      conversation_id: 'default',
+      expected_revision: 4,
+      start_index: 2,
+      end_index: 4,
+      model: 'local-model',
+      context_limit: 8192,
+      think: false as const,
+    };
+
+    await expect(draftTopicProgress('topic-a', { ...base, path_id: '11111111-1111-4111-8111-111111111111' })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(
+      draftTopicProgress('topic-a', {
+        ...base,
+        path_id: '11111111-1111-4111-8111-111111111111',
+        session_revision: 'a'.repeat(64),
+        message_ids: ['22222222-2222-4222-8222-222222222222'],
+      }),
+    ).rejects.toThrow(/selected history range/i);
+  });
+
   test('rejects an empty range before sending and refuses a draft for another range or revision', async () => {
     const fetchMock = vi
       .fn()

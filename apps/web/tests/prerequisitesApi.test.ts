@@ -357,6 +357,84 @@ describe('prerequisite API contracts', () => {
       expected_revision: 4,
     });
   });
+
+  test('imports onto the captured chat path and preserves its canonical version metadata', async () => {
+    const messageId = '11111111-1111-4111-8111-111111111111';
+    const pathId = '22222222-2222-4222-8222-222222222222';
+    const importedMessage = {
+      id: messageId,
+      role: 'user',
+      content: 'Saved prerequisite snapshot.',
+      prerequisite_import: {
+        schema_version: 1,
+        import_id: 'd'.repeat(64),
+        conversation_id: 'conversation-a',
+        topic_id: 'topic-a',
+        file_id: 'file-a',
+        assessment_id: 'assessment-1',
+        map_revision: sha,
+        section_id: 'section-a',
+        section_title: 'Results',
+        goal: 'Learn the paper methods.',
+        model: 'qwen-local',
+        assessment_finished_at: '2026-10-13T10:01:00Z',
+        imported_at: '2026-10-13T10:02:00Z',
+        sources: [source],
+        content_sha256: sha,
+      },
+    };
+    const response = {
+      conversation_id: 'conversation-a',
+      imported: true,
+      message: importedMessage,
+      messages: [importedMessage],
+      learner_context: { schema_version: 1, revision: 4, include_cv: false, active_assessment: null },
+      context: null,
+      session_revision: 'b'.repeat(64),
+      active_path_id: pathId,
+      paths: [{ id: pathId, message_ids: [messageId] }],
+      versions: [
+        {
+          question_message_id: messageId,
+          alternatives: [{ message_id: messageId, path_id: pathId, status: 'saved', selected: true }],
+        },
+      ],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await importPrerequisites(
+      'topic-a',
+      'conversation-a',
+      {
+        file_id: 'file-a',
+        assessment_id: 'assessment-1',
+        revision: sha,
+        section_id: 'section-a',
+        expected_revision: 4,
+        path_id: pathId,
+        session_revision: 'c'.repeat(64),
+      },
+    );
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+      path_id: pathId,
+      session_revision: 'c'.repeat(64),
+    });
+    expect(result.active_path_id).toBe(pathId);
+    expect(result.session_revision).toBe('b'.repeat(64));
+    expect(result.paths[0].message_ids).toEqual([messageId]);
+    await expect(
+      importPrerequisites('topic-a', 'conversation-a', {
+        file_id: 'file-a',
+        assessment_id: 'assessment-1',
+        revision: sha,
+        section_id: 'section-a',
+        expected_revision: 4,
+        path_id: pathId,
+      }),
+    ).rejects.toThrow();
+  });
 });
 
 test.each([undefined, 'interrupted'])(

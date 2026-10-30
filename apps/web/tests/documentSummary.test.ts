@@ -17,6 +17,37 @@ describe('document summary wire contract', () => {
     expect(summaryImportResponseSchema.parse(contract.import).imported).toBe(true);
   });
 
+  test('preserves and validates the canonical versioned conversation returned by a summary import', () => {
+    const questionId = '11111111-1111-4111-8111-111111111111';
+    const pathId = '22222222-2222-4222-8222-222222222222';
+    const imported = {
+      ...contract.import,
+      message: { ...contract.import.message, id: questionId },
+      messages: [{ ...contract.import.message, id: questionId }],
+      session_revision: 'a'.repeat(64),
+      active_path_id: pathId,
+      paths: [{ id: pathId, message_ids: [questionId] }],
+      versions: [
+        {
+          question_message_id: questionId,
+          alternatives: [{ message_id: questionId, path_id: pathId, status: 'saved', selected: true }],
+        },
+      ],
+    };
+
+    expect(summaryImportResponseSchema.parse(imported)).toMatchObject({
+      session_revision: 'a'.repeat(64),
+      active_path_id: pathId,
+      paths: [{ id: pathId, message_ids: [questionId] }],
+    });
+    expect(
+      summaryImportResponseSchema.safeParse({
+        ...imported,
+        paths: [{ id: pathId, message_ids: [] }],
+      }).success,
+    ).toBe(false);
+  });
+
   test('dedicated decoder handles chunk boundaries and preserves event identity', async () => {
     const [started, , token, done] = contract.summary_events;
     const chunks = [`${JSON.stringify(started)}\n`, `${JSON.stringify(token)}\n${JSON.stringify(done)}\n`];
