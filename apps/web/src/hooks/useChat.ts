@@ -56,13 +56,13 @@ export function useChat(
   const topicRef = useRef(topic);
   const conversationRef = useRef(conversation);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
       streamController.current?.abort();
-    },
-    [],
-  );
+    };
+  }, []);
 
   useEffect(() => {
     topicRef.current = topic;
