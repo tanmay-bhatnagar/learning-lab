@@ -2,11 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import contract from './fixtures/document-summary-import-contract.json';
 import mapFixture from './fixtures/documentMapApi.json';
-import {
-  documentMapSchema,
-  savedSummarySchema,
-  type SummaryImportResponse,
-} from '../src/api/documentMap';
+import { documentMapSchema, savedSummarySchema, type SummaryImportResponse } from '../src/api/documentMap';
 import type { MessageVersioning } from '../src/state/messageReprocessing';
 import { useSectionSummary } from '../src/hooks/useSectionSummary';
 
@@ -28,9 +24,18 @@ const map = {
   ...mapBase,
   sections: [{ ...mapBase.sections[0], last_summary: savedSummary }],
 };
-const importedMessage = {
+const importedMessage: SummaryImportResponse['message'] = {
   ...contract.import.message,
+  role: 'user',
   id: '22222222-2222-4222-8222-222222222222',
+  summary_import: {
+    ...contract.import.message.summary_import,
+    schema_version: 1,
+    file_id: 'synthetic-paper',
+    revision: savedSummary.revision,
+    section_id: savedSummary.section_id,
+    summary_id: savedSummary.id,
+  },
 };
 const importedResult: SummaryImportResponse = {
   ...contract.import,
@@ -92,7 +97,8 @@ describe('useSectionSummary', () => {
 
   test('aborts an import when the selected path revision changes', async () => {
     let resolveResponse: ((response: Response) => void) | undefined;
-    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (resolveResponse = resolve)));
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (resolveResponse = resolve)));
     vi.stubGlobal('fetch', fetchMock);
     const onImported = vi.fn();
     const props = options(onImported);
@@ -110,5 +116,32 @@ describe('useSectionSummary', () => {
     await act(async () => resolveResponse?.(Response.json(importedResult)));
 
     expect(onImported).not.toHaveBeenCalled();
+  });
+
+  test('rejects a validly shaped response for another saved summary', async () => {
+    const mismatchedResult: SummaryImportResponse = {
+      ...importedResult,
+      message: {
+        ...importedMessage,
+        summary_import: { ...importedMessage.summary_import, summary_id: 'another-summary' },
+      },
+      messages: [
+        {
+          ...importedMessage,
+          summary_import: { ...importedMessage.summary_import, summary_id: 'another-summary' },
+        },
+      ],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(mismatchedResult));
+    vi.stubGlobal('fetch', fetchMock);
+    const onImported = vi.fn();
+    const { result } = renderHook(() => useSectionSummary({ ...options(onImported), selection }));
+    act(() => result.current.selectSection(map.sections[0].id));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+
+    await act(async () => result.current.addToConversation());
+
+    expect(onImported).not.toHaveBeenCalled();
+    expect(result.current.notice).toMatch(/different summary or conversation/i);
   });
 });

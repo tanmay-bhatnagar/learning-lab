@@ -33,6 +33,17 @@ const selection: MessageVersioning = {
   ],
   versions: [],
 };
+const selectionChanges: Array<[string, NonNullable<MessageVersioning>]> = [
+  [
+    'path',
+    {
+      ...selection,
+      active_path_id: '55555555-5555-4555-8555-555555555555',
+      paths: [{ ...selection.paths[0], id: '55555555-5555-4555-8555-555555555555' }],
+    },
+  ],
+  ['revision', { ...selection, session_revision: 'b'.repeat(64) }],
+];
 
 describe('useTopicProgress', () => {
   afterEach(() => {
@@ -204,17 +215,7 @@ describe('useTopicProgress', () => {
     expect(result.current.error).toMatch(/conversation path changed/i);
   });
 
-  test.each([
-    [
-      'path',
-      {
-        ...selection,
-        active_path_id: '55555555-5555-4555-8555-555555555555',
-        paths: [{ ...selection.paths[0], id: '55555555-5555-4555-8555-555555555555' }],
-      },
-    ],
-    ['revision', { ...selection, session_revision: 'b'.repeat(64) }],
-  ] as const)(
+  test.each(selectionChanges)(
     'selection %s changes abort an in-flight draft and preserve the editor',
     async (_change, nextSelection) => {
       let finishDraft: ((value: Awaited<ReturnType<typeof draftTopicProgress>>) => void) | undefined;

@@ -291,6 +291,17 @@ export function useSectionSummary({
         currentIdentity.fileId === identity.fileId &&
         currentIdentity.revision === identity.revision
       ) {
+        const importedMetadata = result.message.summary_import;
+        if (
+          result.conversation_id !== destination ||
+          importedMetadata.file_id !== identity.fileId ||
+          importedMetadata.revision !== saved.revision ||
+          importedMetadata.section_id !== saved.section_id ||
+          importedMetadata.summary_id !== saved.id
+        ) {
+          setNotice('The server returned a different summary or conversation. Reload before retrying.');
+          return;
+        }
         if (selectedVersion && (result.active_path_id !== selectedVersion.active_path_id || !result.session_revision)) {
           setNotice('The server returned a different conversation path. Reload the conversation before retrying.');
           return;

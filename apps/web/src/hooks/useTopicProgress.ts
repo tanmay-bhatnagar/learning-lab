@@ -282,7 +282,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
         activityApi.end();
       }
     },
-    [activityApi, apply, conversationId, currentSelectionKey, topicId],
+    [activityApi, apply, conversationId, topicId],
   );
 
   const cancelDraft = useCallback(() => draftRequest.current?.controller.abort(), []);
