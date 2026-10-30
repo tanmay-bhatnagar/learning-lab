@@ -33,3 +33,9 @@ Summary/prerequisite imports validate identity against the complete ledger, then
 - Reconciliation and explicit new attempts: `test_reprocessing_recovery.py`.
 
 These tests use isolated synthetic roots. Process/browser/provider evidence and its limits are recorded separately in the dated implementation note; passing unit tests alone is not complete runtime proof.
+
+## Follow the browser boundary
+
+[`state/messageReprocessing.ts`](../apps/web/src/state/messageReprocessing.ts) owns pure eligibility and candidate preview folding. [`useMessageReprocessing`](../apps/web/src/hooks/useMessageReprocessing.ts) owns the explicit request UUID, abortable stream and canonical settlement; it keeps candidate tokens separate from the selected saved history. [`useTopicSession`](../apps/web/src/hooks/useTopicSession.ts) owns guarded path selection and canonical history adoption. The editor has its own question/files and starts extra search off, independent of the ordinary composer. Components render saved alternatives and a separate candidate panel; choosing a saved version does not dispatch inference.
+
+Mounted Stop waits for canonical reconciliation. Disposed or obsolete scopes do not start a new history request. Import hooks await validated history adoption before releasing shared activity. Progress hooks compare a captured range against the current path/revision and reject stale input before acquiring activity. These request/provenance IDs are application bookkeeping, not additional model history.
