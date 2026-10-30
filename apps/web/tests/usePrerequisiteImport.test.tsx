@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import type { LearnerContext } from '../src/api/learnerContext';
 import {
@@ -7,6 +7,7 @@ import {
   type PrerequisiteImportResponse,
 } from '../src/api/prerequisites';
 import type { Activity } from '../src/state/activity';
+import type { MessageVersioning } from '../src/state/messageReprocessing';
 import { usePrerequisiteImport } from '../src/hooks/usePrerequisiteImport';
 
 vi.mock('../src/api/prerequisites', () => ({ importPrerequisites: vi.fn() }));
@@ -58,9 +59,16 @@ const metadata = {
   content_sha256: 'f'.repeat(64),
 };
 const importedMessage = {
+  id: '22222222-2222-4222-8222-222222222222',
   role: 'user' as const,
   content: 'Saved prerequisite snapshot.',
   prerequisite_import: metadata,
+};
+const selection: MessageVersioning = {
+  session_revision: '9'.repeat(64),
+  active_path_id: '11111111-1111-4111-8111-111111111111',
+  paths: [{ id: '11111111-1111-4111-8111-111111111111', message_ids: [importedMessage.id] }],
+  versions: [],
 };
 const importResult: PrerequisiteImportResponse = {
   conversation_id: 'conversation-a',
@@ -74,6 +82,7 @@ const importResult: PrerequisiteImportResponse = {
     active_assessment: focus,
   },
   context: null,
+  ...selection,
 };
 
 function setup() {
@@ -106,11 +115,18 @@ describe('usePrerequisiteImport', () => {
   });
 
   test('imports the captured assessment to the named conversation with its current preference revision', async () => {
-    vi.mocked(importPrerequisites).mockResolvedValue(importResult);
+    const selectedResult = { ...importResult, ...selection } as PrerequisiteImportResponse;
+    vi.mocked(importPrerequisites).mockResolvedValue(selectedResult);
     const { options, begin, end, onImported } = setup();
-    const { result } = renderHook(() => usePrerequisiteImport(options));
+    let finishAdoption: (() => void) | undefined;
+    onImported.mockImplementation(() => new Promise<void>((resolve) => (finishAdoption = resolve)));
+    const { result } = renderHook(() => usePrerequisiteImport({ ...options, selection }));
 
-    await act(async () => result.current.addToMainChat());
+    let task: Promise<void> | undefined;
+    act(() => {
+      task = result.current.addToMainChat();
+    });
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
 
     expect(begin).toHaveBeenCalledWith('importPrerequisites');
     expect(importPrerequisites).toHaveBeenCalledWith(
@@ -122,12 +138,43 @@ describe('usePrerequisiteImport', () => {
         revision,
         section_id: 'section-a',
         expected_revision: 7,
+        path_id: selection.active_path_id,
+        session_revision: selection.session_revision,
       },
       expect.any(AbortSignal),
     );
-    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(onImported).toHaveBeenCalledWith('topic-a', selectedResult);
+    expect(end).not.toHaveBeenCalled();
+    await act(async () => {
+      finishAdoption?.();
+      await task;
+    });
     expect(result.current.notice).toMatch(/Methods chat/);
     expect(end).toHaveBeenCalledTimes(1);
+  });
+
+  test('aborts an import when the selected path revision changes', async () => {
+    let finishImport: ((value: PrerequisiteImportResponse) => void) | undefined;
+    vi.mocked(importPrerequisites).mockImplementation(
+      () => new Promise((resolve) => (finishImport = resolve)),
+    );
+    const { options, onImported } = setup();
+    const { result, rerender } = renderHook((props) => usePrerequisiteImport(props), {
+      initialProps: { ...options, selection },
+    });
+
+    let task: Promise<void> | undefined;
+    act(() => {
+      task = result.current.addToMainChat();
+    });
+    rerender({ ...options, selection: { ...selection, session_revision: '8'.repeat(64) } });
+    await waitFor(() => expect(vi.mocked(importPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true));
+    await act(async () => {
+      finishImport?.({ ...importResult, ...selection } as PrerequisiteImportResponse);
+      await task;
+    });
+
+    expect(onImported).not.toHaveBeenCalled();
   });
 
   test('uses the exact saved identity for an explicitly requested historical retry', async () => {
