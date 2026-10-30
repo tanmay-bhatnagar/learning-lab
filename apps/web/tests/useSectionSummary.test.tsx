@@ -66,6 +66,55 @@ function options(onImported: (conversationId: string, result: SummaryImportRespo
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useSectionSummary', () => {
+  test('unmounting an active generation does not reload its map', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const props = options(vi.fn());
+    props.model = { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' } };
+    const { result, unmount } = renderHook(() => useSectionSummary(props));
+    act(() => result.current.selectSection(map.sections[0].id));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+
+    act(() => {
+      void result.current.generate();
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    unmount();
+    await waitFor(() => expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(props.reloadMap).not.toHaveBeenCalled();
+  });
+
+  test('stopping a mounted generation reloads its map once', async () => {
+    const fetchMock = vi.fn<typeof fetch>((_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const props = options(vi.fn());
+    props.model = { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' } };
+    const { result } = renderHook(() => useSectionSummary(props));
+    act(() => result.current.selectSection(map.sections[0].id));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+    act(() => {
+      void result.current.generate();
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    await act(async () => result.current.stop());
+
+    expect(props.reloadMap).toHaveBeenCalledTimes(1);
+  });
+
   test('sends the captured path and awaits canonical conversation adoption', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(importedResult));
     vi.stubGlobal('fetch', fetchMock);
