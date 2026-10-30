@@ -520,7 +520,7 @@ describe('document map navigation', () => {
     await screen.findByText('Saved summary');
     await user.click(screen.getByRole('button', { name: 'Add to “Main chat”' }));
     await waitFor(() => expect(screen.getByText(/Added to “Main chat”/)).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Conversation', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Conversation' }));
 
     expect(await screen.findByText(/Saved section summary/)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /answer version for original question/i })).toBeInTheDocument();
