@@ -1,6 +1,6 @@
 # Restart recovery
 
-Recovery identifies saved facts after a backend stops. It never calls the model on startup, opening a conversation, or reading saved state. General message reprocessing remains a separate next feature.
+Recovery identifies saved facts after a backend stops. It never calls the model on startup, opening a conversation, or reading saved state. General message reprocessing is implemented separately; see its [module study path](message_reprocessing.md).
 
 ## Ownership
 

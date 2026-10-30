@@ -1,6 +1,6 @@
 # R1 current state
 
-Completion status reconciled with the ordered roadmap on 29 October 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
+Completion status reconciled with the ordered roadmap on 30 October 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
 
 ## Built
 
@@ -17,6 +17,7 @@ Completion status reconciled with the ordered roadmap on 29 October 2026; histor
 - Request-scoped LangGraph admission and execution graphs for chat, section summaries and prerequisites, with unchanged HTTP contracts. See the [workflow study path](../../docs/workflows.md).
 
 - Saved-state restart recovery: exclusive backend ownership, linked accepted turns/results, truthful interruption display and existing-family reconciliation. [Contracts and limits](../../docs/restart_recovery.md).
+- General message regeneration: edited question copies and document selection, preserved answer versions/continuations in the same chat, no-inference selection, guarded imports/progress and explicit fresh attempts. [Module study path](../../docs/message_reprocessing.md).
 
 ## R1 still to build
 
@@ -28,7 +29,7 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume remains pending. |
 | 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
 
-Final implementation split confirmed on29October: **points1–3 (request identity, backend ownership and saved-state reconciliation) form restart recovery; point4 is deferred into general message reprocessing immediately afterward**. Recovery displays saved results/interruption without new Retry/Ask again/Regenerate controls or automatic model calls. Existing normal sending/generation remains available. The next feature covers fresh answers for any selected prior question with added/removed context documents, including completed or interrupted attempts; active generation stops first. Exact editing/history-branch behavior belongs to its design. Unsaved editor/candidate recovery, periodic token snapshots and durable saved-step graph resume are outside this recovery increment. Compaction remains deferred.
+Final implementation split confirmed on29October: **points1–3 (request identity, backend ownership and saved-state reconciliation) form restart recovery; point4 is deferred into general message reprocessing immediately afterward**. Recovery displays saved results/interruption without new Retry/Ask again/Regenerate controls or automatic model calls. Existing normal sending/generation remains available. That separately implemented feature (completed30October, see below) covers fresh answers for any selected prior question with added/removed context documents, including completed or interrupted attempts; active generation stops first. Exact editing/history-branch behavior belongs to its design. Unsaved editor/candidate recovery, periodic token snapshots and durable saved-step graph resume are outside this recovery increment. Compaction remains deferred.
 
 The ingestion and retrieval refactor and the subsequent functional-design refactor are implemented. The 1 October [architecture review](../../docs/reports/architecture/architecture-review.md) records their findings and design; current ownership and conventions are in [architecture](../../docs/architecture.md) and [engineering](../../docs/engineering.md). Completed handoff and task-brief files were removed on 3 October at Tanmay's request. Coding experiments, web research, full multimodal support and Jetson hosting belong to later releases. The 107-PDF parser comparison remains deferred until Tanmay explicitly requests it.
 
@@ -81,3 +82,7 @@ The latest user-approved simplified design supersedes the earlier shelved scope:
 ### Saved-state recovery completion — 29 October 2026
 
 The approved first three recovery responsibilities are implemented in small local `dev` checkpoints: exclusive backend workspace ownership, atomic accepted-turn/publication identity, and exact saved-result reconciliation. The UI preserves complete results or shows an interrupted question; no new retry controls or automatic inference. Existing summaries, prerequisites, uploads and progress retain their own stores and repair semantics. The [module walkthrough](../../docs/restart_recovery.md) and [dated implementation/verification record](../../docs/reports/restart-recovery/2026_10_29_restart_recovery_implementation.md) distinguish process-crash proof, diagnostic unknowns, legacy compatibility and remaining limits. Full regression passes: 965 backend tests plus 21 subtests, 263 web tests, static checks and production build. General message reprocessing is next as separately agreed. Durable saved-step graph resume, scoped approvals and full R1 acceptance remain separate; compaction stays deferred.
+
+### Message regeneration completion — 30 October 2026
+
+The separately approved general feature is complete locally on `dev`: editable question copies and changed documents create fresh requests through the existing local model/LangGraph workflows. Saved alternatives retain their own continuations in the same chat; old successful selection survives failed/stopped attempts. Imports attach references and progress drafts bind exact selected message IDs without rewinding approved learning context. Full regression:1,035backendtests plus21subtests,309webtests, static checks and build pass. Independent review has no active findings. Actual isolated Docling/Ollama/browser checks verify regeneration, Stop, saved selection, composer preservation, summary imports and version-specific progress provenance; three actual process-kill windows verify recovery using an injected gateway. See the [consolidated completion evidence and limits](../../docs/reports/message-reprocessing/2026_10_29_message_reprocessing_implementation.md). Durable graph-step resume, tool approvals, compaction and full R1 acceptance remain separate.
