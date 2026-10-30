@@ -509,6 +509,7 @@ describe('document map navigation', () => {
     const user = userEvent.setup();
     render(<App />);
     await waitForReady();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).not.toBeDisabled());
     const composer = screen.getByRole('textbox', { name: 'Message' });
     await user.type(composer, 'Keep this unsent note');
     await user.click(screen.getByRole('button', { name: 'Map' }));
