@@ -68,6 +68,7 @@ export function useSectionSummary({
   const [activeScope, setActiveScope] = useState('');
   const [notice, setNotice] = useState('');
   const generation = useRef<Generation | null>(null);
+  const mounted = useRef(false);
   const importRequest = useRef<Import | null>(null);
   const reloadMapRef = useRef(reloadMap);
   const conversationRef = useRef(conversationId);
@@ -143,13 +144,14 @@ export function useSectionSummary({
     document.getElementById('selected-section-summary')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
   }, [fileId, map, sectionId, topic]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       generation.current?.controller.abort();
       importRequest.current?.controller.abort();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const selectSection = useCallback(
     (id: string) => {
@@ -213,11 +215,14 @@ export function useSectionSummary({
           }
         }
       } finally {
-        if (generation.current?.scope === requestScope) generation.current = null;
+        const ownsGeneration = generation.current?.controller === requestController;
+        if (ownsGeneration) generation.current = null;
         setActiveScope((previous) => (previous === requestScope ? '' : previous));
         activityApi.end();
         const currentIdentity = identityRef.current;
         if (
+          mounted.current &&
+          ownsGeneration &&
           currentIdentity.topic === requestIdentity.topic &&
           currentIdentity.fileId === requestIdentity.fileId &&
           currentIdentity.revision === requestIdentity.revision
@@ -247,8 +252,7 @@ export function useSectionSummary({
     if (!current) return;
     current.controller.abort();
     await current.task;
-    if (identityRef.current.topic === topic && identityRef.current.fileId === fileId) reloadMapRef.current();
-  }, [fileId, topic]);
+  }, []);
 
   const addToConversation = useCallback(async () => {
     const saved = view?.summary;

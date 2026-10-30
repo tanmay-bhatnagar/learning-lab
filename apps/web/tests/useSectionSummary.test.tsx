@@ -67,15 +67,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('useSectionSummary', () => {
   test('unmounting an active generation does not reload its map', async () => {
-    const fetchMock = vi.fn<typeof fetch>((_input, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        const signal = init?.signal;
-        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
-      }),
+    const fetchMock = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const props = options(vi.fn());
-    props.model = { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' } };
+    const props = {
+      ...options(vi.fn()),
+      model: { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' as const } },
+    };
     const { result, unmount } = renderHook(() => useSectionSummary(props));
     act(() => result.current.selectSection(map.sections[0].id));
     await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
@@ -93,15 +96,18 @@ describe('useSectionSummary', () => {
   });
 
   test('stopping a mounted generation reloads its map once', async () => {
-    const fetchMock = vi.fn<typeof fetch>((_input, init) =>
-      new Promise<Response>((_resolve, reject) => {
-        const signal = init?.signal;
-        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
-      }),
+    const fetchMock = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        }),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const props = options(vi.fn());
-    props.model = { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' } };
+    const props = {
+      ...options(vi.fn()),
+      model: { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' as const } },
+    };
     const { result } = renderHook(() => useSectionSummary(props));
     act(() => result.current.selectSection(map.sections[0].id));
     await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
