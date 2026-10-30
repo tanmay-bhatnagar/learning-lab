@@ -90,6 +90,18 @@ test('shows saved answer versions and selecting one only changes the selected pa
   expect(onGenerateReprocess).not.toHaveBeenCalled();
 });
 
+test('a new answer-version draft starts with extra search off even when the composer option is on', async () => {
+  const user = userEvent.setup();
+  renderMessageList({
+    extraSearch: true,
+    files: [{ id: 'file-a', name: 'Paper.pdf', status: 'ready', parser: 'docling', index_status: 'ready' }],
+  });
+
+  await user.click(screen.getByRole('button', { name: /create another answer version/i }));
+
+  expect(screen.getByRole('checkbox', { name: 'Allow extra search' })).not.toBeChecked();
+});
+
 test('selecting an interrupted version makes no model call and allows a later explicit regeneration', async () => {
   const user = userEvent.setup();
   const { rerender, onSelectPath, onGenerateReprocess } = renderMessageList();
