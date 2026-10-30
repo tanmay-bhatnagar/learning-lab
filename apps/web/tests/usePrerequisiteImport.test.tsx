@@ -155,9 +155,8 @@ describe('usePrerequisiteImport', () => {
 
   test('aborts an import when the selected path revision changes', async () => {
     let finishImport: ((value: PrerequisiteImportResponse) => void) | undefined;
-    vi.mocked(importPrerequisites).mockImplementation(
-      () => new Promise((resolve) => (finishImport = resolve)),
-    );
+    vi.mocked(importPrerequisites).mockClear();
+    vi.mocked(importPrerequisites).mockImplementation(() => new Promise((resolve) => (finishImport = resolve)));
     const { options, onImported } = setup();
     const { result, rerender } = renderHook((props) => usePrerequisiteImport(props), {
       initialProps: { ...options, selection },
@@ -167,6 +166,7 @@ describe('usePrerequisiteImport', () => {
     act(() => {
       task = result.current.addToMainChat();
     });
+    expect(importPrerequisites).toHaveBeenCalledTimes(1);
     rerender({ ...options, selection: { ...selection, session_revision: '8'.repeat(64) } });
     await waitFor(() => expect(vi.mocked(importPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true));
     await act(async () => {

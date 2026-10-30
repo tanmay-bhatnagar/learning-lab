@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, json } from '../api/client';
 import {
   streamDocumentSummary,
   summaryImportResponseSchema,
   type DocumentMap,
   type MapSection,
+  type SummaryImportResponse,
 } from '../api/documentMap';
 import { conversationSummaryImportsPath, fileSectionSummaryPath } from '../api/urls';
 import type { Model } from '../api/types';
@@ -17,6 +18,7 @@ import {
   type SummaryIdentity,
 } from '../state/documentMap';
 import type { Activity } from '../state/activity';
+import type { MessageVersioning } from '../state/messageReprocessing';
 import type { useActivity } from './useActivity';
 
 type ActivityApi = Pick<ReturnType<typeof useActivity>, 'begin' | 'end'>;
@@ -32,12 +34,17 @@ type Props = {
   think: boolean | string | undefined;
   activity: Activity;
   activityApi: ActivityApi;
+  selection?: MessageVersioning;
   reloadMap: () => void;
-  onImported: (conversationId: string) => void;
+  onImported: (conversationId: string, result: SummaryImportResponse) => void | Promise<void>;
 };
 
 type Generation = { controller: AbortController; scope: string; task: Promise<void> };
-type Import = { controller: AbortController; scope: string };
+type Import = { controller: AbortController; scope: string; selectionKey: string };
+
+function selectionKey(selection: MessageVersioning | undefined): string {
+  return selection ? `${selection.active_path_id}:${selection.session_revision}` : '';
+}
 
 export function useSectionSummary({
   topic,
@@ -50,6 +57,7 @@ export function useSectionSummary({
   think,
   activity,
   activityApi,
+  selection: messageSelection,
   reloadMap,
   onImported,
 }: Props) {
@@ -63,6 +71,7 @@ export function useSectionSummary({
   const importRequest = useRef<Import | null>(null);
   const reloadMapRef = useRef(reloadMap);
   const conversationRef = useRef(conversationId);
+  const messageSelectionRef = useRef(messageSelection);
   const activeIdentity: SummaryIdentity = {
     topic,
     fileId,
@@ -71,28 +80,42 @@ export function useSectionSummary({
   };
   const scopeKey = `${topic}:${fileId}:${activeIdentity.revision}:${sectionId}`;
   const boundaryKey = `${topic}:${fileId}:${activeIdentity.revision}`;
+  const currentSelectionKey = selectionKey(messageSelection);
+  const importScope = `${boundaryKey}:${conversationId}:${messageSelection?.active_path_id ?? 'legacy'}`;
+  const noticeScope = importScope;
   const priorBoundary = useRef(boundaryKey);
+  const priorNoticeScope = useRef(noticeScope);
   const lastScrollTarget = useRef('');
   const identityRef = useRef(activeIdentity);
   identityRef.current = activeIdentity;
   conversationRef.current = conversationId;
   reloadMapRef.current = reloadMap;
 
+  useLayoutEffect(() => {
+    messageSelectionRef.current = messageSelection;
+  }, [messageSelection]);
+
   useEffect(() => {
     if (priorBoundary.current !== boundaryKey) {
       priorBoundary.current = boundaryKey;
       setNotice('');
     }
+    if (priorNoticeScope.current !== noticeScope) {
+      priorNoticeScope.current = noticeScope;
+      setNotice('');
+    }
     const current = generation.current;
     if (current && !current.scope.startsWith(`${boundaryKey}:`)) current.controller.abort();
     const currentImport = importRequest.current;
-    if (currentImport && currentImport.scope !== boundaryKey) currentImport.controller.abort();
+    if (currentImport && (currentImport.scope !== importScope || currentImport.selectionKey !== currentSelectionKey)) {
+      currentImport.controller.abort();
+    }
     if (selection.topic !== topic || selection.fileId !== fileId) {
       setSelection({ topic, fileId, sectionId: '' });
       setView(null);
       setNotice('');
     }
-  }, [boundaryKey, fileId, selection.fileId, selection.topic, topic]);
+  }, [boundaryKey, currentSelectionKey, fileId, importScope, noticeScope, selection.fileId, selection.topic, topic]);
 
   useEffect(() => {
     if (!map || !sectionId || !section) {
@@ -234,8 +257,10 @@ export function useSectionSummary({
     if (!saved || !destination || activity !== 'idle' || importRequest.current || !activityApi.begin('importSummary'))
       return;
     const controller = new AbortController();
-    const requestScope = `${identity.topic}:${identity.fileId}:${identity.revision}`;
-    importRequest.current = { controller, scope: requestScope };
+    const selectedVersion = messageSelectionRef.current;
+    const capturedSelectionKey = selectionKey(selectedVersion);
+    const requestScope = importScope;
+    importRequest.current = { controller, scope: requestScope, selectionKey: capturedSelectionKey };
     setNotice('');
     try {
       const result = await api(
@@ -247,6 +272,12 @@ export function useSectionSummary({
             revision: saved.revision,
             section_id: saved.section_id,
             summary_id: saved.id,
+            ...(selectedVersion
+              ? {
+                  path_id: selectedVersion.active_path_id,
+                  session_revision: selectedVersion.session_revision,
+                }
+              : {}),
           }),
           signal: controller.signal,
         },
@@ -255,18 +286,24 @@ export function useSectionSummary({
       if (
         !controller.signal.aborted &&
         conversationRef.current === destination &&
+        selectionKey(messageSelectionRef.current) === capturedSelectionKey &&
         currentIdentity.topic === identity.topic &&
         currentIdentity.fileId === identity.fileId &&
         currentIdentity.revision === identity.revision
       ) {
+        if (selectedVersion && (result.active_path_id !== selectedVersion.active_path_id || !result.session_revision)) {
+          setNotice('The server returned a different conversation path. Reload the conversation before retrying.');
+          return;
+        }
         setNotice(result.imported ? `Added to “${conversationTitle}”.` : `Already in “${conversationTitle}”.`);
-        onImported(destination);
+        await onImported(destination, result);
       }
     } catch (error) {
       const currentIdentity = identityRef.current;
       if (
         !controller.signal.aborted &&
         conversationRef.current === destination &&
+        selectionKey(messageSelectionRef.current) === capturedSelectionKey &&
         currentIdentity.topic === identity.topic &&
         currentIdentity.fileId === identity.fileId &&
         currentIdentity.revision === identity.revision
@@ -277,7 +314,7 @@ export function useSectionSummary({
       if (importRequest.current?.controller === controller) importRequest.current = null;
       activityApi.end();
     }
-  }, [activity, activityApi, conversationId, conversationTitle, onImported, view?.summary]);
+  }, [activity, activityApi, conversationId, conversationTitle, importScope, onImported, view?.summary]);
 
   const currentView =
     view?.topic === topic && view.fileId === fileId && view.revision === map?.revision && view.sectionId === sectionId

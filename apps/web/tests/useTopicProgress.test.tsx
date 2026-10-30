@@ -172,54 +172,99 @@ describe('useTopicProgress', () => {
     );
   });
 
-  test('selection revision changes abort an in-flight draft and preserve the editor', async () => {
-    let finishDraft: ((value: Awaited<ReturnType<typeof draftTopicProgress>>) => void) | undefined;
+  test('rejects a stale path tuple before starting the shared activity', async () => {
     vi.mocked(getTopicProgress).mockResolvedValue(record(5, 'Saved note'));
-    vi.mocked(draftTopicProgress).mockImplementation(() => new Promise((resolve) => (finishDraft = resolve)));
-    const { result, rerender } = renderHook(
-      ({ versioning }: { versioning: MessageVersioning }) =>
-        useTopicProgress({
-          topicId: 'topic-a',
-          conversationId: 'conversation-a',
-          activity: 'idle',
-          activityApi,
-          selection: versioning,
-        }),
-      { initialProps: { versioning: selection } },
+    const { result } = renderHook(() =>
+      useTopicProgress({
+        topicId: 'topic-a',
+        conversationId: 'conversation-a',
+        activity: 'idle',
+        activityApi,
+        selection,
+      }),
     );
     await waitFor(() => expect(result.current.baseRevision).toBe(5));
-    act(() => result.current.edit('Keep my draft note'));
-    let task: Promise<void> | undefined;
-    act(() => {
-      task = result.current.draft({
+
+    await act(async () =>
+      result.current.draft({
         startIndex: 0,
         endIndex: 2,
         model: 'local-model',
         contextLimit: 4096,
         think: false,
         pathId: selection.active_path_id,
-        sessionRevision: selection.session_revision,
+        sessionRevision: 'f'.repeat(64),
         messageIds: selection.paths[0].message_ids.slice(0, 2),
-      });
-    });
+      }),
+    );
 
-    rerender({ versioning: { ...selection, session_revision: 'b'.repeat(64) } });
-    await waitFor(() => expect(vi.mocked(draftTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true));
-    await act(async () => {
-      finishDraft?.({
-        revision: 5,
-        progress: 'Stale path answer',
-        start_index: 0,
-        end_index: 2,
-        path_id: selection.active_path_id,
-        session_revision: selection.session_revision,
-        message_ids: selection.paths[0].message_ids.slice(0, 2),
-      });
-      await task;
-    });
-
-    expect(result.current.candidate).toBe('Keep my draft note');
+    expect(activityApi.begin).not.toHaveBeenCalled();
+    expect(activityApi.end).not.toHaveBeenCalled();
+    expect(draftTopicProgress).not.toHaveBeenCalled();
+    expect(result.current.error).toMatch(/conversation path changed/i);
   });
+
+  test.each([
+    [
+      'path',
+      {
+        ...selection,
+        active_path_id: '55555555-5555-4555-8555-555555555555',
+        paths: [{ ...selection.paths[0], id: '55555555-5555-4555-8555-555555555555' }],
+      },
+    ],
+    ['revision', { ...selection, session_revision: 'b'.repeat(64) }],
+  ] as const)(
+    'selection %s changes abort an in-flight draft and preserve the editor',
+    async (_change, nextSelection) => {
+      let finishDraft: ((value: Awaited<ReturnType<typeof draftTopicProgress>>) => void) | undefined;
+      vi.mocked(getTopicProgress).mockResolvedValue(record(5, 'Saved note'));
+      vi.mocked(draftTopicProgress).mockImplementation(() => new Promise((resolve) => (finishDraft = resolve)));
+      const { result, rerender } = renderHook(
+        ({ versioning }: { versioning: MessageVersioning }) =>
+          useTopicProgress({
+            topicId: 'topic-a',
+            conversationId: 'conversation-a',
+            activity: 'idle',
+            activityApi,
+            selection: versioning,
+          }),
+        { initialProps: { versioning: selection } },
+      );
+      await waitFor(() => expect(result.current.baseRevision).toBe(5));
+      act(() => result.current.edit('Keep my draft note'));
+      let task: Promise<void> | undefined;
+      act(() => {
+        task = result.current.draft({
+          startIndex: 0,
+          endIndex: 2,
+          model: 'local-model',
+          contextLimit: 4096,
+          think: false,
+          pathId: selection.active_path_id,
+          sessionRevision: selection.session_revision,
+          messageIds: selection.paths[0].message_ids.slice(0, 2),
+        });
+      });
+
+      rerender({ versioning: nextSelection });
+      await waitFor(() => expect(vi.mocked(draftTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true));
+      await act(async () => {
+        finishDraft?.({
+          revision: 5,
+          progress: 'Stale path answer',
+          start_index: 0,
+          end_index: 2,
+          path_id: selection.active_path_id,
+          session_revision: selection.session_revision,
+          message_ids: selection.paths[0].message_ids.slice(0, 2),
+        });
+        await task;
+      });
+
+      expect(result.current.candidate).toBe('Keep my draft note');
+    },
+  );
 
   test('a failed save retains the candidate and captured revision', async () => {
     vi.mocked(getTopicProgress).mockResolvedValue(record(7, 'Saved note'));

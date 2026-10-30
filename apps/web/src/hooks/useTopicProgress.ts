@@ -7,6 +7,7 @@ import {
 } from '../api/topicProgress';
 import { aborted, errorText } from '../lib/errors';
 import type { Activity } from '../state/activity';
+import type { MessageVersioning } from '../state/messageReprocessing';
 import { emptyTopicProgressEditor, topicProgressEditorReducer, topicProgressIsDirty } from '../state/topicProgress';
 import type { useActivity } from './useActivity';
 
@@ -17,6 +18,7 @@ type Options = {
   conversationId: string | null;
   activity: Activity;
   activityApi: ActivityApi;
+  selection?: MessageVersioning;
 };
 
 type DraftOptions = {
@@ -25,16 +27,25 @@ type DraftOptions = {
   model: string;
   contextLimit: number;
   think: TopicProgressDraftInput['think'];
+  pathId?: string;
+  sessionRevision?: string;
+  messageIds?: string[];
 };
 
-type Request = { controller: AbortController; topicId: string; conversationId?: string };
+type Request = { controller: AbortController; topicId: string; conversationId?: string; selectionKey?: string };
 
-export function useTopicProgress({ topicId, conversationId, activity, activityApi }: Options) {
+function selectionKey(selection: MessageVersioning | undefined): string {
+  return selection ? `${selection.active_path_id}:${selection.session_revision}` : '';
+}
+
+export function useTopicProgress({ topicId, conversationId, activity, activityApi, selection }: Options) {
   const [storedEditor, setStoredEditor] = useState(() => emptyTopicProgressEditor(topicId ?? ''));
   const currentEditor =
     storedEditor.topicId === (topicId ?? '') ? storedEditor : emptyTopicProgressEditor(topicId ?? '');
   const targetRef = useRef(topicId ?? '');
   const conversationRef = useRef(conversationId ?? '');
+  const selectionRef = useRef(selection);
+  const currentSelectionKey = selectionKey(selection);
   const editorRef = useRef(currentEditor);
   const loadRequest = useRef<Request | null>(null);
   const saveRequest = useRef<Request | null>(null);
@@ -43,8 +54,9 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
   useLayoutEffect(() => {
     targetRef.current = topicId ?? '';
     conversationRef.current = conversationId ?? '';
+    selectionRef.current = selection;
     editorRef.current = currentEditor;
-  }, [conversationId, currentEditor, topicId]);
+  }, [conversationId, currentEditor, selection, topicId]);
 
   const apply = useCallback((requestTarget: string, action: Parameters<typeof topicProgressEditorReducer>[1]) => {
     if (!requestTarget || targetRef.current !== requestTarget) return;
@@ -85,8 +97,13 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
 
   useEffect(() => {
     const request = draftRequest.current;
-    if (request && request.conversationId !== (conversationId ?? '')) request.controller.abort();
-  }, [conversationId]);
+    if (
+      request &&
+      (request.conversationId !== (conversationId ?? '') || request.selectionKey !== currentSelectionKey)
+    ) {
+      request.controller.abort();
+    }
+  }, [conversationId, currentSelectionKey]);
 
   useEffect(
     () => () => {
@@ -177,19 +194,47 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
     async (options: DraftOptions) => {
       const requestTarget = topicId;
       const requestConversation = conversationId;
+      const currentSelection = selectionRef.current;
+      const capturedSelectionKey = selectionKey(currentSelection);
       const snapshot = editorRef.current;
       if (
         !requestTarget ||
         !requestConversation ||
         snapshot.topicId !== requestTarget ||
         !snapshot.record ||
-        draftRequest.current ||
-        !activityApi.begin('generateProgress')
+        draftRequest.current
       ) {
         return;
       }
+      if (
+        currentSelection &&
+        (options.pathId !== currentSelection.active_path_id ||
+          options.sessionRevision !== currentSelection.session_revision ||
+          options.messageIds === undefined)
+      ) {
+        apply(requestTarget, { type: 'failed', message: 'The selected conversation path changed. Refresh and retry.' });
+        return;
+      }
+      if (
+        currentSelection &&
+        JSON.stringify(options.messageIds) !==
+          JSON.stringify(
+            currentSelection.paths
+              .find((path) => path.id === options.pathId)
+              ?.message_ids.slice(options.startIndex, options.endIndex),
+          )
+      ) {
+        apply(requestTarget, { type: 'failed', message: 'The selected progress range changed. Refresh and retry.' });
+        return;
+      }
+      if (!activityApi.begin('generateProgress')) return;
       const controller = new AbortController();
-      const request: Request = { controller, topicId: requestTarget, conversationId: requestConversation };
+      const request: Request = {
+        controller,
+        topicId: requestTarget,
+        conversationId: requestConversation,
+        selectionKey: capturedSelectionKey,
+      };
       draftRequest.current = request;
       apply(requestTarget, { type: 'clearedError' });
       try {
@@ -203,13 +248,17 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
             model: options.model,
             context_limit: options.contextLimit,
             think: options.think,
+            ...(options.pathId !== undefined ? { path_id: options.pathId } : {}),
+            ...(options.sessionRevision !== undefined ? { session_revision: options.sessionRevision } : {}),
+            ...(options.messageIds !== undefined ? { message_ids: options.messageIds } : {}),
           },
           controller.signal,
         );
         if (
           !controller.signal.aborted &&
           targetRef.current === requestTarget &&
-          conversationRef.current === requestConversation
+          conversationRef.current === requestConversation &&
+          selectionKey(selectionRef.current) === capturedSelectionKey
         ) {
           apply(requestTarget, {
             type: 'drafted',
@@ -223,6 +272,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
           !controller.signal.aborted &&
           targetRef.current === requestTarget &&
           conversationRef.current === requestConversation &&
+          selectionKey(selectionRef.current) === capturedSelectionKey &&
           !aborted(error)
         ) {
           apply(requestTarget, { type: 'failed', message: errorText(error) });
@@ -232,7 +282,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
         activityApi.end();
       }
     },
-    [activityApi, apply, conversationId, topicId],
+    [activityApi, apply, conversationId, currentSelectionKey, topicId],
   );
 
   const cancelDraft = useCallback(() => draftRequest.current?.controller.abort(), []);
