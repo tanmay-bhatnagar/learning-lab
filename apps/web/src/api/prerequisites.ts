@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { api, json, readErrorDetail } from './client';
 import { learnerContextSchema } from './learnerContext';
 import { filePrerequisitesPath, sectionPrerequisitesPath, conversationPrerequisiteImportsPath } from './urls';
+import { messagesWithVersionsSchema } from './messageReprocessing';
 import { contextSchema, formatParseError, messageSchema, prerequisiteImportMetadataSchema } from './types';
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -265,8 +266,18 @@ export const prerequisiteImportInputSchema = z
     revision: sha256Schema,
     section_id: recordIdSchema,
     expected_revision: z.number().int().nonnegative(),
+    path_id: z.uuid().optional(),
+    session_revision: sha256Schema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((input, context) => {
+    if ((input.path_id === undefined) !== (input.session_revision === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'A selected import requires both path_id and session_revision.',
+      });
+    }
+  });
 export type PrerequisiteImportInput = z.infer<typeof prerequisiteImportInputSchema>;
 
 export const prerequisiteImportMessageSchema = messageSchema.extend({
@@ -274,12 +285,11 @@ export const prerequisiteImportMessageSchema = messageSchema.extend({
   prerequisite_import: prerequisiteImportMetadataSchema,
 });
 
-export const prerequisiteImportResponseSchema = z
-  .object({
+export const prerequisiteImportResponseSchema = messagesWithVersionsSchema
+  .safeExtend({
     conversation_id: recordIdSchema,
     imported: z.boolean(),
     message: prerequisiteImportMessageSchema,
-    messages: z.array(messageSchema),
     learner_context: learnerContextSchema,
     context: contextSchema.nullish(),
   })

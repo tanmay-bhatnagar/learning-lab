@@ -403,19 +403,15 @@ describe('prerequisite API contracts', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(response));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await importPrerequisites(
-      'topic-a',
-      'conversation-a',
-      {
-        file_id: 'file-a',
-        assessment_id: 'assessment-1',
-        revision: sha,
-        section_id: 'section-a',
-        expected_revision: 4,
-        path_id: pathId,
-        session_revision: 'c'.repeat(64),
-      },
-    );
+    const result = await importPrerequisites('topic-a', 'conversation-a', {
+      file_id: 'file-a',
+      assessment_id: 'assessment-1',
+      revision: sha,
+      section_id: 'section-a',
+      expected_revision: 4,
+      path_id: pathId,
+      session_revision: 'c'.repeat(64),
+    });
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
       path_id: pathId,
@@ -423,8 +419,8 @@ describe('prerequisite API contracts', () => {
     });
     expect(result.active_path_id).toBe(pathId);
     expect(result.session_revision).toBe('b'.repeat(64));
-    expect(result.paths[0].message_ids).toEqual([messageId]);
-    await expect(
+    expect(result.paths?.[0].message_ids).toEqual([messageId]);
+    expect(() =>
       importPrerequisites('topic-a', 'conversation-a', {
         file_id: 'file-a',
         assessment_id: 'assessment-1',
@@ -433,7 +429,7 @@ describe('prerequisite API contracts', () => {
         expected_revision: 4,
         path_id: pathId,
       }),
-    ).rejects.toThrow();
+    ).toThrow();
   });
 });
 

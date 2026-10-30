@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readErrorDetail } from './client';
+import { messagesWithVersionsSchema } from './messageReprocessing';
 import { formatParseError, messageSchema, summaryImportMetadataSchema } from './types';
 
 export const mapSourceUnitSchema = z.object({
@@ -132,12 +133,10 @@ export const summaryImportMessageSchema = messageSchema.extend({
   summary_import: summaryImportMetadataSchema,
 });
 
-export const summaryImportResponseSchema = z.object({
+export const summaryImportResponseSchema = messagesWithVersionsSchema.safeExtend({
   conversation_id: z.string(),
   imported: z.boolean(),
   message: summaryImportMessageSchema,
-  messages: z.array(messageSchema),
-  context: z.record(z.string(), z.unknown()).optional(),
 });
 export type SummaryImportResponse = z.infer<typeof summaryImportResponseSchema>;
 

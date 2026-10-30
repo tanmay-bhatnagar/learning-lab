@@ -37,11 +37,30 @@ export const topicProgressDraftInputSchema = z
     model: z.string().min(1).max(200),
     context_limit: z.number().int().min(1024).max(32768),
     think: z.union([z.boolean(), z.enum(['low', 'medium', 'high'])]).nullable(),
+    path_id: z.uuid().optional(),
+    session_revision: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    message_ids: z.array(z.uuid()).min(1).optional(),
   })
   .strict()
-  .refine((input) => input.end_index > input.start_index, {
-    path: ['end_index'],
-    message: 'The selected message range must not be empty.',
+  .superRefine((input, context) => {
+    if (input.end_index <= input.start_index) {
+      context.addIssue({
+        code: 'custom',
+        path: ['end_index'],
+        message: 'The selected message range must not be empty.',
+      });
+    }
+    const selection = [input.path_id, input.session_revision, input.message_ids];
+    const hasSelection = selection.some((value) => value !== undefined);
+    if (hasSelection && selection.some((value) => value === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'A selected progress range requires its path, session revision, and message IDs.',
+      });
+    }
   });
 export type TopicProgressDraftInput = z.infer<typeof topicProgressDraftInputSchema>;
 
@@ -51,8 +70,24 @@ export const topicProgressDraftSchema = z
     progress: progressTextSchema,
     start_index: z.number().int().nonnegative(),
     end_index: z.number().int().positive(),
+    path_id: z.uuid().optional(),
+    session_revision: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    message_ids: z.array(z.uuid()).min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((draft, context) => {
+    const selection = [draft.path_id, draft.session_revision, draft.message_ids];
+    const hasSelection = selection.some((value) => value !== undefined);
+    if (hasSelection && selection.some((value) => value === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'A selected progress draft must echo its complete path selection.',
+      });
+    }
+  });
 export type TopicProgressDraft = z.infer<typeof topicProgressDraftSchema>;
 
 export function getTopicProgress(topicId: string, signal?: AbortSignal): Promise<TopicProgress> {
@@ -85,6 +120,18 @@ export async function draftTopicProgress(
     draft.revision !== checked.expected_revision ||
     draft.start_index !== checked.start_index ||
     draft.end_index !== checked.end_index
+  ) {
+    throw new Error(
+      'The progress draft does not match its selected history range and saved revision. Reload and retry.',
+    );
+  }
+  const hasSelection = checked.path_id !== undefined;
+  if (
+    hasSelection !== (draft.path_id !== undefined) ||
+    (hasSelection &&
+      (draft.path_id !== checked.path_id ||
+        draft.session_revision !== checked.session_revision ||
+        JSON.stringify(draft.message_ids) !== JSON.stringify(checked.message_ids)))
   ) {
     throw new Error(
       'The progress draft does not match its selected history range and saved revision. Reload and retry.',

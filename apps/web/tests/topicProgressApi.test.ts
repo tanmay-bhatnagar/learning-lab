@@ -165,7 +165,9 @@ describe('topic progress API', () => {
       think: false as const,
     };
 
-    await expect(draftTopicProgress('topic-a', { ...base, path_id: '11111111-1111-4111-8111-111111111111' })).rejects.toThrow();
+    await expect(
+      draftTopicProgress('topic-a', { ...base, path_id: '11111111-1111-4111-8111-111111111111' }),
+    ).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
 
     await expect(
