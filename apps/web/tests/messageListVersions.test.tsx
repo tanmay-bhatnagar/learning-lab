@@ -2,7 +2,7 @@ import { createRef, type ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { Message, Model } from '../src/api/types';
+import type { Message, Model, StreamEvent } from '../src/api/types';
 import type { MessageVersioning } from '../src/state/topicSession';
 import type { MessageReprocessDraft } from '../src/components/MessageReprocessEditor';
 import { MessageList } from '../src/components/MessageList';
@@ -16,7 +16,12 @@ const alternatePathId = '66666666-6666-4666-8666-666666666666';
 const interruptedQuestionId = '77777777-7777-4777-8777-777777777777';
 const interruptedAnswerId = '88888888-8888-4888-8888-888888888888';
 const interruptedPathId = '99999999-9999-4999-8999-999999999999';
-const currentModel: Model = { id: 'model-a', name: 'Model A', display_name: 'Model A' };
+const currentModel: Model = {
+  id: 'model-a',
+  name: 'Model A',
+  display_name: 'Model A',
+  thinking: { type: 'none' },
+};
 
 const messages: Message[] = [
   { id: questionId, role: 'user', content: 'Original question', file_ids: ['file-a'] },
@@ -51,7 +56,7 @@ const versioning: MessageVersioning = {
   ],
 };
 
-const candidateEvents = [{ type: 'token', text: 'Candidate answer text' }] as const;
+const candidateEvents: StreamEvent[] = [{ type: 'token', text: 'Candidate answer text' }];
 
 function renderMessageList(extra: Partial<ComponentProps<typeof MessageList>> = {}) {
   const onSelectPath = vi.fn();

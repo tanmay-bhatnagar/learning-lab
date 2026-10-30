@@ -119,7 +119,7 @@ test('generates from canonical IDs, keeps the composer untouched, and refreshes 
     );
   });
 
-  let generation!: Promise<void>;
+  let generation!: Promise<boolean>;
   act(() => {
     generation = result.current.generate(questionId, draft);
   });
@@ -236,7 +236,7 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
     );
   });
 
-  let generation!: Promise<void>;
+  let generation!: Promise<boolean>;
   act(() => {
     generation = result.current.generate(questionId, draft);
   });

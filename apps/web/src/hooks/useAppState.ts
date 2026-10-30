@@ -92,9 +92,12 @@ export function useAppState() {
     bootstrap.setError,
     activityApi,
   );
+  const stopChat = chat.stop;
+  const stopReprocessing = reprocessing.stop;
+  const isReprocessing = reprocessing.isGenerating;
   const stop = useCallback(
-    () => (reprocessing.isGenerating ? reprocessing.stop() : chat.stop()),
-    [reprocessing.isGenerating, reprocessing.stop, chat.stop],
+    () => (isReprocessing ? stopReprocessing() : stopChat()),
+    [isReprocessing, stopReprocessing, stopChat],
   );
 
   const uploads = useUploads(bootstrap.topic, topicRef, activityApi.activity, session.topicReady, activityApi);

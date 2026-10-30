@@ -20,7 +20,7 @@ export function isReprocessableQuestion(
 }
 
 export function candidatePreview(events: StreamEvent[]): Pick<Message, 'content' | 'thinking'> {
-  const [message] = events.reduce(
+  const [message] = events.reduce<Message[]>(
     (current, event) => applyStreamEvent(current, event),
     [{ role: 'assistant', content: '', thinking: '' }],
   );
