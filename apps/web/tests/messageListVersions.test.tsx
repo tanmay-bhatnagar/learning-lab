@@ -13,6 +13,9 @@ const activePathId = '11111111-1111-4111-8111-111111111111';
 const alternateQuestionId = '44444444-4444-4444-8444-444444444444';
 const alternateAnswerId = '55555555-5555-4555-8555-555555555555';
 const alternatePathId = '66666666-6666-4666-8666-666666666666';
+const interruptedQuestionId = '77777777-7777-4777-8777-777777777777';
+const interruptedAnswerId = '88888888-8888-4888-8888-888888888888';
+const interruptedPathId = '99999999-9999-4999-8999-999999999999';
 const currentModel: Model = { id: 'model-a', name: 'Model A', display_name: 'Model A' };
 
 const messages: Message[] = [
@@ -30,6 +33,11 @@ const versioning: MessageVersioning = {
       message_ids: [alternateQuestionId, alternateAnswerId],
       origin: { path_id: activePathId, question_message_id: questionId },
     },
+    {
+      id: interruptedPathId,
+      message_ids: [interruptedQuestionId, interruptedAnswerId],
+      origin: { path_id: activePathId, question_message_id: questionId },
+    },
   ],
   versions: [
     {
@@ -37,6 +45,7 @@ const versioning: MessageVersioning = {
       alternatives: [
         { message_id: questionId, path_id: activePathId, status: 'saved', selected: true },
         { message_id: alternateQuestionId, path_id: alternatePathId, status: 'completed', selected: false },
+        { message_id: interruptedQuestionId, path_id: interruptedPathId, status: 'interrupted', selected: false },
       ],
     },
   ],
@@ -74,6 +83,60 @@ test('shows saved answer versions and selecting one only changes the selected pa
 
   expect(onSelectPath).toHaveBeenCalledWith(alternatePathId);
   expect(onGenerateReprocess).not.toHaveBeenCalled();
+});
+
+test('selecting an interrupted version makes no model call and allows a later explicit regeneration', async () => {
+  const user = userEvent.setup();
+  const { rerender, onSelectPath, onGenerateReprocess } = renderMessageList();
+  const selector = screen.getByRole('combobox', { name: /answer version/i });
+  await user.selectOptions(selector, interruptedPathId);
+
+  expect(onSelectPath).toHaveBeenCalledWith(interruptedPathId);
+  expect(onGenerateReprocess).not.toHaveBeenCalled();
+
+  rerender(
+    <MessageList
+      {...{
+        messages: [
+          { id: interruptedQuestionId, role: 'user', content: 'Interrupted question', file_ids: [] },
+          { id: interruptedAnswerId, role: 'assistant', content: 'Partial answer', incomplete: true },
+        ],
+        models: [],
+        topic: 'topic-a',
+        files: [],
+        sending: false,
+        currentModel,
+        bottomRef: createRef<HTMLDivElement>(),
+        onStarterPrompt: vi.fn(),
+        versioning: {
+          ...versioning,
+          active_path_id: interruptedPathId,
+          versions: [
+            {
+              question_message_id: interruptedQuestionId,
+              alternatives: [
+                {
+                  message_id: interruptedQuestionId,
+                  path_id: interruptedPathId,
+                  status: 'interrupted',
+                  selected: true,
+                },
+              ],
+            },
+          ],
+        },
+        onSelectPath,
+        onGenerateReprocess,
+      }}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: /create another answer version/i }));
+  await user.click(screen.getByRole('button', { name: 'Generate answer version' }));
+
+  expect(onGenerateReprocess).toHaveBeenCalledWith(
+    interruptedQuestionId,
+    expect.objectContaining({ question: 'Interrupted question' }),
+  );
 });
 
 test('keeps an open edited question draft when canonical answer selection rerenders', async () => {
