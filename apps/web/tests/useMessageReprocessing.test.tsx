@@ -251,6 +251,70 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
   expect(streamController).toBeDefined();
 });
 
+test('unmount abort settles regeneration without starting a history refresh afterward', async () => {
+  installFakeApi();
+  let requestSignal: AbortSignal | undefined;
+  vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => {
+    requestSignal = init?.signal as AbortSignal;
+    return new Promise<Response>((_resolve, reject) => {
+      requestSignal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+        once: true,
+      });
+    });
+  });
+  const refreshCanonicalHistory = vi.fn(async () => true);
+  const session = makeSession({ refreshCanonicalHistory });
+  const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+  const { result, unmount } = renderHook(() =>
+    useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', session, vi.fn(), activityApi),
+  );
+
+  let generation!: Promise<boolean>;
+  act(() => {
+    generation = result.current.generate(questionId, draft);
+  });
+  await waitFor(() => expect(requestSignal).toBeDefined());
+  unmount();
+  await act(async () => generation);
+
+  expect(requestSignal?.aborted).toBe(true);
+  expect(refreshCanonicalHistory).not.toHaveBeenCalled();
+  expect(activityApi.end).toHaveBeenCalledOnce();
+});
+
+test('a topic or conversation switch does not refresh the old regeneration history', async () => {
+  installFakeApi();
+  let requestSignal: AbortSignal | undefined;
+  vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => {
+    requestSignal = init?.signal as AbortSignal;
+    return new Promise<Response>((_resolve, reject) => {
+      requestSignal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), {
+        once: true,
+      });
+    });
+  });
+  const refreshCanonicalHistory = vi.fn(async () => true);
+  const session = makeSession({ refreshCanonicalHistory });
+  const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+  const { result, rerender } = renderHook(
+    ({ topic, conversation }: { topic: string; conversation: string }) =>
+      useMessageReprocessing(topic, conversation, settings, [model], {}, 'idle', session, vi.fn(), activityApi),
+    { initialProps: { topic: 'topic-a', conversation: 'default' } },
+  );
+
+  let generation!: Promise<boolean>;
+  act(() => {
+    generation = result.current.generate(questionId, draft);
+  });
+  await waitFor(() => expect(requestSignal).toBeDefined());
+  rerender({ topic: 'topic-b', conversation: 'default' });
+  await act(async () => generation);
+
+  expect(requestSignal?.aborted).toBe(true);
+  expect(refreshCanonicalHistory).not.toHaveBeenCalled();
+  expect(activityApi.end).toHaveBeenCalledOnce();
+});
+
 test('legacy histories and imported or hidden targets cannot start regeneration', async () => {
   installFakeApi();
   const originalFetch = globalThis.fetch;
