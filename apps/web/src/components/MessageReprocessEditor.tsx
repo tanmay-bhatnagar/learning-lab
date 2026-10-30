@@ -18,6 +18,7 @@ type Props = {
   think: boolean | string | null | undefined;
   extraSearch: boolean;
   busy: boolean;
+  generationDisabledReason?: string | null;
   onCancel: () => void;
   onGenerate: (draft: MessageReprocessDraft) => void;
 };
@@ -43,6 +44,7 @@ export function MessageReprocessEditor({
   think,
   extraSearch,
   busy,
+  generationDisabledReason,
   onCancel,
   onGenerate,
 }: Props) {
@@ -51,6 +53,17 @@ export function MessageReprocessEditor({
   const [extraSearchDraft, setExtraSearchDraft] = useState(() => extraSearch && hasSearchableFile(fileIds, files));
   const selectableFileIds = [...new Set([...selectedFileIds, ...files.map((file) => file.id)])];
   const searchAvailable = hasSearchableFile(selectedFileIds, files);
+  const hasUnavailableSelection = selectedFileIds.some((fileId) => {
+    const file = files.find((item) => item.id === fileId);
+    return !file || !isSelectable(file);
+  });
+  const disabledReason =
+    generationDisabledReason ??
+    (!model
+      ? 'Choose a local model before generating another answer.'
+      : hasUnavailableSelection
+        ? 'Remove unavailable documents before generating this answer.'
+        : null);
   const questionInputId = `reprocess-question-${question.id}`;
 
   const toggleFile = (fileId: string, checked: boolean) => {
@@ -130,14 +143,24 @@ export function MessageReprocessEditor({
       </label>
       {!searchAvailable && <p className="muted small">Select a ready, indexed document to allow extra search.</p>}
       <p className="muted small">
-        Current local model: {modelLabel(model)} · Context: {contextLimit.toLocaleString()} · Thinking:{' '}
-        {thinkingDescription(think)}
+        Current local model: {model ? modelLabel(model) : 'Unavailable'} · Context: {contextLimit.toLocaleString()} ·
+        Thinking: {thinkingDescription(think)}
       </p>
+      {disabledReason && (
+        <p className="muted small" role="status">
+          {disabledReason}
+        </p>
+      )}
       <div className="message-reprocess-actions">
         <button type="button" className="secondary" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="primary" disabled={busy || !questionDraft.trim()} onClick={generate}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !questionDraft.trim() || !!disabledReason}
+          onClick={generate}
+        >
           Generate answer version
         </button>
       </div>

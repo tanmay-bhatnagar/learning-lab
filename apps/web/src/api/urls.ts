@@ -38,6 +38,7 @@ export const conversationPath = (topic: string, id: string) => `${conversationsP
 export const conversationMessagesPath = (topic: string, id: string) => `${conversationPath(topic, id)}/messages`;
 export const conversationChatPath = (topic: string, id: string) => `${conversationPath(topic, id)}/chat`;
 export const conversationReprocessPath = (topic: string, id: string) => `${conversationPath(topic, id)}/reprocess`;
+export const conversationPathSelectionPath = (topic: string, id: string) => `${conversationPath(topic, id)}/path`;
 export const conversationSummaryImportsPath = (topic: string, id: string) =>
   `${conversationPath(topic, id)}/summary-imports`;
 

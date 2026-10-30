@@ -113,6 +113,7 @@ export function App() {
     focusedAssessment,
     prerequisiteImport,
     topicProgress,
+    reprocessing,
     runProfileActivity,
   } = state;
 
@@ -512,6 +513,7 @@ export function App() {
                 messages={messages}
                 models={models}
                 topic={topic}
+                conversation={session.conversation}
                 files={files}
                 goalDraft={goalDraft}
                 goalSavable={goalSavable}
@@ -529,6 +531,17 @@ export function App() {
                 activeModel={activeModel}
                 modelError={modelError}
                 meter={meter}
+                contextLimit={settings.context_limit}
+                versioning={session.versioning}
+                candidate={
+                  reprocessing.candidateQuestionId
+                    ? {
+                        questionId: reprocessing.candidateQuestionId,
+                        events: reprocessing.events,
+                        generating: reprocessing.isGenerating,
+                      }
+                    : null
+                }
                 bottomRef={bottom}
                 thinkValue={thinkValue}
                 onGoalChange={setGoalDraft}
@@ -537,6 +550,9 @@ export function App() {
                 onSend={send}
                 onStop={stop}
                 onExtraSearchChange={setExtraSearchEnabled}
+                onSelectPath={(pathId) => void session.selectCanonicalPath(pathId)}
+                onGenerateReprocess={reprocessing.generate}
+                onStopReprocessing={() => void reprocessing.stop()}
                 onScroll={(e) => {
                   const el = e.currentTarget;
                   setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 100);

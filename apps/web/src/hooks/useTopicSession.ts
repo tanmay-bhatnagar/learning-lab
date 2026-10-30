@@ -4,6 +4,7 @@ import type { Context, Message } from '../api/types';
 import {
   conversationMessagesPath,
   conversationPath,
+  conversationPathSelectionPath,
   conversationsPath,
   learningGoalPath,
   topicFilesPath,
@@ -63,6 +64,7 @@ export function useTopicSession(
   const conversationMutationController = useRef<AbortController | null>(null);
   const refreshController = useRef<AbortController | null>(null);
   const canonicalHistoryController = useRef<AbortController | null>(null);
+  const pathSelectionController = useRef<AbortController | null>(null);
   const fileRevision = useRef(0);
 
   const selectionKey = `learning-lab:selected:${topic}:${conversation}`;
@@ -92,6 +94,8 @@ export function useTopicSession(
       refreshController.current = null;
       canonicalHistoryController.current?.abort();
       canonicalHistoryController.current = null;
+      pathSelectionController.current?.abort();
+      pathSelectionController.current = null;
     },
     [topic, conversation],
   );
@@ -154,6 +158,59 @@ export function useTopicSession(
       if (canonicalHistoryController.current === controller) canonicalHistoryController.current = null;
     }
   }, [topic, conversation, setError]);
+
+  const selectCanonicalPath = useCallback(
+    async (pathId: string) => {
+      const versioning = state.versioning;
+      if (
+        !topic ||
+        !state.topicReady ||
+        !versioning ||
+        versioning.active_path_id === pathId ||
+        isBusy(activity) ||
+        !activityApi.begin('selectPath')
+      )
+        return false;
+      pathSelectionController.current?.abort();
+      const controller = new AbortController();
+      pathSelectionController.current = controller;
+      const targetTopic = topic;
+      const targetConversation = conversation;
+      try {
+        const response = await api(
+          conversationPathSelectionPath(targetTopic, targetConversation),
+          messagesWithVersionsSchema,
+          {
+            ...json({ path_id: pathId, session_revision: versioning.session_revision }, 'PUT'),
+            signal: controller.signal,
+          },
+        );
+        if (
+          controller.signal.aborted ||
+          topicRef.current !== targetTopic ||
+          conversationRef.current !== targetConversation
+        )
+          return false;
+        dispatch({
+          type: 'conversationHistoryReplaced',
+          messages: response.messages,
+          context: response.context || {},
+          versioning: versioningFromHistory(response),
+        });
+        return true;
+      } catch (error) {
+        if (!aborted(error) && topicRef.current === targetTopic && conversationRef.current === targetConversation) {
+          setError(errorText(error));
+          await refreshCanonicalHistory();
+        }
+        return false;
+      } finally {
+        if (pathSelectionController.current === controller) pathSelectionController.current = null;
+        activityApi.end();
+      }
+    },
+    [topic, conversation, state.versioning, state.topicReady, activity, activityApi, setError, refreshCanonicalHistory],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -353,6 +410,7 @@ export function useTopicSession(
     setGoalDraft: (value: string) => dispatch({ type: 'goalDraftChanged', value }),
     reload,
     refreshCanonicalHistory,
+    selectCanonicalPath,
     adoptConversationHistory,
     refreshFiles,
     saveLearningGoal,

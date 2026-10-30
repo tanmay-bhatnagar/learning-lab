@@ -6,6 +6,7 @@ import type { MessageReprocessDraft } from '../components/MessageReprocessEditor
 import { errorText } from '../lib/errors';
 import { thinkingValue } from '../modelControls';
 import type { Activity } from '../state/activity';
+import { isReprocessableQuestion } from '../state/messageReprocessing';
 import type { TopicSession } from './useTopicSession';
 import type { useActivity } from './useActivity';
 
@@ -19,21 +20,7 @@ type ActiveRequest = {
   resolve: () => void;
 };
 
-type EventState = { scope: string; events: StreamEvent[] };
-
-function eligibleQuestion(session: TopicSession, targetMessageId: string): boolean {
-  const versioning = session.versioning;
-  if (!versioning || !session.topicReady) return false;
-  const message = session.messages.find((candidate) => candidate.id === targetMessageId);
-  const activePath = versioning.paths.find((path) => path.id === versioning.active_path_id);
-  return Boolean(
-    message &&
-    message.role === 'user' &&
-    !message.summary_import &&
-    !message.prerequisite_import &&
-    activePath?.message_ids.includes(targetMessageId),
-  );
-}
+type EventState = { scope: string; questionId: string; events: StreamEvent[] };
 
 export function useMessageReprocessing(
   topic: string,
@@ -50,8 +37,9 @@ export function useMessageReprocessing(
   const scopeRef = useRef(scope);
   const activeRequest = useRef<ActiveRequest | null>(null);
   const [requestState, setRequestState] = useState<{ id: string; scope: string } | null>(null);
-  const [eventState, setEventState] = useState<EventState>({ scope: '', events: [] });
+  const [eventState, setEventState] = useState<EventState>({ scope: '', questionId: '', events: [] });
   const events = eventState.scope === scope ? eventState.events : [];
+  const candidateQuestionId = eventState.scope === scope ? eventState.questionId : null;
   const isGenerating = Boolean(requestState?.scope === scope && activity === 'sending');
 
   useLayoutEffect(() => {
@@ -66,7 +54,7 @@ export function useMessageReprocessing(
   );
 
   const generate = useCallback(
-    async (targetMessageId: string, draft: MessageReprocessDraft) => {
+    async (targetMessageId: string, draft: MessageReprocessDraft): Promise<boolean> => {
       const versioning = session.versioning;
       const activeModel = models.find((candidate) => candidate.id === settings.model);
       if (
@@ -74,12 +62,14 @@ export function useMessageReprocessing(
         !topic ||
         !session.topicReady ||
         !versioning ||
-        !eligibleQuestion(session, targetMessageId) ||
+        !session.messages.some(
+          (message) => isReprocessableQuestion(message, versioning) && message.id === targetMessageId,
+        ) ||
         !activeModel ||
         !draft.question.trim() ||
         !activityApi.begin('send')
       )
-        return;
+        return false;
 
       const requestId = crypto.randomUUID();
       const controller = new AbortController();
@@ -90,9 +80,11 @@ export function useMessageReprocessing(
       const request: ActiveRequest = { id: requestId, scope, controller, settled, resolve };
       activeRequest.current = request;
       setRequestState({ id: requestId, scope });
-      setEventState({ scope, events: [] });
+      setEventState({ scope, questionId: targetMessageId, events: [] });
 
       let shouldRefresh = false;
+      let refreshed = false;
+      let completed = false;
       try {
         shouldRefresh = true;
         await reprocessChat(
@@ -112,8 +104,10 @@ export function useMessageReprocessing(
           controller.signal,
           (event) => {
             if (scopeRef.current !== scope || activeRequest.current?.id !== requestId) return;
+            if (event.type === 'done') completed = true;
             setEventState((current) => ({
               scope,
+              questionId: targetMessageId,
               events: [...(current.scope === scope ? current.events : []), event],
             }));
           },
@@ -123,16 +117,16 @@ export function useMessageReprocessing(
           setError(controller.signal.aborted ? 'Response stopped. Checking saved answer versions.' : errorText(error));
         }
       } finally {
-        let refreshed = false;
         if (shouldRefresh && scopeRef.current === scope) refreshed = await session.refreshCanonicalHistory();
         if (refreshed && scopeRef.current === scope) {
-          setEventState({ scope, events: [] });
+          setEventState({ scope, questionId: '', events: [] });
         }
         if (activeRequest.current?.id === requestId) activeRequest.current = null;
         setRequestState((current) => (current?.id === requestId ? null : current));
         activityApi.end();
         resolve();
       }
+      return completed && refreshed;
     },
     [topic, conversation, settings, models, thinking, session, activityApi, setError, scope],
   );
@@ -145,8 +139,8 @@ export function useMessageReprocessing(
   }, [scope]);
 
   const clearEvents = useCallback(() => {
-    setEventState({ scope, events: [] });
+    setEventState({ scope, questionId: '', events: [] });
   }, [scope]);
 
-  return { generate, stop, events, isGenerating, clearEvents };
+  return { generate, stop, events, isGenerating, candidateQuestionId, clearEvents };
 }

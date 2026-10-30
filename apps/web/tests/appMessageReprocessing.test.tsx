@@ -71,7 +71,7 @@ test('the existing chat Stop button aborts regeneration without changing the com
   await user.click(screen.getByRole('button', { name: 'Generate answer version' }));
   await waitFor(() => expect(requestSignal).toBeDefined());
 
-  await user.click(screen.getByRole('button', { name: 'Stop' }));
+  await user.click(screen.getByRole('button', { name: 'Stop response' }));
 
   expect(requestSignal?.aborted).toBe(true);
   expect(composer).toHaveValue('Unsent thought');

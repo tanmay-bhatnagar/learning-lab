@@ -21,6 +21,7 @@ import { useFocusedAssessment } from './useFocusedAssessment';
 import { usePrerequisiteImport } from './usePrerequisiteImport';
 import { usePrerequisites } from './usePrerequisites';
 import { useTopicProgress } from './useTopicProgress';
+import { useMessageReprocessing } from './useMessageReprocessing';
 import { cvOriginalUrl } from '../api/profile';
 import { adaptProficiencyEntries } from '../domain/proficiency';
 import { useSidebarDefault, useTopicSidebarClose, useWindowDragGuards } from './useWindowEffects';
@@ -80,6 +81,21 @@ export function useAppState() {
     activityApi,
     followLatest,
   );
+  const reprocessing = useMessageReprocessing(
+    bootstrap.topic,
+    session.conversation,
+    bootstrap.settings,
+    bootstrap.models,
+    thinking,
+    activityApi.activity,
+    session,
+    bootstrap.setError,
+    activityApi,
+  );
+  const stop = useCallback(
+    () => (reprocessing.isGenerating ? reprocessing.stop() : chat.stop()),
+    [reprocessing.isGenerating, reprocessing.stop, chat.stop],
+  );
 
   const uploads = useUploads(bootstrap.topic, topicRef, activityApi.activity, session.topicReady, activityApi);
 
@@ -108,13 +124,15 @@ export function useAppState() {
   }, [session.messages, sending, follow]);
 
   useEffect(() => {
-    const stop = chat.stop;
+    const stopChat = chat.stop;
+    const stopReprocessing = reprocessing.stop;
     const dispose = uploads.dispose;
     return () => {
-      stop();
+      stopChat();
+      stopReprocessing();
       dispose();
     };
-  }, [chat.stop, uploads.dispose]);
+  }, [chat.stop, reprocessing.stop, uploads.dispose]);
 
   const activeTopic = bootstrap.topics.find((t) => t.id === bootstrap.topic);
   const draftModel = bootstrap.models.find((m) => m.id === (settingsUi.switching || settingsUi.draft.model));
@@ -216,6 +234,7 @@ export function useAppState() {
     void uploads.upload(list, bootstrap.parser, bootstrap.setError, session.appendFile);
 
   const selectTopic = async (id: string) => {
+    await reprocessing.stop();
     await chat.stop();
     await sectionSummary.stop();
     setPreview(null);
@@ -223,11 +242,13 @@ export function useAppState() {
   };
 
   const selectConversation = async (id: string) => {
+    await reprocessing.stop();
     await chat.stop();
     session.selectConversation(id);
   };
 
   const createConversation = async (title: string) => {
+    await reprocessing.stop();
     await chat.stop();
     await session.createConversation(title);
   };
@@ -291,6 +312,7 @@ export function useAppState() {
     proficiencyCvs,
     runProfileActivity,
     chat,
+    reprocessing,
     uploads,
     settingsUi,
     previewState,
@@ -308,7 +330,7 @@ export function useAppState() {
     createTopic,
     saveLearningGoal: session.saveLearningGoal,
     send: chat.send,
-    stop: chat.stop,
+    stop,
     extraSearch: chat.extraSearch,
     extraSearchAvailable: chat.extraSearchAvailable,
     setExtraSearchEnabled: chat.setExtraSearchEnabled,

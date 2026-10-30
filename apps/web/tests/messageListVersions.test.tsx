@@ -2,7 +2,7 @@ import { createRef, type ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { Message } from '../src/api/types';
+import type { Message, Model } from '../src/api/types';
 import type { MessageVersioning } from '../src/state/topicSession';
 import type { MessageReprocessDraft } from '../src/components/MessageReprocessEditor';
 import { MessageList } from '../src/components/MessageList';
@@ -13,6 +13,7 @@ const activePathId = '11111111-1111-4111-8111-111111111111';
 const alternateQuestionId = '44444444-4444-4444-8444-444444444444';
 const alternateAnswerId = '55555555-5555-4555-8555-555555555555';
 const alternatePathId = '66666666-6666-4666-8666-666666666666';
+const currentModel: Model = { id: 'model-a', name: 'Model A', display_name: 'Model A' };
 
 const messages: Message[] = [
   { id: questionId, role: 'user', content: 'Original question', file_ids: ['file-a'] },
@@ -43,22 +44,23 @@ const versioning: MessageVersioning = {
 
 const candidateEvents = [{ type: 'token', text: 'Candidate answer text' }] as const;
 
-function renderMessageList(extra: Record<string, unknown> = {}) {
+function renderMessageList(extra: Partial<ComponentProps<typeof MessageList>> = {}) {
   const onSelectPath = vi.fn();
   const onGenerateReprocess = vi.fn<(id: string, draft: MessageReprocessDraft) => void>();
-  const props = {
+  const props: ComponentProps<typeof MessageList> = {
     messages,
     models: [],
     topic: 'topic-a',
     files: [],
     sending: false,
+    currentModel,
     bottomRef: createRef<HTMLDivElement>(),
     onStarterPrompt: vi.fn(),
     versioning,
     onSelectPath,
     onGenerateReprocess,
     ...extra,
-  } as unknown as ComponentProps<typeof MessageList>;
+  };
   const view = render(<MessageList {...props} />);
   return { ...view, onSelectPath, onGenerateReprocess };
 }
@@ -84,18 +86,19 @@ test('keeps an open edited question draft when canonical answer selection rerend
 
   rerender(
     <MessageList
-      {...({
+      {...{
         messages,
         models: [],
         topic: 'topic-a',
-        files: [],
+        files: [{ id: 'file-a', name: 'paper-a.pdf', status: 'ready', parser: 'docling', index_status: 'ready' }],
         sending: false,
+        currentModel,
         bottomRef: createRef<HTMLDivElement>(),
         onStarterPrompt: vi.fn(),
         versioning: { ...versioning, session_revision: 'd'.repeat(64) },
         onSelectPath: vi.fn(),
         onGenerateReprocess,
-      } as unknown as ComponentProps<typeof MessageList>)}
+      }}
     />,
   );
 
@@ -120,15 +123,16 @@ test('preserves the open regeneration draft but disables generation if canonical
 
   rerender(
     <MessageList
-      {...({
+      {...{
         messages: [
           { id: alternateQuestionId, role: 'user', content: 'Previously edited question', file_ids: ['file-a'] },
           { id: alternateAnswerId, role: 'assistant', content: 'Previously saved alternate answer' },
         ],
         models: [],
         topic: 'topic-a',
-        files: [],
+        files: [{ id: 'file-a', name: 'paper-a.pdf', status: 'ready', parser: 'docling', index_status: 'ready' }],
         sending: false,
+        currentModel,
         bottomRef: createRef<HTMLDivElement>(),
         onStarterPrompt: vi.fn(),
         versioning: {
@@ -145,7 +149,7 @@ test('preserves the open regeneration draft but disables generation if canonical
         },
         onSelectPath: vi.fn(),
         onGenerateReprocess,
-      } as unknown as ComponentProps<typeof MessageList>)}
+      }}
     />,
   );
 

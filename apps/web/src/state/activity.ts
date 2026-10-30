@@ -1,6 +1,7 @@
 export type Activity =
   | 'idle'
   | 'sending'
+  | 'selectingPath'
   | 'uploading'
   | 'savingSettings'
   | 'savingGoal'
@@ -19,6 +20,7 @@ export type Activity =
 
 export type ActivityOp =
   | 'send'
+  | 'selectPath'
   | 'upload'
   | 'saveSettings'
   | 'saveGoal'
@@ -40,6 +42,8 @@ export function activityForOp(op: ActivityOp): Activity {
   switch (op) {
     case 'send':
       return 'sending';
+    case 'selectPath':
+      return 'selectingPath';
     case 'upload':
       return 'uploading';
     case 'saveSettings':

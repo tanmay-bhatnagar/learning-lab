@@ -1,4 +1,7 @@
 import type { LabFile, Message, Model } from '../api/types';
+import type { StreamEvent } from '../api/types';
+import type { MessageVersioning } from '../state/messageReprocessing';
+import type { MessageReprocessDraft } from './MessageReprocessEditor';
 import type { ContextMeter as Meter } from '../domain/contextMeter';
 import type { EvidenceSearchProgress } from '../domain/evidenceSearch';
 import { Composer } from './Composer';
@@ -10,6 +13,7 @@ type Props = {
   messages: Message[];
   models: Model[];
   topic: string;
+  conversation: string;
   files: LabFile[];
   goalDraft: string;
   goalSavable: boolean;
@@ -27,6 +31,9 @@ type Props = {
   activeModel?: Model;
   modelError: string;
   meter: Meter;
+  contextLimit: number;
+  versioning: MessageVersioning;
+  candidate: { questionId: string; events: StreamEvent[]; generating: boolean } | null;
   bottomRef: React.RefObject<HTMLDivElement | null>;
   thinkValue: (model?: Model) => boolean | string | undefined;
   onGoalChange: (value: string) => void;
@@ -42,6 +49,9 @@ type Props = {
   onRetryConnection: () => void;
   onStarterPrompt: (text: string) => void;
   onExtraSearchChange: (enabled: boolean) => void;
+  onSelectPath: (pathId: string) => void;
+  onGenerateReprocess: (questionId: string, draft: MessageReprocessDraft) => Promise<boolean>;
+  onStopReprocessing: () => void;
 };
 
 function progressLabel(progress: EvidenceSearchProgress): string {
@@ -59,6 +69,7 @@ export function ChatPanel({
   messages,
   models,
   topic,
+  conversation,
   files,
   goalDraft,
   goalSavable,
@@ -76,6 +87,9 @@ export function ChatPanel({
   activeModel,
   modelError,
   meter,
+  contextLimit,
+  versioning,
+  candidate,
   bottomRef,
   thinkValue,
   onGoalChange,
@@ -91,6 +105,9 @@ export function ChatPanel({
   onRetryConnection,
   onStarterPrompt,
   onExtraSearchChange,
+  onSelectPath,
+  onGenerateReprocess,
+  onStopReprocessing,
 }: Props) {
   return (
     <>
@@ -113,13 +130,24 @@ export function ChatPanel({
           </div>
         )}
         <MessageList
+          key={`${topic}:${conversation}`}
           messages={messages}
           models={models}
           topic={topic}
           files={files}
           sending={sending}
+          busy={busy}
           bottomRef={bottomRef}
           onStarterPrompt={onStarterPrompt}
+          versioning={versioning}
+          currentModel={activeModel}
+          contextLimit={contextLimit}
+          think={thinkValue(activeModel)}
+          extraSearch={extraSearch}
+          candidate={candidate}
+          onSelectPath={onSelectPath}
+          onGenerateReprocess={onGenerateReprocess}
+          onStopReprocessing={onStopReprocessing}
         />
       </div>
       <Composer
