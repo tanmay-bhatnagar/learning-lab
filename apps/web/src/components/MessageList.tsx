@@ -277,7 +277,7 @@ export function MessageList({
                       <option
                         key={`${version.path_id}:${version.message_id}`}
                         value={version.path_id}
-                        disabled={version.status !== 'saved' && version.status !== 'completed'}
+                        disabled={version.status === 'running'}
                       >
                         Answer {versionIndex + 1} ·{' '}
                         {version.selected ? 'Current' : version.status === 'saved' ? 'Saved' : version.status}
