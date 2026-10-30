@@ -499,14 +499,15 @@ export function App() {
                     return 'Choose a message range that contains no interrupted answer.';
                   }
                   if (!activeModel) return 'Choose a model in Settings before creating a draft.';
-                  const messageIds: string[] = [];
-                  for (const message of messages.slice(start, end)) {
-                    if (typeof message.id !== 'string') {
-                      return 'Refresh the conversation before drafting from messages without saved identities.';
-                    }
-                    messageIds.push(message.id);
-                  }
+                  let messageIds: string[] | undefined;
                   if (session.versioning) {
+                    messageIds = [];
+                    for (const message of messages.slice(start, end)) {
+                      if (typeof message.id !== 'string') {
+                        return 'Refresh the conversation before drafting from messages without saved identities.';
+                      }
+                      messageIds.push(message.id);
+                    }
                     const activePath = session.versioning.paths.find(
                       (path) => path.id === session.versioning?.active_path_id,
                     );
@@ -523,7 +524,7 @@ export function App() {
                     model: activeModel.id,
                     contextLimit: settings.context_limit,
                     think: draftThink,
-                    ...(session.versioning
+                    ...(session.versioning && messageIds
                       ? {
                           pathId: session.versioning.active_path_id,
                           sessionRevision: session.versioning.session_revision,
