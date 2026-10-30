@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import type { Model, Settings } from '../src/api/types';
 import type { TopicSession } from '../src/hooks/useTopicSession';
