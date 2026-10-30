@@ -42,7 +42,6 @@ export function MessageReprocessEditor({
   model,
   contextLimit,
   think,
-  extraSearch,
   busy,
   generationDisabledReason,
   onCancel,
@@ -50,7 +49,7 @@ export function MessageReprocessEditor({
 }: Props) {
   const [questionDraft, setQuestionDraft] = useState(question.content);
   const [selectedFileIds, setSelectedFileIds] = useState(() => [...new Set(fileIds)]);
-  const [extraSearchDraft, setExtraSearchDraft] = useState(() => extraSearch && hasSearchableFile(fileIds, files));
+  const [extraSearchDraft, setExtraSearchDraft] = useState(false);
   const selectableFileIds = [...new Set([...selectedFileIds, ...files.map((file) => file.id)])];
   const searchAvailable = hasSearchableFile(selectedFileIds, files);
   const hasUnavailableSelection = selectedFileIds.some((fileId) => {
