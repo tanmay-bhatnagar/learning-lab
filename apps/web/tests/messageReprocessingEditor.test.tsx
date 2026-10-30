@@ -131,6 +131,8 @@ describe('message reprocessing editor', () => {
 
     const unavailable = screen.getByRole('checkbox', { name: /unavailable document.*missing-paper/i });
     expect(unavailable).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Generate answer version' })).toBeDisabled();
+    expect(screen.getByText(/remove unavailable documents before generating/i)).toBeInTheDocument();
     await user.click(unavailable);
     await user.click(screen.getByRole('button', { name: 'Generate answer version' }));
 
@@ -139,6 +141,26 @@ describe('message reprocessing editor', () => {
       file_ids: [],
       extra_search: false,
     });
+  });
+
+  test('shows why generation is unavailable when the current model is missing', () => {
+    render(
+      <MessageReprocessEditor
+        question={{ id: questionId, role: 'user', content: 'Original question', file_ids: [] }}
+        files={files}
+        fileIds={[]}
+        model=""
+        contextLimit={32768}
+        think={false}
+        extraSearch={false}
+        busy={false}
+        onCancel={vi.fn()}
+        onGenerate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Generate answer version' })).toBeDisabled();
+    expect(screen.getByText(/choose a local model before generating/i)).toBeInTheDocument();
   });
 
   test('allows extra search only while a ready indexed file is selected', async () => {
