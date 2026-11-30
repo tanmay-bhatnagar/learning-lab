@@ -6,6 +6,7 @@ import hashlib
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.chat_stream_support import (
     GENERATION_FAILED_MESSAGE,
@@ -17,6 +18,7 @@ from tests.chat_stream_support import (
     chat_url,
     concat,
     done_event,
+    make_app,
     make_client,
     messages_url,
     ndjson,
@@ -27,6 +29,7 @@ from tests.chat_stream_support import (
 from tests.test_evidence_chat import _structured_parser
 
 FRAGMENT_LIMIT = 8192
+SAVE_UNCONFIRMED_MESSAGE = "The response save could not be confirmed. Reload history to check whether it was saved."
 
 
 def _assistant(client, topic, conversation="default"):
@@ -449,3 +452,32 @@ def test_named_chat_only_changes_its_own_conversation(tmp_path):
     named = client.get(messages_url(topic, first)).json()["messages"]
     assert [message["content"] for message in named] == ["Named question", "answer"]
     assert {trace["conversation_id"] for trace in traces(client, topic)} == {"default", first}
+
+
+def test_failed_save_of_a_completed_answer_still_ends_with_one_terminal_error(tmp_path, caplog):
+    app = make_app(tmp_path, ScriptedModel())
+    store = app.state.deps.store
+    original_save = store.save_session
+
+    def fail_assistant_save(topic, session, conversation_id="default"):
+        if any(message.get("role") == "assistant" for message in session["messages"]):
+            raise OSError("SECRET-SAVE-DETAIL")
+        return original_save(topic, session, conversation_id)
+
+    store.save_session = fail_assistant_save
+    client = TestClient(app, raise_server_exceptions=False)
+    topic = new_topic(client)
+
+    response = client.post(chat_url(topic), json=chat_body("Question"))
+
+    events = ndjson(response.text)
+    assert [event["type"] for event in events] == ["token", "error"]
+    assert events[-1] == {"type": "error", "message": SAVE_UNCONFIRMED_MESSAGE}
+    assert "SECRET-SAVE-DETAIL" not in response.text + caplog.text
+    assert not app.state.deps.locks[topic].locked()
+    assert not app.state.deps.active_runs._runs
+    assert traces(client, topic)[0]["status"] == "started"
+    messages = client.get(messages_url(topic)).json()["messages"]
+    assert [message["role"] for message in messages] == ["user"]
+    assert messages[0]["chat_operation"]["status"] == "interrupted"
+    assert traces(client, topic)[0]["status"] == "error"
