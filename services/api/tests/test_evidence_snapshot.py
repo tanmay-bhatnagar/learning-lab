@@ -638,3 +638,21 @@ def test_rebinding_the_same_image_with_new_bytes_is_refused(snapshot_workspace):
             [snapshot_workspace["chunk"]],
             supplied_images=[SourceImageReference("paper-chunk-1", "paper", "figure-1", "b" * 64)],
         )
+
+
+@pytest.mark.parametrize("index_status", ["stale", "error", "pending"])
+def test_only_ready_indexes_join_the_bindable_search_scope(snapshot_workspace, index_status):
+    _rewrite_records(
+        snapshot_workspace,
+        lambda records: [
+            {**record, "index_status": index_status, "markdown_name": "notes.md"} if record["id"] == "paper" else record
+            for record in records
+        ],
+    )
+
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+
+    assert captured.snapshot.indexed_file_ids == frozenset()
+    assert captured.prompt_context["attachments"] == {"paper": "Synthetic unindexed notes.\n"}
+    with pytest.raises(InvalidInput):
+        bind_retained_sources(captured.snapshot, [snapshot_workspace["chunk"]])
