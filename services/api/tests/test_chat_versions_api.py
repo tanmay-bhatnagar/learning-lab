@@ -459,3 +459,31 @@ def test_replay_with_changed_inputs_conflicts_without_generation(tmp_path):
     assert replay.json() == {"already_accepted": True, "operation_id": operation_id, "status": "completed"}
     assert store.session(topic, conversation) == saved
     assert len(model.calls) == 1
+
+
+def test_operation_and_path_bookkeeping_never_reaches_model_prompts(tmp_path):
+    client, _app, store, topic, conversation, base, model, _name = _setup(tmp_path)
+    assert client.post(base + "/reprocess", json=_body(_view(client, base), 2)).status_code == 200
+    current = _view(client, base)
+    assert (
+        client.post(
+            base + "/chat",
+            json={
+                "message": "Follow-up",
+                "file_ids": [],
+                "model": "fake",
+                "path_id": current["active_path_id"],
+                "session_revision": current["session_revision"],
+            },
+        ).status_code
+        == 200
+    )
+    saved = store.session(topic, conversation)
+    identities = {message["id"] for message in saved["messages"]} | {path["id"] for path in saved["paths"]}
+    identities |= {message["chat_operation"]["turn_id"] for message in saved["messages"] if "chat_operation" in message}
+
+    for call in model.calls:
+        prompt = json.dumps(call)
+        assert not any(identity in prompt for identity in identities)
+        for key in ("chat_operation", "operation_id", "turn_id", "reprocessing", "path_id", "session_revision"):
+            assert key not in prompt
