@@ -12,6 +12,7 @@ import pytest
 from lab.conversation_profile import save_conversation_profile
 from lab.errors import Conflict, InvalidInput
 from lab.evidence_prompt import build_initial_evidence_prompt
+from lab.evidence_request import SourceImageReference
 from lab.evidence_snapshot import (
     bind_retained_sources,
     capture_prompt_context,
@@ -21,6 +22,7 @@ from lab.index import TopicIndex
 from lab.profile_store import ProfileStore
 from lab.retrieval import evidence_messages
 from lab.storage import Store, write_json, write_text
+from lab.topic_progress_store import TopicProgressStore
 
 _PNG_A = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
 _PNG_B = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc``\xf8\x0f\x00\x01\x03\x01\x00\x08\x89\xc2\xec\x00\x00\x00\x00IEND\xaeB`\x82"
@@ -200,10 +202,14 @@ def test_unindexed_markdown_bytes_are_rechecked(snapshot_workspace):
         _revalidate(snapshot_workspace, captured.snapshot)
 
 
-@pytest.mark.parametrize("change", ["policy", "goal", "focus", "proficiency"])
+@pytest.mark.parametrize("change", ["policy", "goal", "focus", "proficiency", "progress"])
 def test_material_prompt_context_changes_conflict(snapshot_workspace, change):
     captured = _capture(snapshot_workspace)
-    if change == "policy":
+    if change == "progress":
+        TopicProgressStore(snapshot_workspace["store"]).save(
+            snapshot_workspace["topic_id"], progress="Approved synthetic progress.", expected_revision=0
+        )
+    elif change == "policy":
         snapshot_workspace["policy"].write_text("Changed synthetic runtime policy.\n", encoding="utf-8")
     elif change == "goal":
         topic_path = snapshot_workspace["store"].topic(snapshot_workspace["topic_id"])
@@ -482,3 +488,153 @@ def test_midload_off_to_on_preference_race_never_reads_cv_registry(snapshot_work
 
     with pytest.raises(Conflict):
         _capture(snapshot_workspace)
+
+
+def _rewrite_records(workspace, rewrite) -> None:
+    topic_path = workspace["topic_path"]
+    records = json.loads((topic_path / "files.json").read_text(encoding="utf-8"))
+    write_json(topic_path / "files.json", rewrite(records))
+
+
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda records: [record for record in records if record["id"] != "paper"],
+        lambda records: [{**record, "status": "error"} if record["id"] == "paper" else record for record in records],
+        lambda records: [
+            {**record, "index_status": "stale", "markdown_name": "notes.md"} if record["id"] == "paper" else record
+            for record in records
+        ],
+        lambda records: [
+            {**record, "name": "Renamed.pdf"} if record["id"] == "paper" else record for record in records
+        ],
+        lambda records: [
+            {**record, "content_sha256": "c" * 64} if record["id"] == "paper" else record for record in records
+        ],
+        lambda records: [
+            {**record, "index_status": "ready"} if record["id"] == "notes" else record for record in records
+        ],
+    ],
+    ids=["removed", "not_ready", "no_longer_indexed", "renamed", "new_original_hash", "attachment_became_indexed"],
+)
+def test_selected_file_record_changes_conflict(snapshot_workspace, rewrite):
+    captured = _capture(snapshot_workspace)
+    _rewrite_records(snapshot_workspace, rewrite)
+
+    with pytest.raises(Conflict):
+        _revalidate(snapshot_workspace, captured.snapshot)
+
+
+def test_unselected_file_record_changes_do_not_conflict(snapshot_workspace):
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+    _rewrite_records(
+        snapshot_workspace,
+        lambda records: [
+            *[{**record, "name": "Renamed notes.md"} if record["id"] == "notes" else record for record in records],
+            {"id": "later", "name": "Later.pdf", "status": "processing", "index_status": "pending"},
+        ],
+    )
+    write_text(snapshot_workspace["store"].file_path(snapshot_workspace["topic_id"], "notes.md"), "Unselected edit.\n")
+
+    _revalidate(snapshot_workspace, captured.snapshot)
+
+
+@pytest.mark.parametrize("selected_file_ids", ["paper", ["paper"], {""}, {" "}, {3}])
+def test_capture_requires_an_explicit_set_of_nonempty_ids(snapshot_workspace, selected_file_ids):
+    with pytest.raises(InvalidInput):
+        capture_prompt_context(
+            store=snapshot_workspace["store"],
+            profile_store=snapshot_workspace["profile_store"],
+            topic_id=snapshot_workspace["topic_id"],
+            conversation_id="default",
+            selected_file_ids=selected_file_ids,
+            runtime_policy_path=snapshot_workspace["policy"],
+        )
+
+
+@pytest.mark.parametrize("selection", [("missing",), ("paper", "missing")])
+def test_capture_refuses_selected_files_that_are_not_in_the_topic(snapshot_workspace, selection):
+    with pytest.raises(Conflict):
+        _capture(snapshot_workspace, selected_file_ids=selection)
+
+
+def test_capture_records_only_ready_indexed_files_as_search_scope(snapshot_workspace):
+    captured = _capture(snapshot_workspace)
+
+    assert captured.snapshot.indexed_file_ids == frozenset({"paper"})
+    assert [item[0] for item in captured.snapshot.markdown_projections] == ["notes"]
+    assert captured.snapshot.supplied_sources == () and captured.snapshot.supplied_images == ()
+
+
+def test_digest_is_deterministic_and_binding_is_pure(snapshot_workspace):
+    first = _capture(snapshot_workspace).snapshot
+    second = _capture(snapshot_workspace).snapshot
+    paper_only = _capture(snapshot_workspace, selected_file_ids=("paper",)).snapshot
+
+    assert first.digest == second.digest
+    assert paper_only.digest != first.digest
+
+    bound = bind_retained_sources(first, [snapshot_workspace["chunk"]])
+    rebound = bind_retained_sources(bound, [snapshot_workspace["chunk"]])
+
+    assert first.supplied_sources == () and first.digest == second.digest
+    assert bound.digest != first.digest
+    assert rebound == bound
+    assert bind_retained_sources(first, []) == first
+
+
+def test_binding_refuses_sources_outside_the_captured_indexed_scope(snapshot_workspace):
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+    notes_chunk = {**snapshot_workspace["chunk"], "chunk_id": "notes-chunk", "file_id": "notes"}
+
+    with pytest.raises(InvalidInput):
+        bind_retained_sources(captured.snapshot, [notes_chunk])
+    with pytest.raises(InvalidInput):
+        bind_retained_sources(captured.snapshot, "paper-chunk-1")
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        SourceImageReference("paper-chunk-1", "paper", "figure-9", "a" * 64),
+        SourceImageReference("other-chunk", "paper", "figure-1", "a" * 64),
+        SourceImageReference("paper-chunk-1", "notes", "figure-1", "a" * 64),
+        SourceImageReference("paper-chunk-1", "paper", "figure-1", "A" * 64),
+        SourceImageReference("paper-chunk-1", "paper", "figure-1", "a" * 63),
+        "figure-1",
+    ],
+)
+def test_binding_refuses_images_not_owned_by_a_retained_source(snapshot_workspace, image):
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+
+    with pytest.raises(InvalidInput):
+        bind_retained_sources(captured.snapshot, [snapshot_workspace["chunk"]], supplied_images=[image])
+
+
+def test_supplied_image_deletion_conflicts(snapshot_workspace):
+    asset_path = snapshot_workspace["store"].file_path(snapshot_workspace["topic_id"], "figure-1")
+    asset_path.write_bytes(_PNG_A)
+    plan = _image_evidence_plan(snapshot_workspace, include_images=True)
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+    bound = bind_retained_sources(
+        captured.snapshot, [snapshot_workspace["chunk"]], supplied_images=plan["supplied_images"]
+    )
+    _revalidate(snapshot_workspace, bound)
+
+    asset_path.unlink()
+
+    with pytest.raises(Conflict):
+        _revalidate(snapshot_workspace, bound)
+
+
+def test_rebinding_the_same_image_with_new_bytes_is_refused(snapshot_workspace):
+    image = SourceImageReference("paper-chunk-1", "paper", "figure-1", "a" * 64)
+    captured = _capture(snapshot_workspace, selected_file_ids=("paper",))
+    bound = bind_retained_sources(captured.snapshot, [snapshot_workspace["chunk"]], supplied_images=[image])
+
+    with pytest.raises(InvalidInput):
+        bind_retained_sources(
+            bound,
+            [snapshot_workspace["chunk"]],
+            supplied_images=[SourceImageReference("paper-chunk-1", "paper", "figure-1", "b" * 64)],
+        )
