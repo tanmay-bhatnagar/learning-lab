@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { readSavedPrerequisites, type PrerequisiteAssessment, type PrerequisiteState } from '../src/api/prerequisites';
 import { useFocusedAssessment } from '../src/hooks/useFocusedAssessment';
+import { deferred, pendingUntilAborted } from './hookHarness';
 
 vi.mock('../src/api/prerequisites', () => ({ readSavedPrerequisites: vi.fn() }));
 
@@ -89,5 +90,88 @@ describe('useFocusedAssessment', () => {
     await act(async () => result.current.reload());
 
     await waitFor(() => expect(result.current.assessment).toEqual(assessment));
+  });
+
+  test('a focus change aborts the old read and ignores its late result', async () => {
+    const otherFocus = { ...focus, assessment_id: 'assessment-b' };
+    const otherAssessment = { ...assessment, assessment_id: 'assessment-b' };
+    const late = deferred<PrerequisiteState>();
+    vi.mocked(readSavedPrerequisites).mockReset();
+    vi.mocked(readSavedPrerequisites)
+      .mockImplementationOnce(() => late.promise)
+      .mockResolvedValueOnce({ ...savedState, assessments: [otherAssessment] });
+    const { result, rerender } = renderHook(({ active }) => useFocusedAssessment('topic-a', active, null), {
+      initialProps: { active: focus },
+    });
+
+    rerender({ active: otherFocus });
+    expect(vi.mocked(readSavedPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.assessment).toEqual(otherAssessment));
+    await act(async () => late.resolve(savedState));
+
+    expect(result.current.assessment).toEqual(otherAssessment);
+    expect(result.current.error).toBe('');
+  });
+
+  test('a late failure for the previous focus is not shown for the current one', async () => {
+    const late = deferred<PrerequisiteState>();
+    const current = deferred<PrerequisiteState>();
+    vi.mocked(readSavedPrerequisites).mockReset();
+    vi.mocked(readSavedPrerequisites)
+      .mockImplementationOnce(() => late.promise)
+      .mockImplementationOnce(() => current.promise);
+    const { result, rerender } = renderHook(({ active }) => useFocusedAssessment('topic-a', active, null), {
+      initialProps: { active: focus },
+    });
+    rerender({ active: { ...focus, assessment_id: 'assessment-b' } });
+
+    await act(async () => late.reject(new Error('Old history unreadable.')));
+
+    expect(result.current).toMatchObject({ error: '', loading: true, assessment: null });
+    await act(async () => current.reject(new Error('Current history unreadable.')));
+    expect(result.current).toMatchObject({ error: 'Current history unreadable.', loading: false });
+  });
+
+  test('rejects a saved assessment that belongs to another topic', async () => {
+    vi.mocked(readSavedPrerequisites).mockResolvedValue({
+      ...savedState,
+      assessments: [{ ...assessment, topic_id: 'topic-b' }],
+    });
+    const { result } = renderHook(() => useFocusedAssessment('topic-a', focus, null));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.assessment).toBeNull();
+    expect(result.current.error).toMatch(/no longer available/i);
+  });
+
+  test('clearing the focus aborts the read and shows the map fallback immediately', async () => {
+    vi.mocked(readSavedPrerequisites).mockReset();
+    vi.mocked(readSavedPrerequisites).mockImplementation((_topic, _file, _assessment, signal) =>
+      pendingUntilAborted(signal),
+    );
+    const fallback = { ...assessment, assessment_id: 'map-assessment' };
+    const { result, rerender } = renderHook(
+      ({ active }: { active: typeof focus | null }) => useFocusedAssessment('topic-a', active, fallback),
+      { initialProps: { active: focus as typeof focus | null } },
+    );
+    expect(result.current).toMatchObject({ assessment: null, loading: true });
+
+    rerender({ active: null });
+
+    expect(vi.mocked(readSavedPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true);
+    expect(result.current).toEqual({ assessment: fallback, loading: false, error: '', reload: expect.any(Function) });
+  });
+
+  test('unmount aborts the saved assessment read', () => {
+    vi.mocked(readSavedPrerequisites).mockReset();
+    vi.mocked(readSavedPrerequisites).mockImplementation((_topic, _file, _assessment, signal) =>
+      pendingUntilAborted(signal),
+    );
+    const { unmount } = renderHook(() => useFocusedAssessment('topic-a', focus, null));
+
+    unmount();
+
+    expect(vi.mocked(readSavedPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true);
   });
 });
