@@ -85,6 +85,53 @@ def test_parsed_route_reports_missing_structured_artifact_like_sibling_artifact_
     assert parsed.json() == markdown.json()
 
 
+@pytest.mark.parametrize("name", ["a" * 300 + ".pdf", "é" * 252 + ".pdf"])
+def test_overlong_cv_filename_is_rejected_before_parsing(tmp_path, name):
+    calls = []
+
+    def parser(data, filename, parser_name):
+        calls.append(filename)
+        return _ready_cv(data, filename, parser_name)
+
+    client = TestClient(
+        create_app(
+            tmp_path / "Learning",
+            tmp_path / "state/settings.json",
+            profile_root=tmp_path / "Profile",
+            profile_parser=parser,
+        ),
+        raise_server_exceptions=False,
+    )
+    response = client.post(
+        "/api/profile/cvs",
+        files={"file": ("cv.pdf", b"%PDF-1.7\nsynthetic", "application/pdf")},
+        data={"original_name": name, "parser": "docling"},
+    )
+
+    assert response.status_code == 400, response.text
+    assert calls == []
+    assert not list((tmp_path / "Profile").rglob("*.pdf"))
+
+
+def test_longest_portable_cv_filename_still_uploads(tmp_path):
+    name = "a" * 251 + ".pdf"
+    client = TestClient(
+        create_app(
+            tmp_path / "Learning",
+            tmp_path / "state/settings.json",
+            profile_root=tmp_path / "Profile",
+            profile_parser=_ready_cv,
+        )
+    )
+    response = client.post(
+        "/api/profile/cvs",
+        files={"file": ("cv.pdf", b"%PDF-1.7\nsynthetic", "application/pdf")},
+        data={"original_name": name, "parser": "docling"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["original_name"] == name
+
+
 @pytest.mark.parametrize("saved", ['{"context_limit": "bad"}', '{"retrieval_top_k": 0}', "[]"])
 def test_schema_invalid_saved_settings_fail_as_corrupt_data_with_json_detail(tmp_path, saved):
     settings = tmp_path / "state/settings.json"
