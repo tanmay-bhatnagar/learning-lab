@@ -249,3 +249,35 @@ def test_get_chunks_filters(index: TopicIndex) -> None:
     index.replace_file("file-a", [_chunk("c1", "file-a", chunk_index=0, text="one")])
     index.replace_file("file-b", [_chunk("c2", "file-b", chunk_index=0, text="two")])
     assert [chunk["chunk_id"] for chunk in index.get_chunks(chunk_ids=["c2"])] == ["c2"]
+
+
+def _rows(path: Path, sql: str) -> list[tuple]:
+    with sqlite3.connect(path) as connection:
+        return connection.execute(sql).fetchall()
+
+
+def _downgrade_to_v1(path: Path) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE chunk_embeddings DROP COLUMN model")
+        connection.execute("UPDATE schema_version SET version = 1")
+
+
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        [_chunk("a:x", "file-a", chunk_index=0, text="one"), _chunk("a:y", "file-a", chunk_index=0, text="two")],
+        [_chunk("b:0", "file-a", chunk_index=0, text="steals another file's chunk id")],
+    ],
+    ids=["duplicate-chunk-index", "chunk-id-owned-by-another-file"],
+)
+def test_conflicting_chunk_identity_is_input_error_and_keeps_the_previous_version(
+    index: TopicIndex, chunks: list[dict]
+) -> None:
+    index.replace_file("file-a", [_chunk("a:0", "file-a", chunk_index=0, text="original alpha")])
+    index.replace_file("file-b", [_chunk("b:0", "file-b", chunk_index=0, text="original beta")])
+
+    with pytest.raises(IndexInputError):
+        index.replace_file("file-a", chunks)
+
+    assert [chunk["chunk_id"] for chunk in index.get_chunks()] == ["a:0", "b:0"]
+    assert [hit["chunk_id"] for hit in index.keyword_search("original")] in (["a:0", "b:0"], ["b:0", "a:0"])
