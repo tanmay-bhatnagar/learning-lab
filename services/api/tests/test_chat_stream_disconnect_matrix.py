@@ -73,6 +73,7 @@ def _assert_released(client, topic, model):
 
 
 def _turn(client, topic):
+    assert not client.app.state.deps.locks[topic].locked(), "message reads would wait for a leaked lease"
     messages = client.get(messages_url(topic)).json()["messages"]
     [trace] = traces(client, topic)
     return messages, trace

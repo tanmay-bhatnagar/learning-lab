@@ -188,6 +188,8 @@ def test_every_outcome_ends_with_exactly_one_terminal_event_matching_saved_state
     response = client.post(chat_url(topic, conversation), json=chat_body("Question"))
 
     assert response.status_code == 200
+    assert not client.app.state.deps.locks[topic].locked()
+    assert not client.app.state.deps.active_runs._runs
     events = ndjson(response.text)
     terminals = [event for event in events if event["type"] in TERMINAL_TYPES]
     assert len(terminals) == 1
@@ -217,8 +219,6 @@ def test_every_outcome_ends_with_exactly_one_terminal_event_matching_saved_state
     assert trace["user_saved"] is trace["assistant_saved"] is True
     assert "SECRET" not in json.dumps(trace) + response.text
     assert model.opened == model.closed == 1
-    assert not client.app.state.deps.locks[topic].locked()
-    assert not client.app.state.deps.active_runs._runs
 
 
 def test_close_failure_after_done_is_a_cleanup_error_not_a_failed_answer(tmp_path, caplog):

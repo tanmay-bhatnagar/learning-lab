@@ -35,9 +35,9 @@ def chat(tmp_path):
 
 def _assert_nothing_happened(client, model, topic, conversation):
     assert model.calls == []
+    assert not client.app.state.deps.locks.get(topic, asyncio.Lock()).locked()
     assert client.get(messages_url(topic)).json()["messages"] == []
     assert client.get(messages_url(topic, conversation)).json()["messages"] == []
-    assert not client.app.state.deps.locks.get(topic, asyncio.Lock()).locked()
     follow_up = client.post(chat_url(topic), json=chat_body("Follow-up"))
     assert follow_up.status_code == 200
     assert ndjson(follow_up.text)[-1]["type"] == "done"
