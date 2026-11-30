@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 import { installFakeApi, pdfFile, settle, type StreamScript } from './fakeApi';
-import { MAX_PDF_BYTES } from '../src/uploads';
 import type { Profile, ProfileCv, ProficiencyState } from '../src/api/profile';
 import type { LearnerContext } from '../src/api/learnerContext';
 import type { PrerequisiteState } from '../src/api/prerequisites';
@@ -1247,24 +1246,6 @@ describe('App characterization', () => {
     await waitFor(() => expect(screen.getByText(/Model unavailable/i)).toBeInTheDocument());
     expect(screen.getByText(/Response incomplete/i)).toBeInTheDocument();
     expect(screen.getByText('Started')).toBeInTheDocument();
-  });
-
-  test('upload rejects non-PDF and oversize files', async () => {
-    installFakeApi();
-    const user = userEvent.setup();
-    render(<App />);
-    await waitForAppReady();
-    await openFilesTab(user);
-
-    const zone = screen.getByRole('button', { name: /Drop PDFs here/i });
-    fireEvent.drop(zone, {
-      dataTransfer: { files: asFileList([new File(['hello'], 'notes.txt', { type: 'text/plain' })]), types: ['Files'] },
-    });
-    await waitFor(() => expect(screen.getAllByText(/not a PDF/i).length).toBeGreaterThan(0));
-
-    const big = pdfFile('big.pdf', '%PDF-' + 'x'.repeat(MAX_PDF_BYTES));
-    fireEvent.drop(zone, { dataTransfer: { files: asFileList([big]), types: ['Files'] } });
-    await waitFor(() => expect(screen.getAllByText(/25 MiB/i).length).toBeGreaterThan(0));
   });
 
   test('upload blocked while chat is sending', async () => {

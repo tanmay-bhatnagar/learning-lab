@@ -185,6 +185,8 @@ export function createFakeApi(options: FakeApiOptions = {}) {
     requests.push({ method, path: apiPath, search: parsePath(url).search, body: requestBody(init?.body) });
     if (signal?.aborted) throw abortError();
 
+    const failureIndex = failures.findIndex((failure) => routeMatches(failure, method, apiPath));
+    const failure = failureIndex >= 0 ? failures.splice(failureIndex, 1)[0] : null;
     const pauseIndex = pauses.findIndex((pause) => routeMatches(pause, method, apiPath));
     if (pauseIndex >= 0) {
       const [pause] = pauses.splice(pauseIndex, 1);
@@ -194,11 +196,7 @@ export function createFakeApi(options: FakeApiOptions = {}) {
         signal?.addEventListener('abort', () => reject(abortError()), { once: true });
       });
     }
-    const failureIndex = failures.findIndex((failure) => routeMatches(failure, method, apiPath));
-    if (failureIndex >= 0) {
-      const [failure] = failures.splice(failureIndex, 1);
-      return jsonResponse({ detail: failure.detail }, failure.status);
-    }
+    if (failure) return jsonResponse({ detail: failure.detail }, failure.status);
 
     if (apiPath === '/topics' && method === 'GET') {
       return jsonResponse({ topics: topics.map(({ id, name }) => ({ id, name })) });
@@ -440,7 +438,7 @@ export function createFakeApi(options: FakeApiOptions = {}) {
     requestsTo(match: RouteMatch): FakeRequest[] {
       return requests.filter((request) => routeMatches(match, request.method, request.path));
     },
-    /** Answers the next matching request with `{detail}` and the given HTTP status, as the backend does. */
+    /** Answers the next matching request to arrive with `{detail}` and the given HTTP status, as the backend does. */
     failNext(match: RouteMatch, status: number, detail: string) {
       failures.push({ ...match, status, detail });
     },
