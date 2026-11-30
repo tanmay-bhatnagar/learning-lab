@@ -179,30 +179,29 @@ def test_concurrent_exact_imports_commit_one_snapshot(tmp_path):
     assert len(session["messages"]) == 1
 
 
-def test_malformed_saved_import_metadata_fails_on_session_read(tmp_path):
-    client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
-    response = client.post(_import_path(topic), json=_body(outline, section_id, summary))
-    assert response.status_code == 200
-    session = store.session(topic)
-    session["messages"][0]["summary_import"]["sources"][0]["pages"] = [-1]
-    store.save_session(topic, session)
-
-    assert client.get(f"/api/topics/{topic}/messages").status_code == 500
+METADATA_MALFORMED = "Saved summary-import metadata is malformed."
+MESSAGE_MISMATCH = "Saved summary-import message does not match its immutable metadata."
 
 
 @pytest.mark.parametrize(
-    "mutation",
+    ("mutation", "detail"),
     [
-        "negative_page",
-        "duplicate_label",
-        "duplicate_unit",
-        "naive_timestamp",
-        "reversed_timestamp",
-        "empty_body",
-        "unknown_label",
+        ("negative_page", METADATA_MALFORMED),
+        ("duplicate_page", METADATA_MALFORMED),
+        ("duplicate_label", METADATA_MALFORMED),
+        ("duplicate_unit", METADATA_MALFORMED),
+        ("naive_timestamp", METADATA_MALFORMED),
+        ("reversed_timestamp", METADATA_MALFORMED),
+        ("unknown_field", METADATA_MALFORMED),
+        ("other_schema_version", METADATA_MALFORMED),
+        ("forged_import_id", MESSAGE_MISMATCH),
+        ("assistant_role", MESSAGE_MISMATCH),
+        ("retitled_prefix", MESSAGE_MISMATCH),
+        ("empty_body", MESSAGE_MISMATCH),
+        ("unknown_label", "Saved summary-import text has invalid source labels."),
     ],
 )
-def test_malformed_immutable_snapshot_is_rejected_on_read(tmp_path, mutation):
+def test_malformed_immutable_snapshot_is_rejected_on_read(tmp_path, mutation, detail):
     client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
     response = client.post(_import_path(topic), json=_body(outline, section_id, summary))
     assert response.status_code == 200
@@ -211,6 +210,18 @@ def test_malformed_immutable_snapshot_is_rejected_on_read(tmp_path, mutation):
     metadata = message["summary_import"]
     if mutation == "negative_page":
         metadata["sources"][0]["pages"] = [-1, 0]
+    elif mutation == "duplicate_page":
+        metadata["sources"][0]["pages"] = [1, 1]
+    elif mutation == "unknown_field":
+        metadata["unexpected"] = True
+    elif mutation == "other_schema_version":
+        metadata["schema_version"] = 2
+    elif mutation == "forged_import_id":
+        metadata["import_id"] = "0" * 64
+    elif mutation == "assistant_role":
+        message["role"] = "assistant"
+    elif mutation == "retitled_prefix":
+        message["content"] = message["content"].replace(metadata["section_title"], "Renamed section", 1)
     elif mutation == "duplicate_label":
         metadata["sources"] = [metadata["sources"][0], {**metadata["sources"][0], "unit_id": "other-unit"}]
     elif mutation == "duplicate_unit":
@@ -226,8 +237,15 @@ def test_malformed_immutable_snapshot_is_rejected_on_read(tmp_path, mutation):
     else:
         message["content"] += " Fabricated claim [S999]."
     store.save_session(topic, session)
+    saved = (store.topic(topic) / "session.json").read_bytes()
 
-    assert client.get(f"/api/topics/{topic}/messages").status_code == 500
+    for response in (
+        client.get(f"/api/topics/{topic}/messages"),
+        client.get(f"/api/topics/{topic}/conversations/default/messages"),
+        client.post(_import_path(topic), json=_body(outline, section_id, summary)),
+    ):
+        assert (response.status_code, response.json()) == (500, {"detail": detail})
+    assert (store.topic(topic) / "session.json").read_bytes() == saved
 
 
 def test_idempotent_retry_must_match_original_section_identity(tmp_path):
@@ -239,3 +257,179 @@ def test_idempotent_retry_must_match_original_section_identity(tmp_path):
     retry = client.post(_import_path(topic), json={**body, "section_id": "another-section"})
 
     assert retry.status_code == 409
+
+
+def test_import_snapshot_has_exact_labeled_content_and_deterministic_metadata(tmp_path):
+    from datetime import datetime
+
+    from lab.summary_import import deterministic_import_id
+
+    client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
+
+    result = client.post(_import_path(topic), json=_body(outline, section_id, summary)).json()
+
+    message = result["message"]
+    assert message["content"] == (
+        f"Saved section summary — Results\nGenerated summary, not verbatim PDF text.\n\n{summary['content']}"
+    )
+    metadata = dict(message["summary_import"])
+    imported_at = metadata.pop("imported_at")
+    assert metadata == {
+        "schema_version": 1,
+        "import_id": deterministic_import_id("default", "paper-1", outline["revision"], summary["id"]),
+        "file_id": "paper-1",
+        "revision": outline["revision"],
+        "section_id": section_id,
+        "summary_id": summary["id"],
+        "section_title": "Results",
+        "model": summary["model"],
+        "summary_created_at": summary["created_at"],
+        "sources": summary["sources"],
+    }
+    assert datetime.fromisoformat(imported_at) >= datetime.fromisoformat(summary["created_at"])
+    assert result["messages"] == [message]
+    assert store.session(topic)["messages"] == [message]
+
+
+def test_one_summary_imports_once_into_each_destination_conversation(tmp_path):
+    client, store, topic, outline, section_id, summary, model = _client(tmp_path)
+    named = store.create_conversation(topic, "Second destination")["id"]
+    body = _body(outline, section_id, summary)
+
+    default = client.post(_import_path(topic), json=body).json()
+    other = client.post(_import_path(topic, named), json=body).json()
+    replay = client.post(_import_path(topic, named), json=body).json()
+
+    assert (default["imported"], other["imported"], replay["imported"]) == (True, True, False)
+    assert default["message"]["summary_import"]["import_id"] != other["message"]["summary_import"]["import_id"]
+    assert replay["message"] == other["message"]
+    assert len(store.session(topic, named)["messages"]) == 1
+    assert len(model.summary_requests) == 1
+
+
+def test_import_retains_existing_history_and_context_without_new_model_usage(tmp_path):
+    client, store, topic, outline, section_id, summary, model = _client(tmp_path)
+    context = {"used": 1, "limit": 8192, "estimated": True, "truncated_messages": 0}
+    history = [{"role": "user", "content": "Earlier question"}, {"role": "assistant", "content": "Earlier answer"}]
+    store.save_session(topic, {"messages": history, "context": context})
+
+    result = client.post(_import_path(topic), json=_body(outline, section_id, summary)).json()
+
+    assert result["context"] == context
+    assert result["messages"][:2] == history
+    assert store.session(topic)["context"] == context
+    assert len(model.summary_requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "detail"),
+    [
+        ("map_not_built", 409, "Rebuild the document map before importing a summary."),
+        ("superseded_summary", 404, "Completed saved summary is not present in this section revision."),
+        ("unknown_section", 404, "Completed saved summary is not present in this section revision."),
+        ("attempt_without_summary", 404, "Completed saved summary is not present in this section revision."),
+        ("unknown_file", 404, "Attachment not found in the selected topic."),
+        ("unsafe_file", 400, "Invalid ID: use lowercase letters, digits, hyphens or underscores."),
+        ("unsafe_conversation", 400, "Invalid ID: use lowercase letters, digits, hyphens or underscores."),
+        ("versioned_without_selection", 409, "Refresh the conversation before changing its selected answer version."),
+    ],
+)
+def test_ineligible_imports_are_refused_without_writing_the_conversation(tmp_path, case, status, detail):
+    client, store, topic, outline, section_id, summary, model = _client(tmp_path)
+    body = _body(outline, section_id, summary)
+    conversation = "default"
+    if case == "map_not_built":
+        store.file_path(topic, "paper-1.map.json").unlink()
+    elif case == "superseded_summary":
+        model.output = "Regenerated claim [S1]."
+        client.post(
+            f"/api/topics/{topic}/files/paper-1/map/sections/{section_id}/summary",
+            json={"revision": outline["revision"], "model": "fake", "context_limit": 8192},
+        )
+    elif case == "unknown_section":
+        body["section_id"] = "section-unknown"
+    elif case == "attempt_without_summary":
+        record = json.loads(store.file_path(topic, "paper-1.map.json").read_text(encoding="utf-8"))
+        record["sections"][0]["last_summary"] = None
+        record["sections"][0]["latest_attempt"] = None
+        write_json(store.file_path(topic, "paper-1.map.json"), record)
+    elif case == "unknown_file":
+        body["file_id"] = "other-file"
+    elif case == "unsafe_file":
+        body["file_id"] = "Other File"
+    elif case == "unsafe_conversation":
+        conversation = "Not-Safe"
+    else:
+        conversation = store.create_conversation(topic, "Versioned")["id"]
+        question, answer, path = (
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            "00000000-0000-0000-0000-000000000003",
+        )
+        store.save_session(
+            topic,
+            {
+                "schema_version": 2,
+                "revision": 1,
+                "messages": [
+                    {"id": question, "role": "user", "content": "Question", "file_ids": []},
+                    {"id": answer, "role": "assistant", "content": "Answer"},
+                ],
+                "paths": [{"id": path, "message_ids": [question, answer]}],
+                "active_path_id": path,
+            },
+            conversation,
+        )
+    session_file = "session.json" if conversation == "default" else f"conversation_{conversation}.json"
+    session_path = store.topic(topic) / session_file
+    before = session_path.read_bytes() if session_path.exists() else None
+
+    response = client.post(_import_path(topic, conversation), json=body)
+
+    assert (response.status_code, response.json()) == (status, {"detail": detail})
+    assert (session_path.read_bytes() if session_path.exists() else None) == before
+    assert not client.app.state.deps.locks[topic].locked()
+
+
+def test_versioned_import_appends_to_the_selected_path_and_rejects_stale_tokens(tmp_path):
+    from lab.chat_reprocessing import session_revision
+
+    client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
+    conversation = store.create_conversation(topic, "Versioned")["id"]
+    question, answer, path = (
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+    )
+    store.save_session(
+        topic,
+        {
+            "schema_version": 2,
+            "revision": 1,
+            "messages": [
+                {"id": question, "role": "user", "content": "Question", "file_ids": []},
+                {"id": answer, "role": "assistant", "content": "Answer"},
+            ],
+            "paths": [{"id": path, "message_ids": [question, answer]}],
+            "active_path_id": path,
+        },
+        conversation,
+    )
+    url = _import_path(topic, conversation)
+    body = _body(outline, section_id, summary)
+    stale = client.post(url, json={**body, "path_id": path, "session_revision": "0" * 64})
+    assert (stale.status_code, stale.json()["detail"]) == (
+        409,
+        "The conversation changed. Refresh it before generating or selecting an answer version.",
+    )
+
+    current = store.session(topic, conversation)
+    result = client.post(url, json={**body, "path_id": path, "session_revision": session_revision(current)}).json()
+
+    assert result["imported"] is True
+    assert result["active_path_id"] == path
+    saved = store.session(topic, conversation)
+    imported_id = result["message"]["id"]
+    assert saved["paths"] == [{"id": path, "message_ids": [question, answer, imported_id]}]
+    assert [message["id"] for message in result["messages"]] == [question, answer, imported_id]
+    assert result["session_revision"] == session_revision(saved)
