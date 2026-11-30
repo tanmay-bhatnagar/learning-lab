@@ -7,6 +7,7 @@ import {
   type PrerequisiteState,
 } from '../src/api/prerequisites';
 import { usePrerequisites } from '../src/hooks/usePrerequisites';
+import { deferred, pendingUntilAborted } from './hookHarness';
 
 vi.mock('../src/api/prerequisites', () => ({
   readPrerequisites: vi.fn(),
@@ -94,6 +95,8 @@ const options = {
   activityApi: { begin: vi.fn(() => true), end: vi.fn() },
   refreshProficiency: vi.fn(async () => undefined),
 };
+
+type Options = Parameters<typeof usePrerequisites>[0];
 
 describe('usePrerequisites', () => {
   afterEach(() => vi.resetAllMocks());
@@ -238,5 +241,184 @@ describe('usePrerequisites', () => {
 
     expect(generationSignal?.aborted).toBe(true);
     expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('a section change aborts the saved-state read and ignores its late response', async () => {
+    const late = deferred<PrerequisiteState>();
+    const sectionB = { ...state(null), attempts: [], assessments: [] };
+    vi.mocked(readPrerequisites).mockImplementation(async (_topic, _file, section) =>
+      section === 'section-a' ? late.promise : sectionB,
+    );
+    const { result, rerender } = renderHook((props) => usePrerequisites(props), { initialProps: options });
+
+    rerender({ ...options, sectionId: 'section-b' });
+    expect(vi.mocked(readPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.state).toEqual(sectionB));
+    await act(async () => late.resolve(state(assessment)));
+
+    expect(result.current.state).toEqual(sectionB);
+    expect(result.current.assessment).toBeNull();
+  });
+
+  test('a failed read blocks generation with its message until a reload succeeds', async () => {
+    vi.mocked(readPrerequisites)
+      .mockRejectedValueOnce(new Error('Prerequisite history is unreadable.'))
+      .mockResolvedValueOnce(state(assessment));
+    const { result } = renderHook(() => usePrerequisites(options));
+    await waitFor(() => expect(result.current.error).toBe('Prerequisite history is unreadable.'));
+    expect(result.current).toMatchObject({ loading: false, blockedReason: 'Prerequisite history is unreadable.' });
+
+    act(() => result.current.reload());
+
+    await waitFor(() => expect(result.current.assessment).toEqual(assessment));
+    expect(result.current).toMatchObject({ error: '', blockedReason: '' });
+  });
+
+  test('events from a generation whose section changed do not reach the new section', async () => {
+    vi.mocked(readPrerequisites).mockResolvedValue(state(null));
+    const release = deferred<void>();
+    let emit!: Parameters<typeof streamPrerequisites>[5];
+    vi.mocked(streamPrerequisites).mockImplementation(async (_topic, _file, _section, _input, _signal, onEvent) => {
+      emit = onEvent;
+      await release.promise;
+    });
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const refreshProficiency = vi.fn(async () => undefined);
+    const { result, rerender } = renderHook((props) => usePrerequisites(props), {
+      initialProps: { ...options, activityApi, refreshProficiency },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await waitFor(() => expect(streamPrerequisites).toHaveBeenCalledOnce());
+
+    rerender({ ...options, activityApi, refreshProficiency, sectionId: 'section-b' });
+    expect(vi.mocked(streamPrerequisites).mock.calls[0]?.[4].aborted).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      emit({ type: 'progress', attempt_id: completedAttempt.id, phase: 'generating' });
+      emit({ type: 'error', attempt_id: completedAttempt.id, message: 'Old section failed.' });
+      release.resolve();
+      await generation;
+    });
+
+    expect(result.current).toMatchObject({ error: '', progress: '', running: false });
+    expect(readPrerequisites).toHaveBeenCalledTimes(2);
+    expect(refreshProficiency).not.toHaveBeenCalled();
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('an error event keeps the prior assessment, reloads saved state and skips the proficiency refresh', async () => {
+    vi.mocked(readPrerequisites).mockResolvedValue(state(assessment));
+    vi.mocked(streamPrerequisites).mockImplementation(async (_topic, _file, _section, _input, _signal, onEvent) => {
+      onEvent({ type: 'error', attempt_id: 'attempt-2', message: 'The model returned no requirements.' });
+    });
+    const refreshProficiency = vi.fn(async () => undefined);
+    const { result } = renderHook(() => usePrerequisites({ ...options, refreshProficiency }));
+    await waitFor(() => expect(result.current.assessment).toEqual(assessment));
+
+    await act(async () => result.current.generate());
+
+    expect(result.current).toMatchObject({ assessment, error: 'The model returned no requirements.', progress: '' });
+    expect(readPrerequisites).toHaveBeenCalledTimes(2);
+    expect(refreshProficiency).not.toHaveBeenCalled();
+  });
+
+  test('reports when the assessment saved but My proficiency could not refresh', async () => {
+    vi.mocked(readPrerequisites).mockResolvedValueOnce(state(null)).mockResolvedValueOnce(state(assessment));
+    vi.mocked(streamPrerequisites).mockImplementation(async (_topic, _file, _section, _input, _signal, onEvent) => {
+      onEvent({
+        type: 'done',
+        attempt_id: completedAttempt.id,
+        assessment,
+        proficiency_revision: 3,
+        attempt: completedAttempt,
+      });
+    });
+    const refreshProficiency = vi.fn(async () => {
+      throw new Error('Proficiency service unavailable.');
+    });
+    const { result } = renderHook(() => usePrerequisites({ ...options, refreshProficiency }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => result.current.generate());
+
+    expect(result.current.assessment).toEqual(assessment);
+    expect(result.current.error).toBe(
+      'The assessment was saved, but My proficiency could not refresh: Proficiency service unavailable.',
+    );
+  });
+
+  test.each<[string, Partial<Options>, PrerequisiteState, string]>([
+    ['no section', { sectionId: '' }, state(null), 'Select a section to assess its prerequisites.'],
+    [
+      'a map that is not ready',
+      { mapReady: false },
+      state(null),
+      'Rebuild the document map before generating prerequisites.',
+    ],
+    [
+      'saved state from another map revision',
+      {},
+      { ...state(null), map_revision: 'f'.repeat(64) },
+      'The document map changed. Reload this section state.',
+    ],
+    [
+      'no selected CV',
+      { activeCvId: null, activeCvHash: null },
+      state(null),
+      'Select a ready CV in My proficiency first.',
+    ],
+    [
+      'a different selected CV',
+      { activeCvHash: 'e'.repeat(64) },
+      state(null),
+      'The selected CV changed. Reload this section state.',
+    ],
+    [
+      'no installed model',
+      { modelId: undefined },
+      state(null),
+      'Select an installed model in Settings before generating.',
+    ],
+  ])('blocks generation with %s', async (_name, overrides, saved, reason) => {
+    vi.mocked(readPrerequisites).mockResolvedValue(saved);
+    const { result } = renderHook(() => usePrerequisites({ ...options, ...overrides }));
+    await waitFor(() => expect(result.current.blockedReason).toBe(reason));
+
+    await act(async () => result.current.generate());
+
+    expect(streamPrerequisites).not.toHaveBeenCalled();
+  });
+
+  test('a same-tick second generate starts one stream, and a busy workspace starts none', async () => {
+    vi.mocked(readPrerequisites).mockResolvedValue(state(null));
+    vi.mocked(streamPrerequisites).mockImplementation((_topic, _file, _section, _input, signal) =>
+      pendingUntilAborted(signal),
+    );
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const { result, rerender } = renderHook((props: Options) => usePrerequisites(props), {
+      initialProps: { ...options, activityApi } as Options,
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.generate();
+      void result.current.generate();
+    });
+    expect(streamPrerequisites).toHaveBeenCalledOnce();
+    expect(activityApi.begin).toHaveBeenCalledOnce();
+    await act(async () => {
+      await result.current.stop();
+      await first;
+    });
+
+    rerender({ ...options, activityApi, activity: 'uploading' });
+    await act(async () => result.current.generate());
+    expect(streamPrerequisites).toHaveBeenCalledOnce();
+    expect(activityApi.begin).toHaveBeenCalledOnce();
   });
 });
