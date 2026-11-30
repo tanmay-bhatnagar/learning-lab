@@ -151,6 +151,35 @@ def test_disconnect_after_provider_completion_before_publication_is_cancelled_no
     _assert_released(client, topic, model)
 
 
+def test_a_prepared_done_that_the_consumer_never_pulled_is_not_a_completed_answer(tmp_path, monkeypatch):
+    from lab.workflows import chat as chat_workflow
+
+    model = ScriptedModel()
+    client, topic = _client(tmp_path, model, http_middleware=False)
+    prepared = asyncio.Event()
+    real_prepare = chat_workflow.prepare_ordinary_publication
+
+    async def observed_prepare(bundle, observer):
+        outcome = await real_prepare(bundle, observer)
+        prepared.set()
+        return outcome
+
+    monkeypatch.setattr(chat_workflow, "prepare_ordinary_publication", observed_prepare)
+
+    async def on_send(message, disconnect):
+        if message["type"] == "http.response.body" and message.get("body"):
+            await prepared.wait()
+            disconnect.set()
+            await asyncio.Event().wait()
+
+    chunks = asyncio.run(_drive(client.app, topic, spec="2.4", on_send=on_send))
+
+    assert b'"done"' not in b"".join(chunks)
+    _assert_cancelled_answer(client, topic, partial="answer")
+    monkeypatch.undo()
+    _assert_released(client, topic, model)
+
+
 def test_cancellation_during_admission_saves_nothing_and_traces_a_cancelled_preflight(tmp_path):
     model = ScriptedModel()
     entered = asyncio.Event()

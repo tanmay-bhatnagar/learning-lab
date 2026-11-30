@@ -233,9 +233,13 @@ Send = Callable[[dict[str, object]], Awaitable[None]]
 
 
 async def run_asgi(app: Any, path: str, body: bytes, *, receive: Receive, send: Send, spec_version: str) -> None:
-    """Drive one raw ASGI request, swallowing the disconnect error the transport would see."""
-    with contextlib.suppress(OSError, ClientDisconnect):
+    """Drive one raw ASGI request, swallowing only the disconnect error the transport would see."""
+    try:
         await asyncio.wait_for(app(chat_scope(path, body, spec_version), receive, send), timeout=5)
+    except TimeoutError:
+        raise AssertionError("the ASGI request did not finish within 5 seconds") from None
+    except (OSError, ClientDisconnect):
+        pass
 
 
 def without_http_middleware(app: Any) -> Any:
