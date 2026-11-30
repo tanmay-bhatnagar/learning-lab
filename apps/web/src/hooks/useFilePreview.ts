@@ -6,16 +6,17 @@ import { aborted, errorText } from '../lib/errors';
 
 export function useFilePreview(topic: string, preview: LabFile | null, previewTab: 'markdown' | 'original') {
   const loadKey = `${topic}:${preview?.id ?? ''}:${previewTab}`;
+  const loadsMarkdown = Boolean(preview && previewTab === 'markdown' && topic);
   const [trackedKey, setTrackedKey] = useState(loadKey);
   const [markdown, setMarkdown] = useState('');
-  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(loadsMarkdown);
   const [previewError, setPreviewError] = useState('');
 
   if (loadKey !== trackedKey) {
     setTrackedKey(loadKey);
     setMarkdown('');
     setPreviewError('');
-    setPreviewLoading(Boolean(preview && previewTab === 'markdown' && topic));
+    setPreviewLoading(loadsMarkdown);
   }
 
   useEffect(() => {
@@ -26,7 +27,7 @@ export function useFilePreview(topic: string, preview: LabFile | null, previewTa
         if (!controller.signal.aborted) setMarkdown(data.markdown);
       })
       .catch((e) => {
-        if (!aborted(e)) setPreviewError(errorText(e));
+        if (!controller.signal.aborted && !aborted(e)) setPreviewError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setPreviewLoading(false);
