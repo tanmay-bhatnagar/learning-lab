@@ -62,7 +62,7 @@ const defaultTopics: Topic[] = [
   { id: 'topic-b', name: 'Topic B', learning_goal: 'Learn B' },
 ];
 
-const readyFile = (id: string, name: string): LabFile => ({
+export const readyFile = (id: string, name: string): LabFile => ({
   id,
   name,
   status: 'ready',
@@ -326,6 +326,7 @@ export function createFakeApi(options: FakeApiOptions = {}) {
             pausedOnce = true;
             await new Promise<void>((resolve) => {
               chatStreamRelease = resolve;
+              chatSignal.addEventListener('abort', () => resolve(), { once: true });
             });
           }
         }
