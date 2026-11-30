@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from pathlib import Path
@@ -156,6 +157,37 @@ def new_conversation(client: TestClient, topic: str, title: str = "Named") -> st
     response = client.post(f"/api/topics/{topic}/conversations", json={"title": title})
     assert response.status_code == 200, response.text
     return response.json()["id"]
+
+
+def synthetic_hit(record: dict[str, Any], index: int, text: str) -> dict[str, Any]:
+    return {
+        "chunk_id": f"{record['id']}:text:{index:06d}",
+        "file_id": record["id"],
+        "file_name": record["name"],
+        "chunk_index": index,
+        "text": text,
+        "headings": ["Synthetic"],
+        "pages": [index + 1],
+        "bboxes": [],
+        "asset_ids": [],
+        "content_hash": hashlib.sha256(text.encode()).hexdigest(),
+        "trace": {"fusion": {"rank": index + 1, "score": 1.0 / (index + 1)}},
+    }
+
+
+def indexed_client(tmp_path: Path, model: object, retriever: Callable[..., Any]) -> tuple[TestClient, str, str]:
+    """Return a client, topic and one indexed PDF whose chat retrieval is served by ``retriever``."""
+    from tests.test_evidence_chat import _structured_parser
+
+    client = make_client(tmp_path, model, retriever=retriever, structured_parser=_structured_parser)
+    topic = new_topic(client)
+    uploaded = client.post(
+        f"/api/topics/{topic}/files",
+        files={"file": ("paper.pdf", b"%PDF-1.7\nsynthetic evidence", "application/pdf")},
+        data={"parser": "docling"},
+    )
+    assert uploaded.json()["index_status"] == "ready", uploaded.text
+    return client, topic, uploaded.json()["id"]
 
 
 def traces(client: TestClient, topic: str, **params: object) -> list[dict[str, Any]]:

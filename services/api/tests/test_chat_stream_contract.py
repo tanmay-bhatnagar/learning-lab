@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 
 import pytest
@@ -18,15 +17,16 @@ from tests.chat_stream_support import (
     chat_url,
     concat,
     done_event,
+    indexed_client,
     make_app,
     make_client,
     messages_url,
     ndjson,
     new_conversation,
     new_topic,
+    synthetic_hit,
     traces,
 )
-from tests.test_evidence_chat import _structured_parser
 
 FRAGMENT_LIMIT = 8192
 SAVE_UNCONFIRMED_MESSAGE = "The response save could not be confirmed. Reload history to check whether it was saved."
@@ -325,34 +325,11 @@ def _indexed_client(tmp_path, model, hits_by_question):
     async def retriever(store, topic, query, *, file_ids, limit, embedding_model, embedder):
         calls.append((query, tuple(file_ids), limit))
         record = store.file(topic, file_ids[0])
-        hits = []
-        for index, text in enumerate(hits_by_question[query]):
-            hits.append(
-                {
-                    "chunk_id": f"{record['id']}:text:{index:06d}",
-                    "file_id": record["id"],
-                    "file_name": record["name"],
-                    "chunk_index": index,
-                    "text": text,
-                    "headings": ["Synthetic"],
-                    "pages": [index + 1],
-                    "bboxes": [],
-                    "asset_ids": [],
-                    "content_hash": hashlib.sha256(text.encode()).hexdigest(),
-                    "trace": {"fusion": {"rank": index + 1, "score": 1.0 / (index + 1)}},
-                }
-            )
+        hits = [synthetic_hit(record, index, text) for index, text in enumerate(hits_by_question[query])]
         return {"hits": hits, "mode": "keyword"}
 
-    client = make_client(tmp_path, model, retriever=retriever, structured_parser=_structured_parser)
-    topic = new_topic(client)
-    uploaded = client.post(
-        f"/api/topics/{topic}/files",
-        files={"file": ("paper.pdf", b"%PDF-1.7\nsynthetic evidence", "application/pdf")},
-        data={"parser": "docling"},
-    )
-    assert uploaded.json()["index_status"] == "ready"
-    return client, topic, uploaded.json()["id"], calls
+    client, topic, file_id = indexed_client(tmp_path, model, retriever)
+    return client, topic, file_id, calls
 
 
 def test_retrieval_is_saved_per_answer_and_earlier_sources_survive_later_turns(tmp_path):
