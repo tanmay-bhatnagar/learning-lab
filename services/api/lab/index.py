@@ -132,8 +132,8 @@ def _validate_chunk_record(record: dict[str, Any], expected_file_id: str | None 
     if embedding is not None:
         if not isinstance(embedding, list) or not embedding:
             raise IndexInputError("embedding must be a non-empty list of floats")
-        if any(not isinstance(value, (int, float)) for value in embedding):
-            raise IndexInputError("embedding must contain only numbers")
+        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in embedding):
+            raise IndexInputError("embedding must contain only finite numbers")
         normalized["embedding"] = [float(value) for value in embedding]
     return normalized
 
@@ -492,8 +492,8 @@ class TopicIndex:
     ) -> list[dict[str, Any]]:
         if not isinstance(vector, list) or not vector:
             raise IndexInputError("vector must be a non-empty list of floats")
-        if any(not isinstance(value, (int, float)) for value in vector):
-            raise IndexInputError("vector must contain only numbers")
+        if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector):
+            raise IndexInputError("vector must contain only finite numbers")
         query_vector = [float(value) for value in vector]
         if limit <= 0:
             return []
