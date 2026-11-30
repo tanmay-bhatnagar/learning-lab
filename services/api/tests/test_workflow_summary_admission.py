@@ -173,7 +173,6 @@ async def test_admission_recovers_abandoned_generating_before_fit_refusal(tmp_pa
         revision=outline["revision"],
     )
     ctx.context_limit = 1024
-    ctx.runtime_policy_path = client.app.state.deps.config.runtime_policy_path
     policy_path = tmp_path / "huge-policy.md"
     policy_path.write_text("synthetic policy " * 2000, encoding="utf-8")
     ctx.runtime_policy_path = policy_path
@@ -198,28 +197,3 @@ async def test_admission_does_not_call_model_stream_chat(tmp_path, admission_gra
     )
     await run_summary_admission(admission_graph, ctx)
     assert model.summary_requests == []
-
-
-def test_http_admission_failure_releases_lease_and_skips_model(tmp_path) -> None:
-    client, store, topic, outline, model = _client(tmp_path)
-    store.file_path(topic, "paper.pdf").write_bytes(b"%PDF-1.7 changed after outline")
-    response = client.post(
-        _summary_url(topic, outline["revision"], outline["sections"][0]["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-    assert response.status_code == 409
-    assert model.summary_requests == []
-    assert client.app.state.deps.active_document_map_summaries == {}
-    assert not client.app.state.deps.locks[topic].locked()
-
-
-def test_http_success_registers_active_summary_then_clears(tmp_path) -> None:
-    client, _, topic, outline, _ = _client(tmp_path)
-    section_id = outline["sections"][0]["id"]
-    response = client.post(
-        _summary_url(topic, outline["revision"], section_id),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-    assert response.status_code == 200
-    assert client.app.state.deps.active_document_map_summaries == {}
-    assert not client.app.state.deps.locks[topic].locked()

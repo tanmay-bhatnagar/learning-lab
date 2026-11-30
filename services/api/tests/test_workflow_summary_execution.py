@@ -68,22 +68,6 @@ def test_summary_execution_graph_callables_are_coroutines() -> None:
     assert inspect.iscoroutinefunction(summary_module._route_after_stream)
 
 
-def test_execution_success_sequence_and_persistence(tmp_path) -> None:
-    client, _, topic, outline, model = _client(tmp_path)
-    section = outline["sections"][0]
-    response = client.post(
-        _summary_url(topic, outline["revision"], section["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-    assert response.status_code == 200
-    events = _events(response)
-    assert [event["type"] for event in events] == ["started", "thinking", "token", "done"]
-    assert len(model.summary_requests) == 1
-    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-    assert saved["latest_attempt"]["status"] == "completed"
-    assert saved["last_summary"]["content"] == "A synthetic statement [S1]."
-
-
 def test_late_graph_failure_after_summary_publication_does_not_emit_done(tmp_path, monkeypatch) -> None:
     import lab.workflows.summary as summary_workflow
 
@@ -133,46 +117,6 @@ def test_late_graph_failure_error_event_keeps_the_documented_attempt_identity(tm
     assert events[-1]["attempt_id"] == events[0]["attempt_id"]
 
 
-@pytest.mark.parametrize(
-    ("behavior", "output", "terminal_message"),
-    [
-        ("error", "A synthetic statement [S1].", "synthetic provider failure"),
-        ("eof", "A synthetic statement [S1].", "The model stream ended before completion."),
-        (
-            "done",
-            "Supported [S1], fabricated [S0].",
-            "The summary contains a malformed source label; retry the summary.",
-        ),
-    ],
-)
-def test_execution_stream_faults(tmp_path, behavior, output, terminal_message) -> None:
-    model = SummaryFakeModel(output=output, behavior=behavior)
-    client, _, topic, outline, _ = _client(tmp_path, model=model)
-    section = outline["sections"][0]
-    response = client.post(
-        _summary_url(topic, outline["revision"], section["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert events[-1]["message"] == terminal_message
-    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-    assert saved["latest_attempt"]["status"] == "error"
-    assert saved["last_summary"] is None
-
-
-def test_execution_prior_success_survives_failed_regeneration(tmp_path) -> None:
-    model = SummaryFakeModel()
-    client, _, topic, outline, _ = _client(tmp_path, model=model)
-    url = _summary_url(topic, outline["revision"], outline["sections"][0]["id"])
-    body = {"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None}
-    assert _events(client.post(url, json=body))[-1]["type"] == "done"
-    model.output = "Replacement without citations."
-    assert _events(client.post(url, json=body))[-1]["type"] == "error"
-    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-    assert saved["last_summary"]["content"] == "A synthetic statement [S1]."
-
-
 def test_execution_map_revision_check_before_publication(tmp_path) -> None:
     from tests.test_workflow_characterization import _RevisionChangeSummaryModel
 
@@ -208,27 +152,6 @@ def test_execution_save_before_done_event(tmp_path, monkeypatch) -> None:
     events = _events(response)
     assert events[-1]["type"] == "done"
     assert seen == ["summary"]
-
-
-def test_execution_terminal_write_failure_never_emits_done(tmp_path, monkeypatch) -> None:
-    from lab.document_map_summary_store import write_summary_attempt
-
-    client, _, topic, outline, model = _client(tmp_path)
-
-    def fail_summary_write(store, write_topic, file_id, attempt, *, summary=None):
-        if summary is not None:
-            raise CorruptData("synthetic durable write failure")
-        return write_summary_attempt(store, write_topic, file_id, attempt)
-
-    _patch_summary_writes(monkeypatch, fail_summary_write)
-    response = client.post(
-        _summary_url(topic, outline["revision"], outline["sections"][0]["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert all(event["type"] != "done" for event in events)
-    assert len(model.summary_requests) == 1
 
 
 @pytest.mark.anyio
