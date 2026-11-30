@@ -6,9 +6,15 @@ from concurrent.futures import ProcessPoolExecutor
 
 import pytest
 
-from lab.errors import Conflict, CorruptData, Forbidden, TooLarge
+from lab.errors import Conflict, CorruptData, Forbidden, InvalidInput, NotFound, TooLarge
 from lab.storage import Store, read_json, write_json
-from lab.topic_progress import empty_progress, project_progress_context, validate_progress, validate_progress_text
+from lab.topic_progress import (
+    empty_progress,
+    progress_context_json,
+    project_progress_context,
+    validate_progress,
+    validate_progress_text,
+)
 from lab.topic_progress_store import TopicProgressStore
 
 
@@ -45,6 +51,18 @@ def test_empty_progress_and_model_projection_are_compact_and_exact():
         {"version": 1, "revision": 0, "updated_at": "not-a-date", "progress": ""},
         {"version": 1, "revision": 0, "updated_at": None, "progress": 1},
         {"version": 1, "revision": 0, "updated_at": None, "progress": "", "next": "invented"},
+        None,
+        [],
+        "progress",
+        {"version": 1, "revision": 0, "updated_at": None},
+        {"version": "1", "revision": 0, "updated_at": None, "progress": ""},
+        {"version": True, "revision": 0, "updated_at": None, "progress": ""},
+        {"version": 1, "revision": -1, "updated_at": None, "progress": ""},
+        {"version": 1, "revision": 1.0, "updated_at": None, "progress": ""},
+        {"version": 1, "revision": 0, "updated_at": "2026-10-20T12:00:00", "progress": ""},
+        {"version": 1, "revision": 0, "updated_at": 0, "progress": ""},
+        {"version": 1, "revision": 0, "updated_at": None, "progress": None},
+        {"version": 1, "revision": 0, "updated_at": None, "progress": "x" * 16_385},
     ],
 )
 def test_progress_schema_rejects_invalid_or_extra_fields(value):
@@ -52,15 +70,61 @@ def test_progress_schema_rejects_invalid_or_extra_fields(value):
         validate_progress(value)
 
 
-def test_progress_limit_counts_utf8_bytes():
-    text = "é" * 8193
-    with pytest.raises(TooLarge):
-        validate_progress_text(text)
+@pytest.mark.parametrize(
+    ("text", "fits"),
+    [
+        ("a" * 16_384, True),
+        ("a" * 16_385, False),
+        ("é" * 8_192, True),
+        ("é" * 8_192 + "a", False),
+        ("€" * 5_461 + "a", True),
+        ("€" * 5_462, False),
+        ("🙂" * 4_096, True),
+        ("🙂" * 4_095 + "abcde", False),
+    ],
+)
+def test_progress_limit_counts_utf8_bytes_at_the_exact_boundary(text, fits):
+    if fits:
+        assert validate_progress_text(text) == text
+    else:
+        with pytest.raises(TooLarge, match="16 KiB"):
+            validate_progress_text(text)
+
+
+@pytest.mark.parametrize("value", [None, 1, b"bytes", ["list"]])
+def test_progress_text_must_be_a_string(value):
+    with pytest.raises(InvalidInput, match="Markdown text"):
+        validate_progress_text(value)
+
+
+def test_progress_text_rejects_lone_surrogates_instead_of_cutting_them():
+    with pytest.raises(InvalidInput, match="valid Unicode"):
+        validate_progress_text("before \ud800 after")
 
 
 def test_progress_text_rejects_unencodable_unicode():
     with pytest.raises(CorruptData):
         validate_progress({"version": 1, "revision": 0, "updated_at": None, "progress": "\ud800"})
+
+
+def test_progress_schema_accepts_aware_timestamps_and_returns_a_fresh_exact_record():
+    value = {"version": 1, "revision": 4, "updated_at": "2026-10-20T12:00:00Z", "progress": "note"}
+
+    validated = validate_progress(value)
+
+    assert validated == value
+    assert validated is not value
+
+
+def test_progress_context_json_is_compact_unescaped_and_empty_for_empty_notes():
+    record = {**empty_progress(), "revision": 3, "updated_at": "2026-10-20T12:00:00+00:00"}
+
+    assert progress_context_json(record) == ""
+    assert progress_context_json({**record, "progress": 'Ünïcode "quoted"\n'}) == (
+        '{"progress":"Ünïcode \\"quoted\\"\\n"}'
+    )
+    with pytest.raises(CorruptData):
+        progress_context_json({**record, "extra": True})
 
 
 def test_read_defaults_without_creating_progress_files(tmp_path):
@@ -257,6 +321,142 @@ def test_progress_files_reject_symlinks(tmp_path):
 
     with pytest.raises(Forbidden):
         progress_store.read(topic_id)
+
+
+@pytest.mark.parametrize("name", ["progress.json", ".topic-progress.lock"])
+def test_cache_and_lock_symlinks_are_refused_without_following_them(tmp_path, name):
+    store, topic_id = _topic(tmp_path)
+    target = tmp_path / "outside-target"
+    target.write_bytes(b"outside")
+    (store.topic(topic_id) / name).symlink_to(target)
+
+    with pytest.raises(Forbidden):
+        TopicProgressStore(store).read(topic_id)
+    with pytest.raises(Forbidden):
+        TopicProgressStore(store).save(topic_id, progress="refused", expected_revision=0)
+    assert target.read_bytes() == b"outside"
+    assert not (store.topic(topic_id) / "progress.md").exists()
+
+
+def test_lock_path_that_is_not_a_regular_file_is_refused(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    (store.topic(topic_id) / ".topic-progress.lock").mkdir()
+
+    with pytest.raises(Forbidden):
+        TopicProgressStore(store).read(topic_id)
+
+
+@pytest.mark.parametrize("topic_id", ["../escape", "Upper", "", "a/b", ".hidden"])
+def test_unsafe_topic_ids_are_refused_before_any_file_access(tmp_path, topic_id):
+    store, _topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+
+    with pytest.raises(InvalidInput, match="Invalid ID"):
+        progress_store.read(topic_id)
+    with pytest.raises(InvalidInput, match="Invalid ID"):
+        progress_store.save(topic_id, progress="x", expected_revision=0)
+    assert not list(tmp_path.rglob(".topic-progress.lock"))
+
+
+def test_missing_and_archived_topics_are_not_found_and_get_no_progress_files(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    with pytest.raises(NotFound):
+        progress_store.read("missing-topic")
+    assert not (store.root / "missing-topic").exists()
+
+    metadata = read_json(store.topic(topic_id) / "topic.json")
+    write_json(store.root / topic_id / "topic.json", {**metadata, "archived": True})
+    with pytest.raises(NotFound):
+        progress_store.save(topic_id, progress="x", expected_revision=0)
+    assert not (store.root / topic_id / "progress.md").exists()
+
+
+@pytest.mark.parametrize("expected_revision", [-1, True, 1.0, "0", None])
+def test_save_rejects_non_integer_or_negative_expected_revision_before_locking(tmp_path, expected_revision):
+    store, topic_id = _topic(tmp_path)
+
+    with pytest.raises(InvalidInput, match="expected_revision"):
+        TopicProgressStore(store).save(topic_id, progress="x", expected_revision=expected_revision)
+    assert not (store.topic(topic_id) / ".topic-progress.lock").exists()
+    assert not (store.topic(topic_id) / "progress.md").exists()
+
+
+def test_oversized_or_non_text_save_is_refused_without_touching_any_file(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    saved = progress_store.save(topic_id, progress="kept", expected_revision=0)
+    topic_path = store.topic(topic_id)
+    before = {
+        name: (topic_path / name).read_bytes() for name in ("progress.md", "progress.json", ".topic-progress.lock")
+    }
+
+    with pytest.raises(TooLarge):
+        progress_store.save(topic_id, progress="a" * 16_385, expected_revision=1)
+    with pytest.raises(InvalidInput):
+        progress_store.save(topic_id, progress="\udfff", expected_revision=1)
+
+    assert {name: (topic_path / name).read_bytes() for name in before} == before
+    assert (
+        progress_store.save(topic_id, progress="a" * 16_384, expected_revision=1)["revision"] == saved["revision"] + 1
+    )
+
+
+def test_invalid_utf8_markdown_fails_visibly_without_repairing_either_file(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    progress_store.save(topic_id, progress="valid", expected_revision=0)
+    topic_path = store.topic(topic_id)
+    (topic_path / "progress.md").write_bytes(b"\xff\xfe not utf-8")
+    cache = (topic_path / "progress.json").read_bytes()
+
+    with pytest.raises(CorruptData, match="not valid UTF-8"):
+        progress_store.read(topic_id)
+    with pytest.raises(CorruptData, match="not valid UTF-8"):
+        progress_store.save(topic_id, progress="refused", expected_revision=1)
+    assert (topic_path / "progress.md").read_bytes() == b"\xff\xfe not utf-8"
+    assert (topic_path / "progress.json").read_bytes() == cache
+
+
+def test_externally_oversized_markdown_is_refused_and_never_cut(tmp_path):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    progress_store.save(topic_id, progress="valid", expected_revision=0)
+    topic_path = store.topic(topic_id)
+    oversized = "x" * 16_385
+    (topic_path / "progress.md").write_text(oversized, encoding="utf-8")
+    cache = (topic_path / "progress.json").read_bytes()
+
+    with pytest.raises(TooLarge, match="16 KiB"):
+        progress_store.read(topic_id)
+    assert (topic_path / "progress.md").read_text(encoding="utf-8") == oversized
+    assert (topic_path / "progress.json").read_bytes() == cache
+
+
+@pytest.mark.parametrize(
+    "cache",
+    [
+        b"[]",
+        b"null",
+        b'{"version":1,"revision":1,"updated_at":null}',
+        b'{"version":1,"revision":1,"updated_at":"2026-10-20T12:00:00","progress":"valid"}',
+        b'{"version":2,"revision":1,"updated_at":null,"progress":"valid"}',
+        b"\xff",
+    ],
+)
+def test_wrong_shape_cache_is_corrupt_never_silently_empty_or_rebuilt(tmp_path, cache):
+    store, topic_id = _topic(tmp_path)
+    progress_store = TopicProgressStore(store)
+    progress_store.save(topic_id, progress="valid", expected_revision=0)
+    topic_path = store.topic(topic_id)
+    (topic_path / "progress.json").write_bytes(cache)
+
+    with pytest.raises(CorruptData):
+        progress_store.read(topic_id)
+    with pytest.raises(CorruptData):
+        progress_store.save(topic_id, progress="refused", expected_revision=1)
+    assert (topic_path / "progress.json").read_bytes() == cache
+    assert (topic_path / "progress.md").read_text(encoding="utf-8") == "valid"
 
 
 def test_two_processes_cannot_save_the_same_revision(tmp_path):
