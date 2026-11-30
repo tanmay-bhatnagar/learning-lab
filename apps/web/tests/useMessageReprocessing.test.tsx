@@ -1,11 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { Model, Message, Settings } from '../src/api/types';
 import type { TopicSession } from '../src/hooks/useTopicSession';
 import { useActivity } from '../src/hooks/useActivity';
 import { useMessageReprocessing } from '../src/hooks/useMessageReprocessing';
 import type { MessageReprocessDraft } from '../src/components/MessageReprocessEditor';
 import { installFakeApi } from './fakeApi';
+import { activityLedger, jsonResponse, ndjsonResponse, stubFetch, useLedgerActivity } from './hookHarness';
 
 const questionId = '22222222-2222-4222-8222-222222222222';
 const activePathId = '11111111-1111-4111-8111-111111111111';
@@ -315,46 +316,205 @@ test('a topic or conversation switch does not refresh the old regeneration histo
   expect(activityApi.end).toHaveBeenCalledOnce();
 });
 
-test('legacy histories and imported or hidden targets cannot start regeneration', async () => {
-  installFakeApi();
-  const originalFetch = globalThis.fetch;
-  const fetchSpy = vi.fn(originalFetch);
-  vi.stubGlobal('fetch', fetchSpy);
-  const imported = {
-    ...question,
-    summary_import: {
-      schema_version: 1 as const,
-      import_id: 'b'.repeat(64),
-      file_id: 'paper-id',
-      revision: 'c'.repeat(64),
-      section_id: 'section-1',
-      summary_id: 'summary-1',
-      section_title: 'Imported summary',
-      model: 'model-a',
-      summary_created_at: '2026-01-01T00:00:00Z',
-      imported_at: '2026-01-01T00:00:00Z',
-      sources: [],
+const importedQuestion = {
+  ...question,
+  summary_import: {
+    schema_version: 1 as const,
+    import_id: 'b'.repeat(64),
+    file_id: 'paper-id',
+    revision: 'c'.repeat(64),
+    section_id: 'section-1',
+    summary_id: 'summary-1',
+    section_title: 'Imported summary',
+    model: 'model-a',
+    summary_created_at: '2026-01-01T00:00:00Z',
+    imported_at: '2026-01-01T00:00:00Z',
+    sources: [],
+  },
+};
+
+type HookArgs = {
+  topic: string;
+  conversation: string;
+  session: TopicSession;
+  models: Model[];
+};
+
+function renderReprocessing(initial: Partial<HookArgs> = {}) {
+  const ledger = activityLedger();
+  const setError = vi.fn();
+  const session = initial.session ?? makeSession();
+  const view = renderHook(
+    (args: HookArgs) => {
+      const activity = useLedgerActivity(ledger);
+      return useMessageReprocessing(
+        args.topic,
+        args.conversation,
+        settings,
+        args.models,
+        {},
+        activity.activity,
+        args.session,
+        setError,
+        activity,
+      );
     },
-  };
-  const session = makeSession({ versioning: null, messages: [imported] });
-  const { result } = renderHook(() => {
-    const activity = useActivity();
-    return useMessageReprocessing(
-      'topic-a',
-      'default',
-      settings,
-      [model],
-      {},
-      activity.activity,
-      session,
-      vi.fn(),
-      activity,
-    );
+    { initialProps: { topic: 'topic-a', conversation: 'default', models: [model], ...initial, session } },
+  );
+  return { ...view, ledger, setError, session };
+}
+
+const isReprocess = (call: { path: string }) => call.path.endsWith('/reprocess');
+
+describe('useMessageReprocessing guards', () => {
+  test.each<[string, Partial<HookArgs>, MessageReprocessDraft]>([
+    ['a legacy history without versioning', { session: makeSession({ versioning: null }) }, draft],
+    ['an imported summary target', { session: makeSession({ messages: [importedQuestion] }) }, draft],
+    [
+      'a target off the active path',
+      {
+        session: makeSession({
+          versioning: {
+            session_revision: revision,
+            active_path_id: activePathId,
+            paths: [{ id: activePathId, message_ids: [] }],
+            versions: [],
+          },
+        }),
+      },
+      draft,
+    ],
+    ['a topic that is not ready', { session: makeSession({ topicReady: false }) }, draft],
+    ['no installed model', { models: [] }, draft],
+    ['a blank question', {}, { ...draft, question: '   ' }],
+  ])('%s cannot start regeneration', async (_name, initial, attempt) => {
+    const { calls } = stubFetch(() => jsonResponse({}));
+    const { result, ledger } = renderReprocessing(initial);
+
+    let started!: boolean;
+    await act(async () => {
+      started = await result.current.generate(questionId, attempt);
+    });
+
+    expect(started).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(result.current.isGenerating).toBe(false);
+    expect(ledger.ends).toBe(0);
   });
 
-  await act(async () => result.current.generate(questionId, draft));
+  test('a busy workspace cannot start regeneration', async () => {
+    const { calls } = stubFetch(() => jsonResponse({}));
+    const activityApi = { begin: vi.fn(() => false), end: vi.fn() };
+    const { result } = renderHook(() =>
+      useMessageReprocessing(
+        'topic-a',
+        'default',
+        settings,
+        [model],
+        {},
+        'uploading',
+        makeSession(),
+        vi.fn(),
+        activityApi,
+      ),
+    );
 
-  expect(fetchSpy).not.toHaveBeenCalled();
-  expect(result.current.isGenerating).toBe(false);
-  expect(session.refreshCanonicalHistory).not.toHaveBeenCalled();
+    await act(async () => {
+      await expect(result.current.generate(questionId, draft)).resolves.toBe(false);
+    });
+
+    expect(activityApi.begin).toHaveBeenCalledWith('send');
+    expect(calls).toHaveLength(0);
+    expect(activityApi.end).not.toHaveBeenCalled();
+  });
+
+  test('a same-tick second regeneration is refused', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, ledger } = renderReprocessing();
+
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = result.current.generate(questionId, draft);
+      second = result.current.generate(questionId, draft);
+    });
+    await expect(second).resolves.toBe(false);
+    await act(async () => {
+      stream.send(makeDoneEvent());
+      stream.close();
+    });
+
+    await expect(first).resolves.toBe(true);
+    expect(calls.filter(isReprocess)).toHaveLength(1);
+    expect(ledger).toEqual({ begun: ['send'], ends: 1 });
+  });
+});
+
+describe('useMessageReprocessing outcomes', () => {
+  test('a refusal reports the server detail, reconciles history and returns false', async () => {
+    stubFetch(() => jsonResponse({ detail: 'Conversation history changed. Reload it first.' }, 409));
+    const { result, setError, session, ledger } = renderReprocessing();
+
+    let completed!: boolean;
+    await act(async () => {
+      completed = await result.current.generate(questionId, draft);
+    });
+
+    expect(completed).toBe(false);
+    expect(setError).toHaveBeenCalledWith('Conversation history changed. Reload it first.');
+    expect(session.refreshCanonicalHistory).toHaveBeenCalledOnce();
+    expect(result.current).toMatchObject({ isGenerating: false, events: [], candidateQuestionId: '' });
+    expect(ledger.ends).toBe(1);
+  });
+
+  test('a failed history refresh after completion returns false and keeps the candidate visible', async () => {
+    const stream = ndjsonResponse();
+    stubFetch(() => stream.response);
+    const session = makeSession({ refreshCanonicalHistory: vi.fn(async () => false) });
+    const { result } = renderReprocessing({ session });
+
+    let generation!: Promise<boolean>;
+    act(() => {
+      generation = result.current.generate(questionId, draft);
+    });
+    await act(async () => {
+      stream.send({ type: 'token', text: 'Candidate answer' });
+      stream.send(makeDoneEvent());
+      stream.close();
+    });
+
+    await expect(generation).resolves.toBe(false);
+    expect(result.current.candidateQuestionId).toBe(questionId);
+    expect(result.current.events.map((event) => event.type)).toEqual(['token', 'done']);
+
+    act(() => result.current.clearEvents());
+    expect(result.current).toMatchObject({ events: [], candidateQuestionId: '' });
+  });
+
+  test('events that arrive after a conversation switch are not shown, and no error is reported', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, rerender, setError, session, ledger } = renderReprocessing();
+    let generation!: Promise<boolean>;
+    act(() => {
+      generation = result.current.generate(questionId, draft);
+    });
+    await act(async () => stream.send({ type: 'token', text: 'Old conversation ' }));
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+
+    rerender({ topic: 'topic-a', conversation: 'other', session, models: [model] });
+    expect(calls[0].signal?.aborted).toBe(true);
+    expect(result.current).toMatchObject({ events: [], isGenerating: false, candidateQuestionId: null });
+    await act(async () => {
+      stream.send({ type: 'token', text: 'late text' });
+      stream.send({ type: 'error', message: 'Old conversation failed.' });
+      await generation;
+    });
+
+    expect(result.current.events).toEqual([]);
+    expect(setError).not.toHaveBeenCalled();
+    expect(session.refreshCanonicalHistory).not.toHaveBeenCalled();
+    expect(ledger.ends).toBe(1);
+  });
 });
