@@ -28,7 +28,7 @@ export function FileRow({ file, selected, busy, topicReady, onToggle, onInspect 
         <strong>{file.name}</strong>
         <span>{fileMeta(file)}</span>
         {file.extraction_diagnostics && (
-          <p className={`extraction-diagnostic ${file.extraction_diagnostics.status}`} role="status">
+          <div className={`extraction-diagnostic ${file.extraction_diagnostics.status}`} role="status">
             <strong>Extraction: {file.extraction_diagnostics.status.replace('_', ' ')}.</strong>{' '}
             {file.extraction_diagnostics.note}
             {file.extraction_diagnostics.findings.length > 0 && (
@@ -38,7 +38,7 @@ export function FileRow({ file, selected, busy, topicReady, onToggle, onInspect 
                 ))}
               </ul>
             )}
-          </p>
+          </div>
         )}
         {showLegacyUnassessedWarning(file) && (
           <p className="field-error" role="status">
