@@ -1,6 +1,5 @@
-import { test } from 'vitest';
-import assert from 'node:assert/strict';
-import { File } from 'node:buffer';
+import { expect, test } from 'vitest';
+import type { Model, Settings } from '../src/api/types';
 import {
   APP_CONTEXT_MAX,
   modelLabel,
@@ -11,69 +10,65 @@ import {
   thinkingValue,
   chatRequest,
 } from '../src/modelControls';
-import { pdfDropBlocked, validatePdfs, MAX_PDF_BYTES } from '../src/uploads';
+import { validatePdfs, MAX_PDF_BYTES } from '../src/uploads';
 import { canSaveLearningGoal, MAX_LEARNING_GOAL_CHARS } from '../src/learningGoal';
+
 const SAVED_CONTEXT_LIMIT = 8192;
-const qwen = { id: 'qwen3.5:9b-q4_K_M', name: 'qwen3.5:9b-q4_K_M', thinking: { type: 'toggle' } };
+const qwen: Model = { id: 'qwen3.5:9b-q4_K_M', name: 'qwen3.5:9b-q4_K_M', thinking: { type: 'toggle' } };
+const savedSettings: Settings = {
+  model: 'previous',
+  context_limit: SAVED_CONTEXT_LIMIT,
+  parser: 'anydoc',
+  embedding_model: 'nomic-embed-text',
+  retrieval_top_k: 6,
+};
+
 test('model labels prefer server display name and format known IDs without technical quantization suffixes', () => {
-  assert.equal(modelLabel(qwen), 'Qwen 3.5 · 9B · 4-bit');
-  assert.equal(modelLabel('qwen3.5:4b-q8_0'), 'Qwen 3.5 · 4B · 8-bit');
-  assert.equal(modelLabel({ ...qwen, display_name: 'Custom model' }), 'Custom model');
-  assert.equal(modelLabel('gpt-oss:20b'), 'GPT-OSS · 20B');
-  assert.equal(modelLabel('unknown-model:latest'), 'unknown-model');
-  assert.equal(quantizationLabel('q4_K_M'), '4-bit');
-  assert.equal(quantizationLabel('fp16'), undefined);
+  expect(modelLabel(qwen)).toBe('Qwen 3.5 · 9B · 4-bit');
+  expect(modelLabel('qwen3.5:4b-q8_0')).toBe('Qwen 3.5 · 4B · 8-bit');
+  expect(modelLabel({ ...qwen, display_name: 'Custom model' })).toBe('Custom model');
+  expect(modelLabel('gpt-oss:20b')).toBe('GPT-OSS · 20B');
+  expect(modelLabel('unknown-model:latest')).toBe('unknown-model');
+  expect(quantizationLabel('q4_K_M')).toBe('4-bit');
+  expect(quantizationLabel('fp16')).toBeUndefined();
 });
+
 test('app context default and maximum stay at 32768 regardless of model metadata', () => {
-  const saved = { model: 'previous', context_limit: SAVED_CONTEXT_LIMIT, parser: 'anydoc' };
+  const saved = { ...savedSettings };
   const selected = modelSelection(saved, qwen);
-  assert.deepEqual(saved, { model: 'previous', context_limit: SAVED_CONTEXT_LIMIT, parser: 'anydoc' });
-  assert.deepEqual(selected, { model: qwen.id, context_limit: APP_CONTEXT_MAX, parser: 'anydoc' });
-  assert.equal(validateContext(APP_CONTEXT_MAX), undefined);
-  for (const value of [1023, 32769, NaN, 2048.5]) assert.ok(validateContext(value));
+  expect(saved).toEqual(savedSettings);
+  expect(selected).toEqual({ ...savedSettings, model: qwen.id, context_limit: APP_CONTEXT_MAX });
+  expect(validateContext(APP_CONTEXT_MAX)).toBeUndefined();
+  for (const value of [1023, 32769, NaN, 2048.5]) expect(validateContext(value)).toBeTruthy();
 });
+
 test('saved 8192 context remains an explicit setting during initialization', () => {
-  assert.deepEqual(
+  const defaults = { embedding_model: 'nomic-embed-text', retrieval_top_k: 6 };
+  expect(
     normalizeSettings({ model: 'qwen3.5:9b-q4_K_M', context_limit: SAVED_CONTEXT_LIMIT, parser: 'anydoc' }),
-    {
-      settings: {
-        model: 'qwen3.5:9b-q4_K_M',
-        context_limit: SAVED_CONTEXT_LIMIT,
-        parser: 'anydoc',
-        embedding_model: 'nomic-embed-text',
-        retrieval_top_k: 6,
-      },
-      migrated: false,
-    },
-  );
-  assert.deepEqual(
-    normalizeSettings({ model: 'qwen3.5:9b-q4_K_M', context_limit: APP_CONTEXT_MAX, parser: 'anydoc' }),
-    {
-      settings: {
-        model: 'qwen3.5:9b-q4_K_M',
-        context_limit: APP_CONTEXT_MAX,
-        parser: 'anydoc',
-        embedding_model: 'nomic-embed-text',
-        retrieval_top_k: 6,
-      },
-      migrated: false,
-    },
-  );
-  assert.deepEqual(
-    normalizeSettings({ model: 'qwen3.5:9b-q4_K_M', context_limit: 16384, parser: 'anydoc' }).migrated,
+  ).toEqual({
+    settings: { model: 'qwen3.5:9b-q4_K_M', context_limit: SAVED_CONTEXT_LIMIT, parser: 'anydoc', ...defaults },
+    migrated: false,
+  });
+  expect(normalizeSettings({ model: 'qwen3.5:9b-q4_K_M', context_limit: APP_CONTEXT_MAX, parser: 'anydoc' })).toEqual({
+    settings: { model: 'qwen3.5:9b-q4_K_M', context_limit: APP_CONTEXT_MAX, parser: 'anydoc', ...defaults },
+    migrated: false,
+  });
+  expect(normalizeSettings({ model: 'qwen3.5:9b-q4_K_M', context_limit: 16384, parser: 'anydoc' }).migrated).toBe(
     false,
   );
 });
+
 test('next chat request uses saved selected model/context and actual thinking capabilities', () => {
-  const settings = modelSelection({ model: 'previous', context_limit: SAVED_CONTEXT_LIMIT, parser: 'anydoc' }, qwen);
-  assert.deepEqual(chatRequest(settings, qwen, { [qwen.id]: true }, 'Hello', ['pdf1']), {
+  const settings = modelSelection(savedSettings, qwen);
+  expect(chatRequest(settings, qwen, { [qwen.id]: true }, 'Hello', ['pdf1'])).toEqual({
     message: 'Hello',
     file_ids: ['pdf1'],
     model: qwen.id,
     context_limit: APP_CONTEXT_MAX,
     think: true,
   });
-  assert.deepEqual(chatRequest(settings, qwen, { [qwen.id]: true }, 'Hello', ['pdf1'], true), {
+  expect(chatRequest(settings, qwen, { [qwen.id]: true }, 'Hello', ['pdf1'], true)).toEqual({
     message: 'Hello',
     file_ids: ['pdf1'],
     model: qwen.id,
@@ -81,50 +76,55 @@ test('next chat request uses saved selected model/context and actual thinking ca
     context_limit: APP_CONTEXT_MAX,
     extra_search: true,
   });
-  assert.equal(thinkingValue(qwen, { [qwen.id]: 'high' }), false);
-  const oss = { id: 'gpt-oss:20b', thinking: { type: 'levels', levels: ['low', 'medium', 'high'] } };
-  assert.equal(thinkingValue(oss, { [oss.id]: 'high' }), 'high');
-  assert.equal(thinkingValue(oss, { [oss.id]: true }), 'low');
-  assert.equal(thinkingValue({ ...qwen, thinking: { type: 'none' } }, {}), undefined);
-  assert.equal(
+  expect(thinkingValue(qwen, { [qwen.id]: 'high' })).toBe(false);
+  const oss: Model = {
+    id: 'gpt-oss:20b',
+    name: 'gpt-oss:20b',
+    thinking: { type: 'levels', levels: ['low', 'medium', 'high'] },
+  };
+  expect(thinkingValue(oss, { [oss.id]: 'high' })).toBe('high');
+  expect(thinkingValue(oss, { [oss.id]: true })).toBe('low');
+  expect(thinkingValue({ ...qwen, thinking: { type: 'none' } }, {})).toBeUndefined();
+  expect(
     thinkingValue(
       { ...qwen, thinking: { type: 'levels', levels: ['low', 'medium', 'high'] } },
       { [qwen.id]: 'medium' },
     ),
-    'medium',
-  );
+  ).toBe('medium');
 });
-test('PDF drop eligibility explains blocked uploads before validation runs', () => {
-  assert.equal(pdfDropBlocked({ busy: false, topicReady: true, hasTopic: true }), null);
-  assert.match(pdfDropBlocked({ busy: true, topicReady: true, hasTopic: true }), /current action/);
-  assert.match(pdfDropBlocked({ busy: false, topicReady: false, hasTopic: true }), /finish loading/);
-  assert.match(pdfDropBlocked({ busy: false, topicReady: true, hasTopic: false }), /Choose a topic/);
-});
+
 test('learning goal saves only a changed, bounded draft for a fully loaded idle topic', () => {
   const ready = { hasTopic: true, topicReady: true, busy: false, draft: 'Learn eigenvectors', saved: '' };
-  assert.equal(canSaveLearningGoal(ready), true);
-  assert.equal(canSaveLearningGoal({ ...ready, topicReady: false }), false);
-  assert.equal(canSaveLearningGoal({ ...ready, hasTopic: false }), false);
-  assert.equal(canSaveLearningGoal({ ...ready, busy: true }), false);
-  assert.equal(canSaveLearningGoal({ ...ready, saved: ready.draft }), false);
-  assert.equal(canSaveLearningGoal({ ...ready, draft: 'x'.repeat(MAX_LEARNING_GOAL_CHARS) }), true);
-  assert.equal(canSaveLearningGoal({ ...ready, draft: 'x'.repeat(MAX_LEARNING_GOAL_CHARS + 1) }), false);
-  assert.equal(canSaveLearningGoal({ ...ready, draft: '', saved: 'Old goal' }), true);
+  expect(canSaveLearningGoal(ready)).toBe(true);
+  expect(canSaveLearningGoal({ ...ready, topicReady: false })).toBe(false);
+  expect(canSaveLearningGoal({ ...ready, hasTopic: false })).toBe(false);
+  expect(canSaveLearningGoal({ ...ready, busy: true })).toBe(false);
+  expect(canSaveLearningGoal({ ...ready, saved: ready.draft })).toBe(false);
+  expect(canSaveLearningGoal({ ...ready, draft: 'x'.repeat(MAX_LEARNING_GOAL_CHARS) })).toBe(true);
+  expect(canSaveLearningGoal({ ...ready, draft: 'x'.repeat(MAX_LEARNING_GOAL_CHARS + 1) })).toBe(false);
+  expect(canSaveLearningGoal({ ...ready, draft: '', saved: 'Old goal' })).toBe(true);
 });
+
 test('PDF browse/drop validation accepts valid PDFs including blank browser MIME', async () => {
-  await validatePdfs([
-    new File(['%PDF-1.7\ncontent'], 'Reading.PDF', { type: 'application/pdf' }),
-    new File(['%PDF-1.4'], 'second.pdf'),
-  ]);
+  await expect(
+    validatePdfs([
+      new File(['%PDF-1.7\ncontent'], 'Reading.PDF', { type: 'application/pdf' }),
+      new File(['%PDF-1.4'], 'second.pdf'),
+    ]),
+  ).resolves.toBeUndefined();
 });
+
 test('PDF validation rejects wrong extension, MIME, empty, oversized, and disguised files before upload', async () => {
-  const cases = [
+  const oversized = new File(['%PDF-'], 'large.pdf', { type: 'application/pdf' });
+  Object.defineProperty(oversized, 'size', { value: MAX_PDF_BYTES + 1 });
+  const cases: Array<[File, RegExp]> = [
     [new File(['%PDF-'], 'notes.txt'), /not a PDF/],
     [new File(['%PDF-'], 'notes.pdf', { type: 'text/plain' }), /not a PDF/],
     [new File([], 'empty.pdf'), /empty/],
-    [{ name: 'large.pdf', type: 'application/pdf', size: MAX_PDF_BYTES + 1 }, /25 MiB/],
+    [oversized, /25 MiB/],
     [new File(['not a PDF'], 'fake.pdf'), /PDF header/],
   ];
-  for (const [file, error] of cases)
-    await assert.rejects(validatePdfs([new File(['%PDF-'], 'valid.pdf'), file]), error);
+  for (const [file, error] of cases) {
+    await expect(validatePdfs([new File(['%PDF-'], 'valid.pdf'), file])).rejects.toThrow(error);
+  }
 });

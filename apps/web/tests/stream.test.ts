@@ -1,7 +1,8 @@
-import { test } from 'vitest';
-import assert from 'node:assert/strict';
+import { expect, test, vi } from 'vitest';
 import { stream } from '../src/api/client';
-function response(chunks) {
+import type { StreamEvent } from '../src/api/types';
+
+function response(chunks: string[]): Response {
   const encoder = new TextEncoder();
   return new Response(
     new ReadableStream({
@@ -12,50 +13,57 @@ function response(chunks) {
     }),
   );
 }
-test('NDJSON handles split records, blank lines, thinking, and final record without newline', async () => {
-  globalThis.fetch = async () =>
-    response([
-      '{"type":"thinking","te',
-      'xt":"consider"}\n\n{"type":"token","text":"answer"}\n',
-      '{"type":"done","context":{"used":123,"limit":8192}}',
-    ]);
-  const events = [];
-  await stream('/chat', {}, new AbortController().signal, (e) => events.push(e));
-  assert.deepEqual(
-    events.map((e) => e.type),
-    ['thinking', 'token', 'done'],
+
+async function collect(chunks: string[]): Promise<StreamEvent[]> {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response(chunks)),
   );
-  assert.equal(events[2].context.used, 123);
+  const events: StreamEvent[] = [];
+  await stream('/chat', {}, new AbortController().signal, (event) => events.push(event));
+  return events;
+}
+
+test('NDJSON handles split records, blank lines, thinking, and final record without newline', async () => {
+  const events = await collect([
+    '{"type":"thinking","te',
+    'xt":"consider"}\n\n{"type":"token","text":"answer"}\n',
+    '{"type":"done","context":{"used":123,"limit":8192}}',
+  ]);
+  expect(events).toEqual([
+    { type: 'thinking', text: 'consider' },
+    { type: 'token', text: 'answer' },
+    { type: 'done', context: { used: 123, limit: 8192 } },
+  ]);
 });
+
 test('premature EOF is an error and preserves delivered tokens', async () => {
-  globalThis.fetch = async () => response(['{"type":"token","text":"partial"}\n']);
-  const events = [];
-  await assert.rejects(
-    stream('/chat', {}, new AbortController().signal, (e) => events.push(e)),
+  const events: StreamEvent[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response(['{"type":"token","text":"partial"}\n'])),
+  );
+  await expect(stream('/chat', {}, new AbortController().signal, (event) => events.push(event))).rejects.toThrow(
     /before the response completed/,
   );
-  assert.equal(events[0].text, 'partial');
+  expect(events).toEqual([{ type: 'token', text: 'partial' }]);
 });
+
 test('server stream errors surface the actual message', async () => {
-  globalThis.fetch = async () => response(['{"type":"error","message":"Model unavailable"}\n']);
-  await assert.rejects(
-    stream('/chat', {}, new AbortController().signal, () => {}),
-    /Model unavailable/,
-  );
+  await expect(collect(['{"type":"error","message":"Model unavailable"}\n'])).rejects.toThrow('Model unavailable');
 });
+
 test('HTTP errors surface API detail', async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Topic missing' }), { status: 404 });
-  await assert.rejects(
-    stream('/chat', {}, new AbortController().signal, () => {}),
-    /Topic missing/,
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ detail: 'Topic missing' }), { status: 404 })),
   );
+  await expect(stream('/chat', {}, new AbortController().signal, () => {})).rejects.toThrow('Topic missing');
 });
+
 test('done event preserves actual model metadata for assistant attribution', async () => {
-  globalThis.fetch = async () =>
-    response([
-      '{"type":"token","text":"answer"}\n{"type":"done","model":"qwen3.5:9b-q4_K_M","context":{"limit":32768}}',
-    ]);
-  const events = [];
-  await stream('/chat', {}, new AbortController().signal, (e) => events.push(e));
-  assert.equal(events.at(-1).model, 'qwen3.5:9b-q4_K_M');
+  const events = await collect([
+    '{"type":"token","text":"answer"}\n{"type":"done","model":"qwen3.5:9b-q4_K_M","context":{"limit":32768}}',
+  ]);
+  expect(events.at(-1)).toEqual({ type: 'done', model: 'qwen3.5:9b-q4_K_M', context: { limit: 32768 } });
 });

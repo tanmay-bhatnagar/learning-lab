@@ -1,6 +1,5 @@
-import { test } from 'vitest';
-import assert from 'node:assert/strict';
-
+import { expect, test } from 'vitest';
+import type { Citation, MessageRetrieval } from '../src/api/types';
 import {
   citationChunkLabel,
   hasSources,
@@ -10,23 +9,33 @@ import {
 } from '../src/citationsHelpers';
 import { originalPdfUrl } from '../src/api/urls';
 
+const citation = (chunk_id: string): Citation => ({
+  chunk_id,
+  file_id: 'f1',
+  file_name: 'paper.pdf',
+  headings: [],
+  pages: [],
+  bboxes: [],
+  assets: [],
+});
+
 test('sources helpers count citations and build button labels', () => {
-  const retrieval = { mode: 'keyword', citations: [{ chunk_id: 'a' }, { chunk_id: 'b' }] };
-  assert.equal(sourcesCount(undefined), 0);
-  assert.equal(sourcesCount(retrieval), 2);
-  assert.equal(hasSources(retrieval), true);
-  assert.equal(hasSources({ mode: 'none', citations: [] }), false);
-  assert.equal(hasSources({ mode: 'fallback', citations: [], warning: 'No matches were available.' }), true);
-  assert.equal(sourcesButtonLabel(3), 'Sources (3)');
+  const retrieval: MessageRetrieval = { mode: 'keyword', citations: [citation('a'), citation('b')] };
+  expect(sourcesCount(undefined)).toBe(0);
+  expect(sourcesCount(retrieval)).toBe(2);
+  expect(hasSources(retrieval)).toBe(true);
+  expect(hasSources({ mode: 'none', citations: [] })).toBe(false);
+  expect(hasSources({ mode: 'fallback', citations: [], warning: 'No matches were available.' })).toBe(true);
+  expect(sourcesButtonLabel(3)).toBe('Sources (3)');
 });
 
 test('citation labels expose mode badges and chunk numbers', () => {
-  assert.equal(modeBadgeLabel('hybrid'), 'Hybrid (keyword + embeddings + RRF)');
-  assert.equal(modeBadgeLabel('none'), 'No retrieval');
-  assert.equal(citationChunkLabel(0), 'Chunk 1');
-  assert.equal(citationChunkLabel(undefined), null);
+  expect(modeBadgeLabel('hybrid')).toBe('Hybrid (keyword + embeddings + RRF)');
+  expect(modeBadgeLabel('none')).toBe('No retrieval');
+  expect(citationChunkLabel(0)).toBe('Chunk 1');
+  expect(citationChunkLabel(undefined)).toBeNull();
 });
 
 test('citation PDF links use the topic-scoped API route and page fragment', () => {
-  assert.equal(originalPdfUrl('quantum', 'paper1', 3), '/api/topics/quantum/files/paper1/original#page=3');
+  expect(originalPdfUrl('quantum', 'paper1', 3)).toBe('/api/topics/quantum/files/paper1/original#page=3');
 });
