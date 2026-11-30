@@ -175,7 +175,9 @@ def _versions(session: Session, visible: list[Message]) -> list[dict[str, object
             "alternatives": [
                 {
                     "message_id": candidate["id"],
-                    "path_id": primary_paths[candidate["id"]],
+                    "path_id": session["active_path_id"]
+                    if candidate["id"] == question["id"]
+                    else primary_paths[candidate["id"]],
                     "status": candidate.get("chat_operation", {}).get("status", "saved"),
                     "selected": candidate["id"] == question["id"],
                 }
