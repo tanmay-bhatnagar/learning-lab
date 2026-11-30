@@ -80,6 +80,9 @@ def test_summary_citation_markers_must_be_present_and_belong_to_supplied_source_
         "A valid source plus zero [S1] [S0].",
         "A valid source plus malformed number [S1] [S01].",
         "A valid source plus nonnumeric marker [S1] [SX].",
+        "Unterminated zero [S0\nthen a valid source [S1].",
+        "Unterminated nonnumeric [SX\r\nthen a valid source [S1].",
+        "Unterminated unknown [S9\nthen a valid source [S1].",
     ):
         try:
             validate_source_markers(output, ["S1", "S2"])
