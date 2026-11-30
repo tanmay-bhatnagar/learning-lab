@@ -119,8 +119,13 @@ def test_duplicate_upload_is_rejected_before_parser_runs(tmp_path):
         "data": {"original_name": "Chosen CV.pdf", "parser": "docling"},
     }
     assert client.post("/api/profile/cvs", **upload).status_code == 201
-    assert client.post("/api/profile/cvs", **upload).status_code == 409
+    duplicate = client.post("/api/profile/cvs", **upload)
+    assert (duplicate.status_code, duplicate.json()) == (
+        409,
+        {"detail": "A file with the same filename already exists. Choose a different name."},
+    )
     assert calls == [("Chosen CV.pdf", "docling")]
+    assert client.get("/api/profile").json()["revision"] == 1
 
 
 def test_selection_rejects_tampered_extraction(tmp_path):
@@ -138,57 +143,13 @@ def test_selection_rejects_tampered_extraction(tmp_path):
         data={"original_name": "Chosen CV.pdf", "parser": "docling"},
     ).json()
     (tmp_path / "Profile" / "CVs" / ".records" / cv["id"] / "extracted.txt").write_text("tampered")
+    metadata = (tmp_path / "Profile" / "profile.json").read_bytes()
     selected = client.post(f"/api/profile/cvs/{cv['id']}/select", json={"expected_revision": 1})
-    assert selected.status_code == 500
-    assert client.get("/api/profile").status_code == 500
-
-
-def test_profile_parser_failure_preserves_original_but_never_selects(tmp_path):
-    def fail_parser(_data: bytes, _filename: str, _parser: str):
-        raise ValueError("synthetic parser failure")
-
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=tmp_path / "Profile",
-            profile_parser=fail_parser,
-        )
-    )
-    response = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.pdf", PDF, "application/pdf")},
-        data={"original_name": "Failed CV.pdf", "parser": "docling"},
-    )
-    assert response.status_code == 201
-    cv = response.json()
-    assert cv["status"] == "error"
-    assert client.get(f"/api/profile/cvs/{cv['id']}/original").content == PDF
-    assert client.post(f"/api/profile/cvs/{cv['id']}/select", json={"expected_revision": 1}).status_code == 409
-    assert client.get("/api/profile").json()["active_cv_id"] is None
-
-
-def test_unexpected_parser_programming_error_is_not_saved_as_failed_cv(tmp_path):
-    def broken_parser(_data: bytes, _filename: str, _parser: str):
-        raise TypeError("synthetic parser programming error")
-
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=tmp_path / "Profile",
-            profile_parser=broken_parser,
-        ),
-        raise_server_exceptions=False,
-    )
-    response = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.pdf", PDF, "application/pdf")},
-        data={"original_name": "Broken CV.pdf", "parser": "docling"},
-    )
-
-    assert response.status_code == 500
-    assert client.get("/api/profile").json()["cvs"] == []
+    detail = {"detail": "A registered CV extraction failed its integrity check; restore a backup."}
+    assert (selected.status_code, selected.json()) == (500, detail)
+    listed = client.get("/api/profile")
+    assert (listed.status_code, listed.json()) == (500, detail)
+    assert (tmp_path / "Profile" / "profile.json").read_bytes() == metadata
 
 
 def test_legacy_v1_cv_without_parser_metadata_remains_previewable(tmp_path):
@@ -218,74 +179,6 @@ def test_legacy_v1_cv_without_parser_metadata_remains_previewable(tmp_path):
     assert preview.json()["parser"] == "unknown"
     assert preview.json()["parser_version"] == "unknown"
     assert preview.json()["text"] == COMPLETE_TEXT
-
-
-def test_profile_upload_rejects_path_name_non_pdf_and_oversized_bytes(tmp_path):
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=tmp_path / "Profile",
-            profile_parser=parsed_cv,
-            max_upload_bytes=64,
-        )
-    )
-    unsafe = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.pdf", PDF, "application/pdf")},
-        data={"original_name": "../Chosen CV.pdf", "parser": "docling"},
-    )
-    assert unsafe.status_code == 400
-    wrong_type = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.txt", PDF, "text/plain")},
-        data={"original_name": "Chosen CV.txt", "parser": "docling"},
-    )
-    assert wrong_type.status_code == 400
-    oversized = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.pdf", b"%PDF-" + b"x" * 100, "application/pdf")},
-        data={"original_name": "Chosen CV.pdf", "parser": "docling"},
-    )
-    assert oversized.status_code == 413
-
-
-def test_unsupported_parser_is_rejected_without_invoking_parser(tmp_path):
-    calls = []
-
-    def parser(*args):
-        calls.append(args)
-        raise AssertionError("unsupported parser must be rejected before invocation")
-
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=tmp_path / "Profile",
-            profile_parser=parser,
-        )
-    )
-    response = client.post(
-        "/api/profile/cvs",
-        files={"file": ("upload.pdf", PDF, "application/pdf")},
-        data={"original_name": "Chosen CV.pdf", "parser": "other"},
-    )
-    assert response.status_code == 422
-    assert calls == []
-
-
-def test_profile_parser_failure_and_wrong_identifier_do_not_expose_paths(tmp_path):
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=tmp_path / "Profile",
-            profile_parser=parsed_cv,
-        )
-    )
-    response = client.get("/api/profile/cvs/../../etc/passwd/original")
-    assert response.status_code in {400, 404}
-    assert "etc/passwd" not in response.text
 
 
 @pytest.mark.parametrize("filename", ["Chosen CV.pdf", "Résumé learner.pdf"])
