@@ -60,8 +60,8 @@ def done_event(model: str | None = "fake", **context: object) -> dict[str, objec
 class ScriptedModel:
     """Production-signature model gateway that replays one provider event script per call.
 
-    ``hold_after`` pauses the provider forever after that many events until the
-    stream is closed; ``raise_after`` raises once the script is exhausted;
+    ``hold_after`` pauses the provider after that many events until ``release`` is
+    set or the stream is closed; ``raise_after`` raises once the script is exhausted;
     ``close_error`` raises from the provider's ``finally`` block when it is closed.
     """
 
@@ -83,6 +83,7 @@ class ScriptedModel:
         self.opened = 0
         self.closed = 0
         self.held = asyncio.Event()
+        self.release = asyncio.Event()
 
     async def list_models(self) -> dict[str, object]:
         return {"models": [{"id": "fake", "vision": self.vision}]}
@@ -118,11 +119,11 @@ class ScriptedModel:
                     for index, event in enumerate(self.events):
                         if self.hold_after is not None and index == self.hold_after:
                             self.held.set()
-                            await asyncio.Event().wait()
+                            await self.release.wait()
                         yield dict(event)
                     if self.hold_after is not None and self.hold_after >= len(self.events):
                         self.held.set()
-                        await asyncio.Event().wait()
+                        await self.release.wait()
                     if self.raise_after is not None:
                         raise self.raise_after
                 finally:
