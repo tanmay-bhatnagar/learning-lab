@@ -207,8 +207,11 @@ def test_retained_study_citations_stay_aligned_after_protected_messages_are_adde
         cv_name="CV.pdf",
     )
 
-    assert [citation["chunk_id"] for citation in plan["citations"]] == [
-        citation["chunk_id"] for citation in plan["retrieval_record"]["citations"]
-    ]
+    assert [citation["chunk_id"] for citation in plan["citations"]] == ["chunk-1"]
+    assert plan["retrieval_record"]["citations"] == plan["citations"]
+    contents = [message["content"] for message in plan["prompt"]]
+    assert "Study passage: source fact" in contents
+    assert not any(content.startswith("Optional source") for content in contents)
+    assert contents.index("Study passage: source fact") == len(contents) - 2
     assert all(citation["file_name"] == "notes.pdf" for citation in plan["citations"])
     assert not any(citation["file_name"] == "CV.pdf" for citation in plan["citations"])

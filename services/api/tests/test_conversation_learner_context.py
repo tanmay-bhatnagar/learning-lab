@@ -117,6 +117,10 @@ def test_preferences_are_versioned_and_cv_inclusion_is_explicit(tmp_path):
         {"expected_revision": 0, "include_cv": 1},
         {"expected_revision": 0, "include_cv": False, "active_assessment": {}},
         {"expected_revision": 0},
+        {"expected_revision": "0", "include_cv": False},
+        {"expected_revision": 0.0, "include_cv": False},
+        {"expected_revision": 0, "include_cv": "false"},
+        {"include_cv": False},
     ],
 )
 def test_preference_patch_rejects_coercion_and_server_owned_focus(tmp_path, payload):
@@ -147,6 +151,60 @@ def test_enable_requires_eligible_cv_but_disabling_remains_available_after_revok
 
     assert disabled.status_code == 200
     assert disabled.json()["include_cv"] is False
+    re_enabled = client.patch(url, json={"expected_revision": 2, "include_cv": True})
+    assert re_enabled.status_code == 409
+    assert client.get(url).json() == disabled.json()
+
+
+@pytest.mark.parametrize("method", ["GET", "PATCH"])
+def test_learner_context_routes_validate_topic_and_conversation_scope(tmp_path, method):
+    client = TestClient(_app(tmp_path), raise_server_exceptions=False)
+    topic = client.post("/api/topics", json={"name": "Synthetic scope"}).json()["id"]
+    other = client.post("/api/topics", json={"name": "Synthetic other"}).json()["id"]
+    foreign = client.post(f"/api/topics/{other}/conversations", json={"title": "Foreign"}).json()["id"]
+    cases = {
+        _learner_context_url("missing-topic"): (404, "Topic not found."),
+        _learner_context_url("Bad.Topic"): (400, "Invalid ID: use lowercase letters, digits, hyphens or underscores."),
+        _learner_context_url(topic, "c" * 32): (404, "Conversation not found in the selected topic."),
+        _learner_context_url(topic, foreign): (404, "Conversation not found in the selected topic."),
+        _learner_context_url(topic, "Bad.Id"): (
+            400,
+            "Invalid ID: use lowercase letters, digits, hyphens or underscores.",
+        ),
+    }
+    body = {"expected_revision": 0, "include_cv": False} if method == "PATCH" else None
+
+    observed = {}
+    for url in cases:
+        response = client.request(method, url, json=body)
+        observed[url] = (response.status_code, response.json()["detail"])
+
+    assert observed == cases
+    assert client.get(_learner_context_url(other, foreign)).json()["revision"] == 0
+    for topic_id in (topic, other):
+        assert not any(
+            path.name.startswith("learner_context_") for path in (tmp_path / "Learning" / topic_id).iterdir()
+        )
+
+
+def test_reading_defaults_never_writes_a_preference_file(tmp_path):
+    client = TestClient(_app(tmp_path))
+    topic = client.post("/api/topics", json={"name": "Synthetic defaults"}).json()["id"]
+    conversation = client.post(f"/api/topics/{topic}/conversations", json={"title": "Named"}).json()["id"]
+    topic_path = tmp_path / "Learning" / topic
+
+    for target in ("default", conversation, "default"):
+        assert client.get(_learner_context_url(topic, target)).json() == {
+            "schema_version": 1,
+            "revision": 0,
+            "include_cv": False,
+            "active_assessment": None,
+        }
+
+    assert not any(path.name.startswith("learner_context_") for path in topic_path.iterdir())
+    saved = client.patch(_learner_context_url(topic, conversation), json={"expected_revision": 0, "include_cv": False})
+    assert saved.json()["revision"] == 1
+    assert [path.name for path in topic_path.iterdir() if path.name.startswith("learner_context_")] != []
 
 
 def test_manual_proficiency_is_reloaded_for_each_default_and_named_chat(tmp_path):
