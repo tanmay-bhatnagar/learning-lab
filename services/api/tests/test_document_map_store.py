@@ -208,7 +208,7 @@ def test_every_saved_map_inconsistency_is_corrupt_data_on_read_build_and_section
     mutation(corrupted)
     path = store.file_path(topic, MAP_NAME)
     write_json(path, corrupted)
-    saved = path.read_bytes()
+    saved = path.read_bytes(), path.stat().st_ino
 
     with pytest.raises(CorruptData, match=message):
         get_document_map(store, topic, FILE_ID)
@@ -216,7 +216,7 @@ def test_every_saved_map_inconsistency_is_corrupt_data_on_read_build_and_section
         get_document_map_section(store, topic, FILE_ID, section_id)
     with pytest.raises(CorruptData, match=message):
         build_or_rebuild_document_map(store, topic, FILE_ID)
-    assert path.read_bytes() == saved
+    assert (path.read_bytes(), path.stat().st_ino) == saved
 
 
 def _summary_section(record: dict) -> dict:
@@ -362,15 +362,17 @@ def test_map_and_section_reads_never_write_or_build(tmp_path):
     assert not path.exists()
 
     record = build_or_rebuild_document_map(store, topic, FILE_ID)["map"]
-    saved = path.read_bytes()
+    saved = path.read_bytes(), path.stat().st_ino
+    assert get_document_map(store, topic, FILE_ID) == {"status": "ready", "map": record}
     (store.topic(topic) / "paper.pdf").write_bytes(b"%PDF-1.7 changed synthetic source")
+    assert get_document_map(store, topic, FILE_ID) == {"status": "stale", "map": record}
     section = get_document_map_section(store, topic, FILE_ID, record["sections"][0]["children"][0]["id"])
 
     assert section["status"] == "stale"
     assert [unit["id"] for unit in section["source_units"]] == section["section"]["source_unit_ids"]
     with pytest.raises(NotFound, match="Section not found"):
         get_document_map_section(store, topic, FILE_ID, "section-unknown")
-    assert path.read_bytes() == saved
+    assert (path.read_bytes(), path.stat().st_ino) == saved
 
 
 @pytest.mark.parametrize(
@@ -496,7 +498,7 @@ def test_recovery_relabels_only_abandoned_generating_attempts_including_history(
     write_summary_attempt(store, topic, FILE_ID, _plan(record, parent_id, "abandoned")["attempt"])
     write_summary_attempt(store, topic, FILE_ID, _plan(record, child_id, "live")["attempt"])
     path = store.file_path(topic, MAP_NAME)
-    saved = path.read_bytes()
+    saved = path.read_bytes(), path.stat().st_ino
 
     assert (
         recover_interrupted_attempts(
@@ -504,7 +506,7 @@ def test_recovery_relabels_only_abandoned_generating_attempts_including_history(
         )
         is False
     )
-    assert path.read_bytes() == saved
+    assert (path.read_bytes(), path.stat().st_ino) == saved
 
     assert recover_interrupted_attempts(store, topic, FILE_ID, active_attempt_ids={"live"}, finished_at=FINISHED_AT)
     current = get_document_map(store, topic, FILE_ID)["map"]

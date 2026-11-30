@@ -1,12 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { format } from 'node:util';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 const consoleProblems: string[] = [];
 for (const level of ['error', 'warn'] as const) {
   console[level] = (...args: unknown[]) => {
-    consoleProblems.push(`console.${level}: ${format(...args)}`);
+    consoleProblems.push(`console.${level}: ${args.map(String).join(' ')}`);
   };
 }
 
