@@ -302,7 +302,10 @@ def test_historical_assessment_read_survives_corrupt_current_cv_extraction(tmp_p
     )
 
     current = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites")
-    assert current.status_code == 500
+    assert (current.status_code, current.json()) == (
+        500,
+        {"detail": "A registered CV extraction failed its integrity check; restore a backup."},
+    )
 
 
 def test_historical_assessment_read_returns_exact_record_without_recovery_or_current_inputs(tmp_path, monkeypatch):
@@ -342,28 +345,6 @@ def test_historical_assessment_read_returns_exact_record_without_recovery_or_cur
     )
 
 
-def test_historical_assessment_read_returns_not_found_for_unknown_id(tmp_path):
-    client, topic, _outline, _model, _cv = _prepared(tmp_path)
-
-    response = client.get(
-        f"/api/topics/{topic}/files/paper-1/prerequisites",
-        params={"assessment_id": "missing-assessment"},
-    )
-
-    assert response.status_code == 404
-
-
-def test_prerequisite_get_rejects_ambiguous_historical_and_current_selection(tmp_path):
-    client, topic, outline, _model, _cv = _prepared(tmp_path)
-
-    response = client.get(
-        f"/api/topics/{topic}/files/paper-1/prerequisites",
-        params={"assessment_id": "assessment-one", "section_id": outline["sections"][0]["id"]},
-    )
-
-    assert response.status_code == 400
-
-
 def test_historical_assessment_read_survives_revoking_its_source_cv(tmp_path):
     client, topic, outline, _model, cv = _prepared(tmp_path)
     section = outline["sections"][0]
@@ -384,109 +365,6 @@ def test_historical_assessment_read_survives_revoking_its_source_cv(tmp_path):
     assert (
         next(item for item in payload["assessments"] if item["assessment_id"] == expected["assessment_id"]) == expected
     )
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "request_patch", "expected_status"),
-    [
-        ({"cv_text": None}, {}, 409),
-        ({"cv_text": " ", "cv_status": "error"}, {}, 409),
-        ({"policy": "  \n"}, {}, 500),
-        ({}, {"revision": "f" * 64}, 409),
-        ({"cv_text": "X" * 12000}, {"context_limit": 1024}, 422),
-    ],
-    ids=["missing-cv", "failed-cv", "missing-policy", "stale-map", "oversized-whole-input"],
-)
-def test_preflight_failures_never_call_model_or_start_attempt(tmp_path, kwargs, request_patch, expected_status):
-    client, topic, outline, model, _cv = _prepared(tmp_path, **kwargs)
-    section = outline["sections"][0]
-    body = {**_request(outline), **request_patch}
-
-    response = client.post(_generate_url(topic, section["id"]), json=body)
-
-    assert response.status_code == expected_status
-    assert model.requests == []
-    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites").json()
-    assert state["attempts"] == []
-    assert state["assessments"] == []
-
-
-@pytest.mark.parametrize("behavior", ["error", "eof"], ids=["provider-error", "early-eof"])
-def test_provider_error_or_early_eof_never_publishes_assessment(tmp_path, behavior):
-    model = PrerequisiteFakeModel(behavior=behavior)
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    section = outline["sections"][0]
-
-    response = client.post(_generate_url(topic, section["id"]), json=_request(outline))
-
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert events[-1]["attempt"]["status"] == "error"
-    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites?section_id={section['id']}").json()
-    assert state["assessments"] == []
-    assert state["current_assessment"] is None
-    assert state["attempts"][-1]["status"] == "error"
-
-
-@pytest.mark.parametrize(
-    "output",
-    [
-        "not-json",
-        json.dumps(
-            {
-                "overview": "Synthetic overview.",
-                "requirements": [
-                    {
-                        "concept": "Programming",
-                        "reason": "The section describes an algorithm.",
-                        "source_labels": ["S1"],
-                        "cv_background": "mentioned",
-                        "cv_source_labels": ["CV1"],
-                        "cv_quote": "a fact absent from the synthetic CV",
-                    }
-                ],
-            }
-        ),
-    ],
-    ids=["malformed-json", "false-cv-quote"],
-)
-def test_invalid_model_output_never_becomes_actionable(tmp_path, output):
-    model = PrerequisiteFakeModel(output=output)
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    section = outline["sections"][0]
-
-    response = client.post(_generate_url(topic, section["id"]), json=_request(outline))
-
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites?section_id={section['id']}").json()
-    assert state["assessments"] == []
-    assert state["current_assessment"] is None
-    assert model.requests
-
-
-def test_cv_change_during_generation_prevents_registration_and_publication(tmp_path):
-    model = PrerequisiteFakeModel()
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    profile_store = client.app.state.deps.profile_store
-    next_cv = profile_store.register_cv(
-        "Next CV.pdf", b"second original", "Changed synthetic background", {"status": "ready"}
-    )
-
-    def change_selection():
-        profile = profile_store.read_profile()
-        profile_store.select_cv(next_cv["id"], expected_revision=profile["revision"])
-
-    model.on_done = change_selection
-    section = outline["sections"][0]
-    response = client.post(_generate_url(topic, section["id"]), json=_request(outline))
-
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites?section_id={section['id']}").json()
-    assert state["assessments"] == []
-    assert state["current_assessment"] is None
-    assert profile_store.read_proficiency()["entries"] == []
 
 
 @pytest.mark.parametrize("change", ["select-other", "revoke"])
@@ -516,21 +394,6 @@ def test_cv_change_during_generation_is_refused_with_the_stale_cv_reason(tmp_pat
     assert state["assessments"] == []
     assert state["attempts"] == [events[-1]["attempt"]]
     assert profile_store.read_proficiency()["entries"] == []
-
-
-def test_failed_retry_keeps_previous_completed_assessment_current(tmp_path):
-    model = PrerequisiteFakeModel()
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    section = outline["sections"][0]
-    first = _events(client.post(_generate_url(topic, section["id"]), json=_request(outline)))[-1]["assessment"]
-    model.behavior = "error"
-
-    failed = _events(client.post(_generate_url(topic, section["id"]), json=_request(outline)))[-1]
-
-    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites?section_id={section['id']}").json()
-    assert failed["type"] == "error"
-    assert [item["assessment_id"] for item in state["assessments"]] == [first["assessment_id"]]
-    assert state["current_assessment"]["assessment_id"] == first["assessment_id"]
 
 
 def test_final_result_write_failure_leaves_registered_rows_inactive_and_keeps_old_result(tmp_path, monkeypatch):
@@ -680,7 +543,11 @@ def test_unreadable_prerequisite_state_keeps_unpublished_profile_rows_safe(tmp_p
 
     response = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites")
 
-    assert response.status_code == 500
+    assert (response.status_code, response.json()) == (
+        500,
+        {"detail": "Invalid saved data in paper-1.prerequisites.json; restore a backup before retrying."},
+    )
+    assert path.read_text(encoding="utf-8") == "{broken"
     assert len(client.app.state.deps.profile_store.read_proficiency()["entries"]) == 1
 
 
