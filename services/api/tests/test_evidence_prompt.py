@@ -417,3 +417,35 @@ def test_source_priority_caps_ranked_subset_but_rejects_overflowing_candidate_se
             selected_file_ids=selected_file_ids,
             max_sources=4,
         )
+
+
+@pytest.mark.parametrize(
+    ("initial_count", "additional_count", "max_sources", "expected"),
+    [
+        (3, 1, 6, ("new-0", "old-0", "old-1", "old-2")),
+        (1, 3, 6, ("new-0", "old-0", "new-1", "new-2")),
+        (0, 2, 6, ("new-0", "new-1")),
+        (2, 0, 6, ("old-0", "old-1")),
+        (3, 3, 1, ("new-0",)),
+        (3, 0, 2, ("old-0", "old-1")),
+    ],
+)
+def test_source_priority_alternates_until_either_side_runs_out(initial_count, additional_count, max_sources, expected):
+    initial = [_source(f"old-{index}", f"Initial evidence {index}.") for index in range(initial_count)]
+    additional = [_source(f"new-{index}", f"Additional evidence {index}.") for index in range(additional_count)]
+    selected_file_ids = {str(source["file_id"]) for source in [*initial, *additional]} or {"unused"}
+
+    assert (
+        prioritize_evidence_sources(initial, additional, selected_file_ids=selected_file_ids, max_sources=max_sources)
+        == expected
+    )
+
+
+@pytest.mark.parametrize("max_sources", [0, True, 65, 1.0])
+def test_source_priority_requires_a_bounded_integer_limit(max_sources):
+    initial = [_source("old-0", "Initial evidence 0.")]
+
+    with pytest.raises(InvalidInput):
+        prioritize_evidence_sources(
+            initial, [], selected_file_ids={str(initial[0]["file_id"])}, max_sources=max_sources
+        )
