@@ -9,7 +9,7 @@ import pytest
 
 from lab.chat_operations import accept_operation, operation_for_request, publish_operation, validate_operations
 from lab.chat_paths import active_messages, operation_message_id, start_candidate
-from lab.errors import Conflict, CorruptData
+from lab.errors import Conflict, CorruptData, InvalidInput
 
 
 def _id(value: int) -> str:
@@ -215,3 +215,152 @@ def test_versioned_session_accepts_terminal_legacy_operation_without_path_metada
     )
 
     assert validate_operations(session)[0]["status"] == "completed"
+
+
+def _published_candidate() -> tuple[dict[str, object], str]:
+    accepted, operation_id, _turn_id, _candidate_path_id = _accepted_candidate()
+    return publish_operation(accepted, {"role": "assistant", "content": "New answer"}, operation_id), operation_id
+
+
+def _marker(session: dict[str, object]) -> dict[str, object]:
+    return next(message["chat_operation"] for message in session["messages"] if "chat_operation" in message)
+
+
+def _candidate_assistant(session: dict[str, object]) -> dict[str, object]:
+    return next(message for message in session["messages"] if message.get("operation_id"))
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda value: _marker(value).pop("path_id"), id="running-without-path"),
+        pytest.param(lambda value: _marker(value).update(path_id=_id(5)), id="user-outside-its-path"),
+        pytest.param(lambda value: _marker(value).update(path_id=_id(77)), id="unknown-path"),
+        pytest.param(
+            lambda value: next(m for m in value["messages"] if "chat_operation" in m).update(id=_id(77)),
+            id="user-id-not-operation-derived",
+        ),
+        pytest.param(
+            lambda value: _marker(value)["reprocessing"].update(candidate_path_id=_id(5)),
+            id="identity-names-another-candidate",
+        ),
+        pytest.param(
+            lambda value: _marker(value)["reprocessing"].update(origin_message_id=_id(3)),
+            id="identity-origin-question-mismatch",
+        ),
+        pytest.param(
+            lambda value: _marker(value)["reprocessing"].update(origin_path_id=_id(21)),
+            id="identity-origin-path-mismatch",
+        ),
+        pytest.param(lambda value: _marker(value)["reprocessing"].update(extra="x"), id="identity-extra-field"),
+        pytest.param(
+            lambda value: _marker(value)["reprocessing"].update(payload_sha256="A" * 64), id="identity-bad-fingerprint"
+        ),
+    ],
+)
+def test_running_versioned_operation_links_must_match_paths_and_origin(mutate):
+    accepted, _operation_id, _turn_id, _candidate_path_id = _accepted_candidate()
+    validate_operations(accepted)
+    mutate(accepted)
+
+    with pytest.raises(CorruptData):
+        validate_operations(accepted)
+
+
+def test_published_versioned_assistant_must_have_its_operation_derived_identity():
+    published, operation_id = _published_candidate()
+    assistant_id = operation_message_id(operation_id, "assistant")
+    _candidate_assistant(published)["id"] = _id(78)
+    published["paths"][1]["message_ids"] = [
+        _id(78) if item == assistant_id else item for item in published["paths"][1]["message_ids"]
+    ]
+
+    with pytest.raises(CorruptData):
+        validate_operations(published)
+
+
+def test_published_versioned_assistant_must_stay_on_its_operation_path():
+    published, operation_id = _published_candidate()
+    published["paths"][1]["message_ids"].remove(operation_message_id(operation_id, "assistant"))
+
+    with pytest.raises(CorruptData):
+        validate_operations(published)
+
+
+def test_duplicate_reprocessing_request_identity_is_corrupt():
+    accepted, _operation_id, _turn_id, _candidate_path_id = _accepted_candidate()
+    question = {
+        "id": operation_message_id(_id(50), "user"),
+        "role": "user",
+        "content": "Second edit",
+        "file_ids": [],
+        "chat_operation": {
+            "schema_version": 1,
+            "operation_id": _id(50),
+            "turn_id": _id(51),
+            "status": "running",
+            "path_id": _id(52),
+            "reprocessing": _reprocessing_identity(candidate_path_id=_id(52)),
+        },
+    }
+
+    duplicated = copy.deepcopy(accepted)
+    duplicated["messages"].append(question)
+    duplicated["paths"].append(
+        {
+            "id": _id(52),
+            "origin": {"path_id": _id(5), "question_message_id": _id(1)},
+            "message_ids": [question["id"]],
+        }
+    )
+    with pytest.raises(CorruptData, match="(?i)request"):
+        validate_operations(duplicated)
+
+
+@pytest.mark.parametrize(
+    ("request_id", "fingerprint", "error"),
+    [
+        ("request", "a" * 64, CorruptData),
+        (_id(20), "A" * 64, InvalidInput),
+        (_id(20), "a" * 63, InvalidInput),
+        (_id(20), None, InvalidInput),
+    ],
+)
+def test_request_lookup_rejects_malformed_identities(request_id, fingerprint, error):
+    accepted, _operation_id, _turn_id, _candidate_path_id = _accepted_candidate()
+
+    with pytest.raises(error):
+        operation_for_request(accepted, request_id, fingerprint)
+
+
+def test_request_lookup_keeps_finding_the_request_after_its_publication():
+    published, operation_id = _published_candidate()
+
+    operation = operation_for_request(published, _id(20), "a" * 64)
+
+    assert operation["operation_id"] == operation_id
+    assert operation["status"] == "completed"
+
+
+def test_ordinary_v2_publication_appends_to_its_own_path_without_selecting_another():
+    session = _v2_session()
+    accepted = accept_operation(session, "Next question", [], _id(60), _id(61), path_id=_id(5))
+
+    published = publish_operation(accepted, {"role": "assistant", "content": "Next answer"}, _id(60))
+
+    assert published["active_path_id"] == _id(5)
+    assert published["paths"][0]["message_ids"][-2:] == [
+        operation_message_id(_id(60), "user"),
+        operation_message_id(_id(60), "assistant"),
+    ]
+    assert published["revision"] == accepted["revision"] + 1
+
+
+def test_incomplete_ordinary_v2_publication_stays_on_selected_path():
+    accepted = accept_operation(_v2_session(), "Next question", [], _id(62), _id(63), path_id=_id(5))
+
+    published = publish_operation(accepted, {"role": "assistant", "content": "Part", "incomplete": True}, _id(62))
+
+    assert published["active_path_id"] == _id(5)
+    assert published["paths"][0]["message_ids"][-1] == operation_message_id(_id(62), "assistant")
+    assert validate_operations(published)[0]["status"] == "incomplete"
