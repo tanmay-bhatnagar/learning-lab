@@ -66,7 +66,7 @@ export async function streamResponse(
   let buffer = '';
   let done = false;
   const consume = (line: string) => {
-    if (!line.trim()) return;
+    if (done || !line.trim()) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
