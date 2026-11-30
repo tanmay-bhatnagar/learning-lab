@@ -128,11 +128,49 @@ def test_stale_revision_and_incomplete_or_unknown_summary_are_refused(tmp_path):
     client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
     (store.topic(topic) / "paper.pdf").write_bytes(b"%PDF-1.7 changed")
     stale = client.post(_import_path(topic), json=_body(outline, section_id, summary))
-    assert stale.status_code == 409
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "Rebuild the document map before importing a summary."},
+    )
 
     rebuilt = client.post(f"/api/topics/{topic}/files/paper-1/map").json()["map"]
+    outdated = client.post(_import_path(topic), json=_body(outline, section_id, summary))
+    assert (outdated.status_code, outdated.json()) == (
+        409,
+        {"detail": "This document map revision is out of date; reload it before importing."},
+    )
     body = {**_body(rebuilt, rebuilt["sections"][0]["id"], summary), "revision": rebuilt["revision"]}
-    assert client.post(_import_path(topic), json=body).status_code == 404
+    missing = client.post(_import_path(topic), json=body)
+    assert (missing.status_code, missing.json()) == (
+        404,
+        {"detail": "Completed saved summary is not present in this section revision."},
+    )
+    assert store.session(topic)["messages"] == []
+
+
+def test_busy_topic_refuses_import_without_writing_the_conversation(tmp_path):
+    import lab.web.summary_imports as summary_import_routes
+    from lab.errors import Conflict
+    from lab.web.locks import acquire_topic_lock
+    from lab.web.schemas import SummaryImportInput
+
+    client, store, topic, outline, section_id, summary, _ = _client(tmp_path)
+    deps = client.app.state.deps
+    endpoint = summary_import_routes.router(deps).routes[0].endpoint
+    body = SummaryImportInput(**_body(outline, section_id, summary))
+
+    async def import_while_busy():
+        lease = await acquire_topic_lock(deps.locks, topic)
+        try:
+            with pytest.raises(Conflict, match="This topic is busy"):
+                await asyncio.wait_for(endpoint(topic, "default", body), timeout=5)
+        finally:
+            lease.release()
+
+    asyncio.run(import_while_busy())
+
+    assert store.session(topic)["messages"] == []
+    assert not deps.locks[topic].locked()
 
 
 def test_new_summary_revision_imports_as_distinct_snapshot(tmp_path):
