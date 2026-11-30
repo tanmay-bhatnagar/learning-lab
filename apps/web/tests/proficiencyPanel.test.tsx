@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { MyProficiencyPanel } from '../src/components/MyProficiencyPanel';
@@ -335,7 +335,7 @@ describe('My proficiency panel', () => {
     fireEvent.click(saveButton);
 
     expect(onSave).toHaveBeenCalledTimes(1);
-    finishSave?.();
+    await act(async () => finishSave?.());
   });
 
   test('keeps the selected file and editable name visible when duplicate-name upload fails', async () => {

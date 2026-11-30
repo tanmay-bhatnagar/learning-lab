@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App';
@@ -792,7 +792,7 @@ describe('App characterization', () => {
       await user.click(screen.getByRole('button', { name: 'Settings' }));
       expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
     } finally {
-      profileApi.releaseProfileSave();
+      await act(async () => profileApi.releaseProfileSave());
     }
   });
 
@@ -819,7 +819,7 @@ describe('App characterization', () => {
       await user.click(screen.getByRole('button', { name: 'Settings' }));
       expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
     } finally {
-      profileApi.releaseCvUpload();
+      await act(async () => profileApi.releaseCvUpload());
     }
   });
 
@@ -1457,7 +1457,7 @@ describe('App characterization', () => {
     await waitForAppReady();
     await openFilesTab(user);
     fake.pauseNextFilesGet('topic-a');
-    void user.click(screen.getByRole('button', { name: 'Refresh files' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh files' }));
     await user.click(screen.getByRole('button', { name: 'Topic B' }));
     await waitFor(() => expect(screen.getByText('paper-b.pdf')).toBeInTheDocument());
     fake.releaseFilesGet();
