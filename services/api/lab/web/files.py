@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
-from lab.errors import InvalidInput, NotFound, TooLarge
+from lab.errors import CorruptData, InvalidInput, NotFound, TooLarge
 from lab.file_records import mark_interrupted
 from lab.ingest import error_record, processing_record, ready_from_docling, ready_from_markdown, ready_index_error
 from lab.parse_pipeline import parse_and_persist
@@ -136,7 +136,11 @@ def router(deps: AppDeps) -> APIRouter:
         record = deps.store.file(topic, file_id)
         if record["status"] != "ready":
             raise Conflict(record.get("error", "Conversion is not complete."))
-        return {"markdown": read_bytes(deps.store.file_path(topic, record["markdown_name"])).decode("utf-8")}
+        name = record["markdown_name"]
+        try:
+            return {"markdown": read_bytes(deps.store.file_path(topic, name)).decode("utf-8")}
+        except UnicodeDecodeError:
+            raise CorruptData(f"Invalid saved data in {name}; restore a backup before retrying.") from None
 
     @routes.get("/api/topics/{topic}/files/{file_id}/original")
     def original(topic: str, file_id: str):
@@ -167,8 +171,12 @@ def router(deps: AppDeps) -> APIRouter:
         record = deps.store.file(topic, file_id)
         if record.get("status") != "ready" or not record.get("chunks_name"):
             raise Conflict("Structured chunks are not available for this file.")
-        lines = read_bytes(deps.store.file_path(topic, record["chunks_name"])).decode("utf-8").splitlines()
-        return {"chunks": [json.loads(line) for line in lines if line.strip()]}
+        name = record["chunks_name"]
+        try:
+            lines = read_bytes(deps.store.file_path(topic, name)).decode("utf-8").splitlines()
+            return {"chunks": [json.loads(line) for line in lines if line.strip()]}
+        except ValueError:
+            raise CorruptData(f"Invalid saved data in {name}; restore a backup before retrying.") from None
 
     @routes.get("/api/topics/{topic}/files/{file_id}/assets/{asset_id}")
     def asset(topic: str, file_id: str, asset_id: str):
