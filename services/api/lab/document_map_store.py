@@ -264,8 +264,12 @@ def _source_record(store: Store, topic: str, file_id: str) -> tuple[dict[str, ob
     if not isinstance(original_name, str) or not isinstance(docling_name, str):
         raise CorruptData("Ready Docling file record is missing its original or structured artifact name.")
     original_bytes = read_bytes(store.file_path(topic, original_name))
-    docling_bytes = read_bytes(store.file_path(topic, docling_name))
-    docling_data = read_json(store.file_path(topic, docling_name))
+    docling_path = store.file_path(topic, docling_name)
+    docling_bytes = read_bytes(docling_path)
+    try:
+        docling_data = json.loads(docling_bytes)
+    except (ValueError, UnicodeError):
+        raise CorruptData(f"Invalid saved data in {docling_path.name}; restore a backup before retrying.") from None
     if not isinstance(docling_data, dict):
         raise CorruptData("Saved Docling artifact must contain a JSON object.")
     source_revision = {
