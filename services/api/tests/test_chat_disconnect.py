@@ -71,3 +71,9 @@ def test_disconnect_before_streaming_releases_topic_lock(tmp_path, spec_version,
     assert [message["role"] for message in messages] == ["user", "assistant", "user", "assistant"]
     assert messages[1].get("incomplete") is True
     assert messages[-1]["content"] == "answer"
+    disconnected, follow_up = sorted(
+        client.get(f"/api/topics/{topic}/query-traces").json()["traces"], key=lambda trace: trace["started_at"]
+    )
+    assert (disconnected["status"], disconnected["stage"], disconnected["error"]) == ("cancelled", "generation", None)
+    assert follow_up["status"] == "completed"
+    assert app.state.deps.active_runs._runs == set()
