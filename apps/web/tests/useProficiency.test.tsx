@@ -304,10 +304,10 @@ describe('useProficiency', () => {
     await waitFor(() => expect(result.current.cvText).toEqual(firstCvText));
 
     let selection!: Promise<void>;
-    await act(async () => {
+    act(() => {
       selection = result.current.selectCv(cvTwoId);
-      await waitFor(() => expect(profileApi.getCvText).toHaveBeenCalledWith(cvTwoId, expect.any(AbortSignal)));
     });
+    await waitFor(() => expect(profileApi.getCvText).toHaveBeenCalledWith(cvTwoId, expect.any(AbortSignal)));
     expect(result.current.profile?.active_cv_id).toBe(cvTwoId);
     expect(result.current.cvText).toBeNull();
 

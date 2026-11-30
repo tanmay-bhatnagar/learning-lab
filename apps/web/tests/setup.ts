@@ -1,6 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach } from 'vitest';
+import { format } from 'node:util';
+import { afterEach, beforeEach, vi } from 'vitest';
+
+const consoleProblems: string[] = [];
+for (const level of ['error', 'warn'] as const) {
+  console[level] = (...args: unknown[]) => {
+    consoleProblems.push(`console.${level}: ${format(...args)}`);
+  };
+}
 
 function storage(): Storage {
   const map = new Map<string, string>();
@@ -49,4 +57,11 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  const fakeTimersLeaked = vi.isFakeTimers();
+  if (fakeTimersLeaked) vi.useRealTimers();
+  const problems = consoleProblems.splice(0);
+  if (fakeTimersLeaked) problems.push('fake timers were left installed; call vi.useRealTimers() in the test');
+  if (problems.length) {
+    throw new Error(`Tests must not log React or runtime warnings:\n${problems.join('\n')}`);
+  }
 });
