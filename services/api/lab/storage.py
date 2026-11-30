@@ -208,7 +208,7 @@ class Store:
         raise NotFound("Attachment not found in the selected topic.")
 
     def file_path(self, topic: str, name: str) -> Path:
-        if not isinstance(name, str) or Path(name).name != name or name in {".", ".."} or "\\" in name:
+        if not isinstance(name, str) or not name or Path(name).name != name or name in {".", ".."} or "\\" in name:
             raise Forbidden("Invalid stored filename.")
         return checked(self.topic(topic) / name)
 
