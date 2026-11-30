@@ -117,7 +117,7 @@ def test_records_carry_exactly_the_documented_typed_fields_for_every_outcome(tmp
     topic = new_topic(client)
     conversation = new_conversation(client, topic)
     scripts = [
-        ([{"type": "thinking", "text": "ponder"}, {"type": "token", "text": "answer"}, done_event()], None),
+        ([{"type": "thinking", "text": "pönder 🤔"}, {"type": "token", "text": "ånswer ☃"}, done_event()], None),
         ([{"type": "token", "text": "half"}, {"type": "error", "message": "provider refused"}], None),
         ([{"type": "token", "text": "half"}], RuntimeError("stream broke")),
     ]
@@ -136,7 +136,7 @@ def test_records_carry_exactly_the_documented_typed_fields_for_every_outcome(tmp
     completed = next(record for record in records if record["status"] == "completed")
     assert completed["requested_think"] == "high"
     assert completed["context_limit"] == 32768
-    assert (completed["output_chars"], completed["thinking_chars"]) == (len("answer"), len("ponder"))
+    assert (completed["output_chars"], completed["thinking_chars"]) == (len("ånswer ☃"), len("pönder 🤔")) == (8, 8)
     assert completed["first_output_ms"] <= completed["total_ms"]
     assert completed["final_context"] == {"used": 42, "limit": 32768, "estimated": True, "truncated_messages": 0}
     assert completed["context_used"] == 42
