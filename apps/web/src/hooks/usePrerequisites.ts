@@ -104,9 +104,9 @@ export function usePrerequisites(options: Options) {
   }, [scope]);
 
   useEffect(() => {
-    if (!options.topicId || !options.fileId || !options.sectionId || !options.mapRevision) return;
     const prior = generation.current;
     if (prior && prior.scope !== scope) prior.controller.abort();
+    if (!options.topicId || !options.fileId || !options.sectionId || !options.mapRevision) return;
     readController.current?.abort();
     const controller = new AbortController();
     readController.current = controller;
