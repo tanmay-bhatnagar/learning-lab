@@ -110,6 +110,29 @@ def test_late_graph_failure_after_summary_publication_does_not_emit_done(tmp_pat
     assert "synthetic late graph failure" not in events[-1].get("message", "")
 
 
+def test_late_graph_failure_error_event_keeps_the_documented_attempt_identity(tmp_path, monkeypatch) -> None:
+    import lab.workflows.summary as summary_workflow
+
+    original = summary_workflow.validate_and_publish
+
+    async def fail_after_publication(state, runtime):
+        await original(state, runtime)
+        raise RuntimeError("synthetic late graph failure")
+
+    monkeypatch.setattr(summary_workflow, "validate_and_publish", fail_after_publication)
+    client, _, topic, outline, _ = _client(tmp_path)
+    section = outline["sections"][0]
+    events = _events(
+        client.post(
+            _summary_url(topic, outline["revision"], section["id"]),
+            json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
+        )
+    )
+
+    assert events[-1]["type"] == "error"
+    assert events[-1]["attempt_id"] == events[0]["attempt_id"]
+
+
 @pytest.mark.parametrize(
     ("behavior", "output", "terminal_message"),
     [
