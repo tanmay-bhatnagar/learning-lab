@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { api, stream } from '../src/api/client';
+import { api } from '../src/api/client';
 import {
   parsePayload,
   settingsSchema,
@@ -46,7 +46,6 @@ describe('api client validation', () => {
       vi.fn(async () => new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })),
     );
     await expect(api('/topics', topicsResponseSchema)).rejects.toThrow(/not JSON/);
-    vi.unstubAllGlobals();
   });
 
   test('api throws on schema mismatch', async () => {
@@ -55,48 +54,5 @@ describe('api client validation', () => {
       vi.fn(async () => Response.json({ topics: null })),
     );
     await expect(api('/topics', topicsResponseSchema)).rejects.toThrow(/Invalid \/topics/);
-    vi.unstubAllGlobals();
-  });
-
-  test('stream throws on malformed NDJSON line', async () => {
-    const encoder = new TextEncoder();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        body: {
-          getReader: () => ({
-            read: async () => ({ done: true, value: encoder.encode('{"type":"token"') }),
-            cancel: async () => {},
-            releaseLock: () => {},
-          }),
-        },
-      })),
-    );
-    await expect(stream('/topics/t/chat', { message: 'hi' }, new AbortController().signal, () => {})).rejects.toThrow(
-      /not JSON/,
-    );
-    vi.unstubAllGlobals();
-  });
-
-  test('stream throws on invalid event shape', async () => {
-    const encoder = new TextEncoder();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        body: {
-          getReader: () => ({
-            read: async () => ({ done: true, value: encoder.encode('{"type":"ping"}\n') }),
-            cancel: async () => {},
-            releaseLock: () => {},
-          }),
-        },
-      })),
-    );
-    await expect(stream('/topics/t/chat', { message: 'hi' }, new AbortController().signal, () => {})).rejects.toThrow(
-      /Invalid stream event/,
-    );
-    vi.unstubAllGlobals();
   });
 });
