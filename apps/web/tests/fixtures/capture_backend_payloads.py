@@ -187,6 +187,21 @@ def capture() -> dict[str, Any]:
             f"/api/topics/{topic}/conversations/default/chat",
             chat_body("Where is calibration described?", file_ids=[file_id], extra_search=True),
         )
+        decisions = {
+            "chat.stream.extraSearch.direct": json.dumps(
+                {"action": "answer", "answer": "Direct answer [E1].", "source_labels": ["E1"], "query": ""}
+            ),
+            "chat.stream.extraSearch.invalidAction": "not a JSON action",
+        }
+        for name, decision in decisions.items():
+            gateway.outputs["decision"] = decision
+            events(
+                client,
+                name,
+                f"/api/topics/{topic}/conversations/default/chat",
+                chat_body("Where is calibration described?", file_ids=[file_id], extra_search=True),
+            )
+        gateway.outputs.clear()
         gateway.faults["chat"] = "error"
         events(
             client,

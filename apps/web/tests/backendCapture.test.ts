@@ -137,6 +137,8 @@ const responseSchemas: Array<[string, z.ZodType]> = [
 const streamSchemas: Array<[string, z.ZodType]> = [
   ['chat.stream.ordinary', streamEventSchema],
   ['chat.stream.extraSearch', streamEventSchema],
+  ['chat.stream.extraSearch.direct', streamEventSchema],
+  ['chat.stream.extraSearch.invalidAction', streamEventSchema],
   ['chat.stream.providerError', streamEventSchema],
   ['reprocess.stream', streamEventSchema],
   ['summary.stream.done', summaryStreamEventSchema],
@@ -183,16 +185,19 @@ describe('captured backend payloads parse with the browser schemas', () => {
 });
 
 describe('captured backend streams through the browser stream clients', () => {
-  test.each(['chat.stream.ordinary', 'chat.stream.extraSearch', 'reprocess.stream'])(
-    '%s delivers every event and ends at done',
-    async (name) => {
-      respondWith(name);
-      const received: StreamEvent[] = [];
-      await stream('/topics/t/conversations/c/chat', {}, new AbortController().signal, (event) => received.push(event));
-      expect(received).toEqual(events(name));
-      expect(received.at(-1)?.type).toBe('done');
-    },
-  );
+  test.each([
+    'chat.stream.ordinary',
+    'chat.stream.extraSearch',
+    'chat.stream.extraSearch.direct',
+    'chat.stream.extraSearch.invalidAction',
+    'reprocess.stream',
+  ])('%s delivers every event and ends at done', async (name) => {
+    respondWith(name);
+    const received: StreamEvent[] = [];
+    await stream('/topics/t/conversations/c/chat', {}, new AbortController().signal, (event) => received.push(event));
+    expect(received).toEqual(events(name));
+    expect(received.at(-1)?.type).toBe('done');
+  });
 
   test('a captured provider error rejects with its message after delivering earlier text', async () => {
     respondWith('chat.stream.providerError');

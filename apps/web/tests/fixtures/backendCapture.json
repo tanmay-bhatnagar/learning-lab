@@ -46,9 +46,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
               "chunk_index": 1,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -81,9 +81,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
               "chunk_index": 2,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Results"],
               "pages": [2],
@@ -116,9 +116,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
               "chunk_index": 0,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -145,20 +145,20 @@
             "action": "search_selected",
             "declared_source_labels": [],
             "final_chunk_ids": [
-              "e85f33213b4047f783ff7f60eb43e054:text:000000",
-              "e85f33213b4047f783ff7f60eb43e054:text:000002",
-              "e85f33213b4047f783ff7f60eb43e054:text:000001"
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
             ],
             "generation_count": 2,
             "initial_available_chunk_ids": [
-              "e85f33213b4047f783ff7f60eb43e054:text:000000",
-              "e85f33213b4047f783ff7f60eb43e054:text:000002",
-              "e85f33213b4047f783ff7f60eb43e054:text:000001"
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
             ],
             "initial_chunk_ids": [
-              "e85f33213b4047f783ff7f60eb43e054:text:000000",
-              "e85f33213b4047f783ff7f60eb43e054:text:000002",
-              "e85f33213b4047f783ff7f60eb43e054:text:000001"
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
             ],
             "lookup_count": 1,
             "new_chunk_ids": [],
@@ -166,14 +166,359 @@
             "requested": true,
             "retained_new_chunk_ids": [],
             "returned_chunk_ids": [
-              "e85f33213b4047f783ff7f60eb43e054:text:000000",
-              "e85f33213b4047f783ff7f60eb43e054:text:000002",
-              "e85f33213b4047f783ff7f60eb43e054:text:000001"
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
             ],
             "schema_version": 1,
             "search_mode": "hybrid",
             "search_warning": null,
             "warning": null
+          },
+          "mode": "hybrid",
+          "warning": null
+        },
+        "type": "done"
+      }
+    ],
+    "status": 200
+  },
+  "chat.stream.extraSearch.direct": {
+    "body": [
+      {
+        "stage": "deciding",
+        "type": "evidence_status"
+      },
+      {
+        "stage": "answering",
+        "type": "evidence_status"
+      },
+      {
+        "text": "Direct answer [E1].",
+        "type": "token"
+      },
+      {
+        "context": {
+          "estimated": true,
+          "limit": 32768,
+          "truncated_messages": 0,
+          "used": 64
+        },
+        "model": "journey-model",
+        "retrieval": {
+          "citations": [
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 1,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+              "chunk_index": 1,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Methods"],
+              "pages": [1],
+              "source_label": "E3",
+              "text": "Methods\nSamples were cooled slowly overnight.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.4472135954999579,
+                  "rank": 3,
+                  "score": 0.4472135954999579
+                },
+                "fusion": {
+                  "rank": 3,
+                  "score": 0.015873015873015872
+                },
+                "keyword": {
+                  "rank": null,
+                  "score": null
+                }
+              }
+            },
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 2,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+              "chunk_index": 2,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Results"],
+              "pages": [2],
+              "source_label": "E2",
+              "text": "Results\nAccuracy improved to 97 percent after calibration.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.5393598899705937,
+                  "rank": 1,
+                  "score": 0.5393598899705937
+                },
+                "fusion": {
+                  "rank": 2,
+                  "score": 0.03252247488101534
+                },
+                "keyword": {
+                  "rank": 2,
+                  "score": -9.447852760736195e-7
+                }
+              }
+            },
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 1,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+              "chunk_index": 0,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Methods"],
+              "pages": [1],
+              "source_label": "E1",
+              "text": "Methods\nThe calibration constant is exactly 42.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.5163977794943222,
+                  "rank": 2,
+                  "score": 0.5163977794943222
+                },
+                "fusion": {
+                  "rank": 1,
+                  "score": 0.03252247488101534
+                },
+                "keyword": {
+                  "rank": 1,
+                  "score": -0.5108266237659908
+                }
+              }
+            }
+          ],
+          "evidence_search": {
+            "action": "answer",
+            "declared_source_labels": ["E1"],
+            "final_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "generation_count": 1,
+            "initial_available_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "initial_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "lookup_count": 0,
+            "new_chunk_ids": [],
+            "outcome": "direct_answer",
+            "requested": true,
+            "retained_new_chunk_ids": [],
+            "returned_chunk_ids": [],
+            "schema_version": 1,
+            "search_mode": null,
+            "search_warning": null,
+            "warning": null
+          },
+          "mode": "hybrid",
+          "warning": null
+        },
+        "type": "done"
+      }
+    ],
+    "status": 200
+  },
+  "chat.stream.extraSearch.invalidAction": {
+    "body": [
+      {
+        "stage": "deciding",
+        "type": "evidence_status"
+      },
+      {
+        "stage": "answering",
+        "type": "evidence_status",
+        "warning": "The structured planning response was unusable; no additional search was performed."
+      },
+      {
+        "text": "private reasoning",
+        "type": "thinking"
+      },
+      {
+        "text": "Chat answer 3 ab",
+        "type": "token"
+      },
+      {
+        "text": "out calibration.",
+        "type": "token"
+      },
+      {
+        "context": {
+          "estimated": true,
+          "limit": 32768,
+          "truncated_messages": 0,
+          "used": 64
+        },
+        "model": "journey-model",
+        "retrieval": {
+          "citations": [
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 1,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+              "chunk_index": 1,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Methods"],
+              "pages": [1],
+              "source_label": "E3",
+              "text": "Methods\nSamples were cooled slowly overnight.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.4472135954999579,
+                  "rank": 3,
+                  "score": 0.4472135954999579
+                },
+                "fusion": {
+                  "rank": 3,
+                  "score": 0.015873015873015872
+                },
+                "keyword": {
+                  "rank": null,
+                  "score": null
+                }
+              }
+            },
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 2,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+              "chunk_index": 2,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Results"],
+              "pages": [2],
+              "source_label": "E2",
+              "text": "Results\nAccuracy improved to 97 percent after calibration.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.5393598899705937,
+                  "rank": 1,
+                  "score": 0.5393598899705937
+                },
+                "fusion": {
+                  "rank": 2,
+                  "score": 0.03252247488101534
+                },
+                "keyword": {
+                  "rank": 2,
+                  "score": -9.447852760736195e-7
+                }
+              }
+            },
+            {
+              "assets": [],
+              "bboxes": [
+                {
+                  "b": 140.0,
+                  "l": 40.0,
+                  "page": 1,
+                  "r": 560.0,
+                  "t": 90.0
+                }
+              ],
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+              "chunk_index": 0,
+              "file_id": "1b43f7790f50431d9d367b826651f992",
+              "file_name": "paper.pdf",
+              "headings": ["Methods"],
+              "pages": [1],
+              "source_label": "E1",
+              "text": "Methods\nThe calibration constant is exactly 42.",
+              "trace": {
+                "embedding": {
+                  "cosine": 0.5163977794943222,
+                  "rank": 2,
+                  "score": 0.5163977794943222
+                },
+                "fusion": {
+                  "rank": 1,
+                  "score": 0.03252247488101534
+                },
+                "keyword": {
+                  "rank": 1,
+                  "score": -0.5108266237659908
+                }
+              }
+            }
+          ],
+          "evidence_search": {
+            "action": "invalid",
+            "declared_source_labels": [],
+            "final_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "generation_count": 2,
+            "initial_available_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "initial_chunk_ids": [
+              "1b43f7790f50431d9d367b826651f992:text:000000",
+              "1b43f7790f50431d9d367b826651f992:text:000002",
+              "1b43f7790f50431d9d367b826651f992:text:000001"
+            ],
+            "lookup_count": 0,
+            "new_chunk_ids": [],
+            "outcome": "invalid_action_fallback",
+            "requested": true,
+            "retained_new_chunk_ids": [],
+            "returned_chunk_ids": [],
+            "schema_version": 1,
+            "search_mode": null,
+            "search_warning": null,
+            "warning": "The structured planning response was unusable; no additional search was performed."
           },
           "mode": "hybrid",
           "warning": null
@@ -218,9 +563,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
               "chunk_index": 1,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -252,9 +597,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
               "chunk_index": 2,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Results"],
               "pages": [2],
@@ -286,9 +631,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
               "chunk_index": 0,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -325,7 +670,7 @@
         "type": "thinking"
       },
       {
-        "text": "Chat answer 3 ab",
+        "text": "Chat answer 4 ab",
         "type": "token"
       },
       {
@@ -343,14 +688,14 @@
   },
   "conversation.create": {
     "body": {
-      "id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
+      "id": "f4155e665739439191d760d0d9b0bbae",
       "title": "Deep"
     },
     "status": 200
   },
   "conversation.rename": {
     "body": {
-      "id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
+      "id": "f4155e665739439191d760d0d9b0bbae",
       "title": "Deep dive"
     },
     "status": 200
@@ -363,7 +708,7 @@
           "title": "Default"
         },
         {
-          "id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
+          "id": "f4155e665739439191d760d0d9b0bbae",
           "title": "Deep dive"
         }
       ]
@@ -375,14 +720,14 @@
       "active_cv_id": null,
       "cvs": [
         {
-          "created_at": "2026-11-30T21:42:58.132084+00:00",
+          "created_at": "2026-11-30T21:45:56.717984+00:00",
           "extracted_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
           "extraction_diagnostics": {
             "findings": [],
             "note": "No parser warnings; extraction fidelity remains unassessed.",
             "status": "ready"
           },
-          "id": "505d6cb887d34eba918f6f6a91481c42",
+          "id": "211b995ecac34940befe4e123e1c1e5c",
           "native_document_sha256": "93c6b873e510f10bf0b4e60d11795a4d7b8ec735198f7cdc737fdb4812b3f71f",
           "original_name": "Synthetic CV.pdf",
           "original_sha256": "bbf876e26f14aa8b334f3337e03d1edb7dbb7a4b02f0a889a5b3a64d1764ca21",
@@ -392,13 +737,13 @@
           "status": "ready"
         },
         {
-          "created_at": "2026-11-30T21:42:58.145986+00:00",
+          "created_at": "2026-11-30T21:45:56.725564+00:00",
           "extracted_sha256": null,
           "extraction_diagnostics": {
             "findings": ["Synthetic CV parser could not read this PDF."],
             "status": "error"
           },
-          "id": "177237fcf77b46948814e087c1e3e32c",
+          "id": "a5233012cf1b430db852b9c54543c8c3",
           "native_document_sha256": null,
           "original_name": "Broken CV.pdf",
           "original_sha256": "d6b7a83124961a3203f30f412730249215757992f2d85cd45dbb4a171ddf8d6a",
@@ -415,17 +760,17 @@
   },
   "cv.select": {
     "body": {
-      "active_cv_id": "505d6cb887d34eba918f6f6a91481c42",
+      "active_cv_id": "211b995ecac34940befe4e123e1c1e5c",
       "cvs": [
         {
-          "created_at": "2026-11-30T21:42:58.132084+00:00",
+          "created_at": "2026-11-30T21:45:56.717984+00:00",
           "extracted_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
           "extraction_diagnostics": {
             "findings": [],
             "note": "No parser warnings; extraction fidelity remains unassessed.",
             "status": "ready"
           },
-          "id": "505d6cb887d34eba918f6f6a91481c42",
+          "id": "211b995ecac34940befe4e123e1c1e5c",
           "native_document_sha256": "93c6b873e510f10bf0b4e60d11795a4d7b8ec735198f7cdc737fdb4812b3f71f",
           "original_name": "Synthetic CV.pdf",
           "original_sha256": "bbf876e26f14aa8b334f3337e03d1edb7dbb7a4b02f0a889a5b3a64d1764ca21",
@@ -435,13 +780,13 @@
           "status": "ready"
         },
         {
-          "created_at": "2026-11-30T21:42:58.145986+00:00",
+          "created_at": "2026-11-30T21:45:56.725564+00:00",
           "extracted_sha256": null,
           "extraction_diagnostics": {
             "findings": ["Synthetic CV parser could not read this PDF."],
             "status": "error"
           },
-          "id": "177237fcf77b46948814e087c1e3e32c",
+          "id": "a5233012cf1b430db852b9c54543c8c3",
           "native_document_sha256": null,
           "original_name": "Broken CV.pdf",
           "original_sha256": "d6b7a83124961a3203f30f412730249215757992f2d85cd45dbb4a171ddf8d6a",
@@ -458,7 +803,7 @@
   },
   "cv.text": {
     "body": {
-      "id": "505d6cb887d34eba918f6f6a91481c42",
+      "id": "211b995ecac34940befe4e123e1c1e5c",
       "original_name": "Synthetic CV.pdf",
       "parser": "docling",
       "parser_version": "synthetic-cv-1",
@@ -468,13 +813,13 @@
   },
   "cv.upload.parseError": {
     "body": {
-      "created_at": "2026-11-30T21:42:58.145986+00:00",
+      "created_at": "2026-11-30T21:45:56.725564+00:00",
       "extracted_sha256": null,
       "extraction_diagnostics": {
         "findings": ["Synthetic CV parser could not read this PDF."],
         "status": "error"
       },
-      "id": "177237fcf77b46948814e087c1e3e32c",
+      "id": "a5233012cf1b430db852b9c54543c8c3",
       "native_document_sha256": null,
       "original_name": "Broken CV.pdf",
       "original_sha256": "d6b7a83124961a3203f30f412730249215757992f2d85cd45dbb4a171ddf8d6a",
@@ -488,14 +833,14 @@
   },
   "cv.upload.ready": {
     "body": {
-      "created_at": "2026-11-30T21:42:58.132084+00:00",
+      "created_at": "2026-11-30T21:45:56.717984+00:00",
       "extracted_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
       "extraction_diagnostics": {
         "findings": [],
         "note": "No parser warnings; extraction fidelity remains unassessed.",
         "status": "ready"
       },
-      "id": "505d6cb887d34eba918f6f6a91481c42",
+      "id": "211b995ecac34940befe4e123e1c1e5c",
       "native_document_sha256": "93c6b873e510f10bf0b4e60d11795a4d7b8ec735198f7cdc737fdb4812b3f71f",
       "original_name": "Synthetic CV.pdf",
       "original_sha256": "bbf876e26f14aa8b334f3337e03d1edb7dbb7a4b02f0a889a5b3a64d1764ca21",
@@ -521,11 +866,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
           "chunk_index": 0,
           "content_hash": "83b4e64e7fc38e19f9fd89c74b04f3442ed194d315f0afb4002f2f237aefa813",
           "contextualized_text": "Methods\nThe calibration constant is exactly 42.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "headings": ["Methods"],
           "pages": [1],
@@ -542,11 +887,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
           "chunk_index": 1,
           "content_hash": "488857d5d8a60ff6dea476ecaf2a627bd77debe46137c0233152b31821e39f8e",
           "contextualized_text": "Methods\nSamples were cooled slowly overnight.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "headings": ["Methods"],
           "pages": [1],
@@ -563,11 +908,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
           "chunk_index": 2,
           "content_hash": "1e5eac35da05bd9ac24d3e775949a8364392f4d0d4e181b901aba69471828fcc",
           "contextualized_text": "Results\nAccuracy improved to 97 percent after calibration.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "headings": ["Results"],
           "pages": [2],
@@ -589,23 +934,23 @@
         {
           "asset_count": 0,
           "assets": [],
-          "chunks_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.chunks.jsonl",
+          "chunks_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.chunks.jsonl",
           "content_sha256": "da22c03cdaf1bcd57c2214e9dbd042cafa136fe267ba4d985cd9b25f1408e89e",
-          "docling_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.docling.json",
+          "docling_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.docling.json",
           "embedding_model": "nomic-embed-text",
           "extraction_diagnostics": {
             "findings": [],
             "note": "Synthetic parser.",
             "status": "unassessed"
           },
-          "id": "e85f33213b4047f783ff7f60eb43e054",
+          "id": "1b43f7790f50431d9d367b826651f992",
           "index_mode": "hybrid",
           "index_status": "ready",
-          "markdown_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.md",
+          "markdown_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.md",
           "name": "paper.pdf",
-          "original_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.pdf",
+          "original_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.pdf",
           "page_count": 2,
-          "parse_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.parse.json",
+          "parse_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.parse.json",
           "parser": "docling",
           "parser_version": "synthetic-1",
           "status": "ready",
@@ -613,9 +958,9 @@
         },
         {
           "error": "Synthetic parser could not read this PDF.",
-          "id": "b2daed32831e4dd68234af42f25d85f1",
+          "id": "85057994b3854c1a984eb45ba5fae366",
           "name": "broken.pdf",
-          "original_name": "2026_11_30_broken-b2daed32831e4dd68234af42f25d85f1.pdf",
+          "original_name": "2026_11_30_broken-85057994b3854c1a984eb45ba5fae366.pdf",
           "parser": "docling",
           "status": "error"
         }
@@ -627,23 +972,23 @@
     "body": {
       "asset_count": 0,
       "assets": [],
-      "chunks_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.chunks.jsonl",
+      "chunks_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.chunks.jsonl",
       "content_sha256": "da22c03cdaf1bcd57c2214e9dbd042cafa136fe267ba4d985cd9b25f1408e89e",
-      "docling_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.docling.json",
+      "docling_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.docling.json",
       "embedding_model": "nomic-embed-text",
       "extraction_diagnostics": {
         "findings": [],
         "note": "Synthetic parser.",
         "status": "unassessed"
       },
-      "id": "e85f33213b4047f783ff7f60eb43e054",
+      "id": "1b43f7790f50431d9d367b826651f992",
       "index_mode": "hybrid",
       "index_status": "ready",
-      "markdown_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.md",
+      "markdown_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.md",
       "name": "paper.pdf",
-      "original_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.pdf",
+      "original_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.pdf",
       "page_count": 2,
-      "parse_name": "2026_11_30_paper-e85f33213b4047f783ff7f60eb43e054.parse.json",
+      "parse_name": "2026_11_30_paper-1b43f7790f50431d9d367b826651f992.parse.json",
       "parser": "docling",
       "parser_version": "synthetic-1",
       "status": "ready",
@@ -654,9 +999,9 @@
   "files.upload.parseError": {
     "body": {
       "error": "Synthetic parser could not read this PDF.",
-      "id": "b2daed32831e4dd68234af42f25d85f1",
+      "id": "85057994b3854c1a984eb45ba5fae366",
       "name": "broken.pdf",
-      "original_name": "2026_11_30_broken-b2daed32831e4dd68234af42f25d85f1.pdf",
+      "original_name": "2026_11_30_broken-85057994b3854c1a984eb45ba5fae366.pdf",
       "parser": "docling",
       "status": "error"
     },
@@ -674,11 +1019,11 @@
   "learnerContext.patch": {
     "body": {
       "active_assessment": {
-        "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-        "file_id": "e85f33213b4047f783ff7f60eb43e054",
+        "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+        "file_id": "1b43f7790f50431d9d367b826651f992",
         "goal": "Understand instrument calibration.",
-        "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-        "section_id": "section-8bb417471ee804385ff7"
+        "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+        "section_id": "section-2aa6a5dcafc885feccb2"
       },
       "include_cv": true,
       "revision": 2,
@@ -698,35 +1043,35 @@
           "total_source_items": 5,
           "total_units": 5
         },
-        "file_id": "e85f33213b4047f783ff7f60eb43e054",
+        "file_id": "1b43f7790f50431d9d367b826651f992",
         "history": [],
         "outline_mode": "headings",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
         "schema_version": 1,
         "sections": [
           {
             "children": [],
-            "direct_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
-            "id": "section-8bb417471ee804385ff7",
+            "direct_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
+            "id": "section-2aa6a5dcafc885feccb2",
             "last_summary": null,
             "latest_attempt": null,
             "level": 1,
             "pages": [1],
             "source_ref": "#/texts/0",
-            "source_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
+            "source_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
             "text": "Methods\n\nThe calibration constant is exactly 42.\n\nSamples were cooled slowly overnight.",
             "title": "Methods"
           },
           {
             "children": [],
-            "direct_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
-            "id": "section-37fd3739e5766c117a61",
+            "direct_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
+            "id": "section-b47d81b018a591b0b5b9",
             "last_summary": null,
             "latest_attempt": null,
             "level": 1,
             "pages": [2],
             "source_ref": "#/texts/3",
-            "source_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
+            "source_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
             "text": "Results\n\nAccuracy improved to 97 percent after calibration.",
             "title": "Results"
           }
@@ -738,7 +1083,7 @@
         "units": [
           {
             "content_layer": "body",
-            "id": "unit-e91494656ae9c170e850",
+            "id": "unit-f7ec0562ff5b77d8ce96",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -749,7 +1094,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-763e939c760751972d64",
+            "id": "unit-1263184e7a803ef4bf60",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -760,7 +1105,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-71fdd3aa8e36e8badbe6",
+            "id": "unit-14c5ee145613731259a4",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -771,7 +1116,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-ddfe5b8fd8e860d82a4f",
+            "id": "unit-9cec07299f361c5de0ae",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -782,7 +1127,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-dafa4ed4e2a3d520ac85",
+            "id": "unit-b943be56b2791fb4a76f",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -817,35 +1162,35 @@
           "total_source_items": 5,
           "total_units": 5
         },
-        "file_id": "e85f33213b4047f783ff7f60eb43e054",
+        "file_id": "1b43f7790f50431d9d367b826651f992",
         "history": [],
         "outline_mode": "headings",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
         "schema_version": 1,
         "sections": [
           {
             "children": [],
-            "direct_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
-            "id": "section-8bb417471ee804385ff7",
+            "direct_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
+            "id": "section-2aa6a5dcafc885feccb2",
             "last_summary": null,
             "latest_attempt": null,
             "level": 1,
             "pages": [1],
             "source_ref": "#/texts/0",
-            "source_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
+            "source_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
             "text": "Methods\n\nThe calibration constant is exactly 42.\n\nSamples were cooled slowly overnight.",
             "title": "Methods"
           },
           {
             "children": [],
-            "direct_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
-            "id": "section-37fd3739e5766c117a61",
+            "direct_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
+            "id": "section-b47d81b018a591b0b5b9",
             "last_summary": null,
             "latest_attempt": null,
             "level": 1,
             "pages": [2],
             "source_ref": "#/texts/3",
-            "source_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
+            "source_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
             "text": "Results\n\nAccuracy improved to 97 percent after calibration.",
             "title": "Results"
           }
@@ -857,7 +1202,7 @@
         "units": [
           {
             "content_layer": "body",
-            "id": "unit-e91494656ae9c170e850",
+            "id": "unit-f7ec0562ff5b77d8ce96",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -868,7 +1213,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-763e939c760751972d64",
+            "id": "unit-1263184e7a803ef4bf60",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -879,7 +1224,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-71fdd3aa8e36e8badbe6",
+            "id": "unit-14c5ee145613731259a4",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -890,7 +1235,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-ddfe5b8fd8e860d82a4f",
+            "id": "unit-9cec07299f361c5de0ae",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -901,7 +1246,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-dafa4ed4e2a3d520ac85",
+            "id": "unit-b943be56b2791fb4a76f",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -921,21 +1266,21 @@
     "body": {
       "section": {
         "children": [],
-        "direct_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
-        "id": "section-8bb417471ee804385ff7",
+        "direct_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
+        "id": "section-2aa6a5dcafc885feccb2",
         "last_summary": null,
         "latest_attempt": null,
         "level": 1,
         "pages": [1],
         "source_ref": "#/texts/0",
-        "source_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
+        "source_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
         "text": "Methods\n\nThe calibration constant is exactly 42.\n\nSamples were cooled slowly overnight.",
         "title": "Methods"
       },
       "source_units": [
         {
           "content_layer": "body",
-          "id": "unit-e91494656ae9c170e850",
+          "id": "unit-f7ec0562ff5b77d8ce96",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -946,7 +1291,7 @@
         },
         {
           "content_layer": "body",
-          "id": "unit-763e939c760751972d64",
+          "id": "unit-1263184e7a803ef4bf60",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -957,7 +1302,7 @@
         },
         {
           "content_layer": "body",
-          "id": "unit-71fdd3aa8e36e8badbe6",
+          "id": "unit-14c5ee145613731259a4",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -975,38 +1320,38 @@
     "body": {
       "section": {
         "children": [],
-        "direct_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
-        "id": "section-8bb417471ee804385ff7",
+        "direct_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
+        "id": "section-2aa6a5dcafc885feccb2",
         "last_summary": {
           "content": "Summary 1: the calibration constant is 42 [S1].",
           "context_limit": 32768,
-          "created_at": "2026-11-30T21:42:58.075020Z",
-          "id": "c53f5e28e87c41cbbba35719715f8491",
+          "created_at": "2026-11-30T21:45:56.674850Z",
+          "id": "365d872d61db4da4a6a6e14eb972ae42",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
           "section_title": "Methods",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
           "think": null
@@ -1016,8 +1361,8 @@
           "content": "Summary 2: the calibrat",
           "context_limit": 32768,
           "error": "Synthetic provider failure",
-          "finished_at": "2026-11-30T21:42:58.089262Z",
-          "id": "b9634a01253642e789274754a9d0285e",
+          "finished_at": "2026-11-30T21:45:56.688191Z",
+          "id": "0f7ee4712f6943b194dee5b55f992693",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_context": {
@@ -1027,24 +1372,24 @@
             "used": 1535
           },
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-          "started_at": "2026-11-30T21:42:58.083863Z",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+          "started_at": "2026-11-30T21:45:56.683656Z",
           "status": "error",
           "think": null
         },
         "level": 1,
         "pages": [1],
         "source_ref": "#/texts/0",
-        "source_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
+        "source_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
         "text": "Methods\n\nThe calibration constant is exactly 42.\n\nSamples were cooled slowly overnight.",
         "title": "Methods"
       },
       "source_units": [
         {
           "content_layer": "body",
-          "id": "unit-e91494656ae9c170e850",
+          "id": "unit-f7ec0562ff5b77d8ce96",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -1055,7 +1400,7 @@
         },
         {
           "content_layer": "body",
-          "id": "unit-763e939c760751972d64",
+          "id": "unit-1263184e7a803ef4bf60",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -1066,7 +1411,7 @@
         },
         {
           "content_layer": "body",
-          "id": "unit-71fdd3aa8e36e8badbe6",
+          "id": "unit-14c5ee145613731259a4",
           "included": true,
           "kind": "text",
           "pages": [1],
@@ -1092,46 +1437,46 @@
           "total_source_items": 5,
           "total_units": 5
         },
-        "file_id": "e85f33213b4047f783ff7f60eb43e054",
+        "file_id": "1b43f7790f50431d9d367b826651f992",
         "history": [],
         "outline_mode": "headings",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
         "schema_version": 1,
         "sections": [
           {
             "children": [],
-            "direct_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
-            "id": "section-8bb417471ee804385ff7",
+            "direct_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
+            "id": "section-2aa6a5dcafc885feccb2",
             "last_summary": {
               "content": "Summary 1: the calibration constant is 42 [S1].",
               "context_limit": 32768,
-              "created_at": "2026-11-30T21:42:58.075020Z",
-              "id": "c53f5e28e87c41cbbba35719715f8491",
+              "created_at": "2026-11-30T21:45:56.674850Z",
+              "id": "365d872d61db4da4a6a6e14eb972ae42",
               "model": "journey-model",
               "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
               "prompt_version": "section-summary-v1",
-              "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-              "section_id": "section-8bb417471ee804385ff7",
+              "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+              "section_id": "section-2aa6a5dcafc885feccb2",
               "section_title": "Methods",
-              "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+              "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
               "sources": [
                 {
                   "label": "S1",
                   "pages": [1],
                   "source_refs": ["#/texts/0"],
-                  "unit_id": "unit-e91494656ae9c170e850"
+                  "unit_id": "unit-f7ec0562ff5b77d8ce96"
                 },
                 {
                   "label": "S2",
                   "pages": [1],
                   "source_refs": ["#/texts/1"],
-                  "unit_id": "unit-763e939c760751972d64"
+                  "unit_id": "unit-1263184e7a803ef4bf60"
                 },
                 {
                   "label": "S3",
                   "pages": [1],
                   "source_refs": ["#/texts/2"],
-                  "unit_id": "unit-71fdd3aa8e36e8badbe6"
+                  "unit_id": "unit-14c5ee145613731259a4"
                 }
               ],
               "think": null
@@ -1141,8 +1486,8 @@
               "content": "Summary 2: the calibrat",
               "context_limit": 32768,
               "error": "Synthetic provider failure",
-              "finished_at": "2026-11-30T21:42:58.089262Z",
-              "id": "b9634a01253642e789274754a9d0285e",
+              "finished_at": "2026-11-30T21:45:56.688191Z",
+              "id": "0f7ee4712f6943b194dee5b55f992693",
               "model": "journey-model",
               "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
               "prompt_context": {
@@ -1152,30 +1497,30 @@
                 "used": 1535
               },
               "prompt_version": "section-summary-v1",
-              "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-              "section_id": "section-8bb417471ee804385ff7",
-              "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-              "started_at": "2026-11-30T21:42:58.083863Z",
+              "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+              "section_id": "section-2aa6a5dcafc885feccb2",
+              "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+              "started_at": "2026-11-30T21:45:56.683656Z",
               "status": "error",
               "think": null
             },
             "level": 1,
             "pages": [1],
             "source_ref": "#/texts/0",
-            "source_unit_ids": ["unit-e91494656ae9c170e850", "unit-763e939c760751972d64", "unit-71fdd3aa8e36e8badbe6"],
+            "source_unit_ids": ["unit-f7ec0562ff5b77d8ce96", "unit-1263184e7a803ef4bf60", "unit-14c5ee145613731259a4"],
             "text": "Methods\n\nThe calibration constant is exactly 42.\n\nSamples were cooled slowly overnight.",
             "title": "Methods"
           },
           {
             "children": [],
-            "direct_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
-            "id": "section-37fd3739e5766c117a61",
+            "direct_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
+            "id": "section-b47d81b018a591b0b5b9",
             "last_summary": null,
             "latest_attempt": null,
             "level": 1,
             "pages": [2],
             "source_ref": "#/texts/3",
-            "source_unit_ids": ["unit-ddfe5b8fd8e860d82a4f", "unit-dafa4ed4e2a3d520ac85"],
+            "source_unit_ids": ["unit-9cec07299f361c5de0ae", "unit-b943be56b2791fb4a76f"],
             "text": "Results\n\nAccuracy improved to 97 percent after calibration.",
             "title": "Results"
           }
@@ -1187,7 +1532,7 @@
         "units": [
           {
             "content_layer": "body",
-            "id": "unit-e91494656ae9c170e850",
+            "id": "unit-f7ec0562ff5b77d8ce96",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -1198,7 +1543,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-763e939c760751972d64",
+            "id": "unit-1263184e7a803ef4bf60",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -1209,7 +1554,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-71fdd3aa8e36e8badbe6",
+            "id": "unit-14c5ee145613731259a4",
             "included": true,
             "kind": "text",
             "pages": [1],
@@ -1220,7 +1565,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-ddfe5b8fd8e860d82a4f",
+            "id": "unit-9cec07299f361c5de0ae",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -1231,7 +1576,7 @@
           },
           {
             "content_layer": "body",
-            "id": "unit-dafa4ed4e2a3d520ac85",
+            "id": "unit-b943be56b2791fb4a76f",
             "included": true,
             "kind": "text",
             "pages": [2],
@@ -1264,19 +1609,19 @@
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+            "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+            "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
           },
           "content": "What is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
           "role": "user"
         },
         {
           "content": "Chat answer 1 about calibration.",
           "model": "journey-model",
-          "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+          "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
           "retrieval": {
             "citations": [
               {
@@ -1290,9 +1635,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1324,9 +1669,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -1358,9 +1703,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1387,7 +1732,7 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+          "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
         }
       ]
     },
@@ -1404,19 +1749,19 @@
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "d47676e2-f7ca-44d2-b339-db2b12bfafba",
+            "operation_id": "6a2d6746-0cb1-49f0-ad38-db8f85510236",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "6c8066e8-df15-47da-a19c-bec4811513df"
+            "turn_id": "edabb0d3-4aa0-40a9-a6d5-09f6afdd9f31"
           },
           "content": "Where is calibration described?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
           "role": "user"
         },
         {
           "content": "Chat answer 2 about calibration.",
           "model": "journey-model",
-          "operation_id": "d47676e2-f7ca-44d2-b339-db2b12bfafba",
+          "operation_id": "6a2d6746-0cb1-49f0-ad38-db8f85510236",
           "retrieval": {
             "citations": [
               {
@@ -1430,9 +1775,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1465,9 +1810,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -1500,9 +1845,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1529,20 +1874,20 @@
               "action": "search_selected",
               "declared_source_labels": [],
               "final_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "generation_count": 2,
               "initial_available_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "initial_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "lookup_count": 1,
               "new_chunk_ids": [],
@@ -1550,9 +1895,9 @@
               "requested": true,
               "retained_new_chunk_ids": [],
               "returned_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "schema_version": 1,
               "search_mode": "hybrid",
@@ -1564,24 +1909,344 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "6c8066e8-df15-47da-a19c-bec4811513df"
+          "turn_id": "edabb0d3-4aa0-40a9-a6d5-09f6afdd9f31"
         },
         {
           "chat_operation": {
-            "operation_id": "8a296e95-48cd-4ffe-b6f6-b6c1ad7fccdf",
+            "operation_id": "90eba49e-986d-41da-9e14-d2f1f1e3a086",
+            "schema_version": 1,
+            "status": "completed",
+            "turn_id": "989572cd-009a-4081-aba5-56651de05bcd"
+          },
+          "content": "Where is calibration described?",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "role": "user"
+        },
+        {
+          "content": "Direct answer [E1].",
+          "model": "journey-model",
+          "operation_id": "90eba49e-986d-41da-9e14-d2f1f1e3a086",
+          "retrieval": {
+            "citations": [
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+                "chunk_index": 1,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E3",
+                "text": "Methods\nSamples were cooled slowly overnight.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.4472135954999579,
+                    "rank": 3,
+                    "score": 0.4472135954999579
+                  },
+                  "fusion": {
+                    "rank": 3,
+                    "score": 0.015873015873015872
+                  },
+                  "keyword": {
+                    "rank": null,
+                    "score": null
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 2,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+                "chunk_index": 2,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Results"],
+                "pages": [2],
+                "source_label": "E2",
+                "text": "Results\nAccuracy improved to 97 percent after calibration.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5393598899705937,
+                    "rank": 1,
+                    "score": 0.5393598899705937
+                  },
+                  "fusion": {
+                    "rank": 2,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 2,
+                    "score": -9.447852760736195e-7
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+                "chunk_index": 0,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E1",
+                "text": "Methods\nThe calibration constant is exactly 42.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5163977794943222,
+                    "rank": 2,
+                    "score": 0.5163977794943222
+                  },
+                  "fusion": {
+                    "rank": 1,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 1,
+                    "score": -0.5108266237659908
+                  }
+                }
+              }
+            ],
+            "evidence_search": {
+              "action": "answer",
+              "declared_source_labels": ["E1"],
+              "final_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "generation_count": 1,
+              "initial_available_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "initial_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "lookup_count": 0,
+              "new_chunk_ids": [],
+              "outcome": "direct_answer",
+              "requested": true,
+              "retained_new_chunk_ids": [],
+              "returned_chunk_ids": [],
+              "schema_version": 1,
+              "search_mode": null,
+              "search_warning": null,
+              "warning": null
+            },
+            "mode": "hybrid",
+            "warning": null
+          },
+          "role": "assistant",
+          "thinking": "",
+          "turn_id": "989572cd-009a-4081-aba5-56651de05bcd"
+        },
+        {
+          "chat_operation": {
+            "operation_id": "0bbd751d-624c-43ad-965a-71399d4beaa5",
+            "schema_version": 1,
+            "status": "completed",
+            "turn_id": "19a4d86f-4fb1-4d44-9e05-7319c3c5acf6"
+          },
+          "content": "Where is calibration described?",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "role": "user"
+        },
+        {
+          "content": "Chat answer 3 about calibration.",
+          "model": "journey-model",
+          "operation_id": "0bbd751d-624c-43ad-965a-71399d4beaa5",
+          "retrieval": {
+            "citations": [
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+                "chunk_index": 1,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E3",
+                "text": "Methods\nSamples were cooled slowly overnight.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.4472135954999579,
+                    "rank": 3,
+                    "score": 0.4472135954999579
+                  },
+                  "fusion": {
+                    "rank": 3,
+                    "score": 0.015873015873015872
+                  },
+                  "keyword": {
+                    "rank": null,
+                    "score": null
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 2,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+                "chunk_index": 2,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Results"],
+                "pages": [2],
+                "source_label": "E2",
+                "text": "Results\nAccuracy improved to 97 percent after calibration.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5393598899705937,
+                    "rank": 1,
+                    "score": 0.5393598899705937
+                  },
+                  "fusion": {
+                    "rank": 2,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 2,
+                    "score": -9.447852760736195e-7
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+                "chunk_index": 0,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E1",
+                "text": "Methods\nThe calibration constant is exactly 42.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5163977794943222,
+                    "rank": 2,
+                    "score": 0.5163977794943222
+                  },
+                  "fusion": {
+                    "rank": 1,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 1,
+                    "score": -0.5108266237659908
+                  }
+                }
+              }
+            ],
+            "evidence_search": {
+              "action": "invalid",
+              "declared_source_labels": [],
+              "final_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "generation_count": 2,
+              "initial_available_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "initial_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "lookup_count": 0,
+              "new_chunk_ids": [],
+              "outcome": "invalid_action_fallback",
+              "requested": true,
+              "retained_new_chunk_ids": [],
+              "returned_chunk_ids": [],
+              "schema_version": 1,
+              "search_mode": null,
+              "search_warning": null,
+              "warning": "The structured planning response was unusable; no additional search was performed."
+            },
+            "mode": "hybrid",
+            "warning": null
+          },
+          "role": "assistant",
+          "thinking": "private reasoning",
+          "turn_id": "19a4d86f-4fb1-4d44-9e05-7319c3c5acf6"
+        },
+        {
+          "chat_operation": {
+            "operation_id": "a4b0d015-dcf2-41dc-a410-eecc8f7483d6",
             "schema_version": 1,
             "status": "incomplete",
-            "turn_id": "c62f10fe-e797-4884-90ce-13d6c1d478a2"
+            "turn_id": "3a933ada-4f87-4363-a0cc-9d033511faea"
           },
           "content": "This answer fails.",
           "file_ids": [],
           "role": "user"
         },
         {
-          "content": "Chat answer 3 ab",
+          "content": "Chat answer 4 ab",
           "incomplete": true,
           "model": "journey-model",
-          "operation_id": "8a296e95-48cd-4ffe-b6f6-b6c1ad7fccdf",
+          "operation_id": "a4b0d015-dcf2-41dc-a410-eecc8f7483d6",
           "retrieval": {
             "citations": [],
             "mode": "none",
@@ -1589,7 +2254,7 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "c62f10fe-e797-4884-90ce-13d6c1d478a2"
+          "turn_id": "3a933ada-4f87-4363-a0cc-9d033511faea"
         }
       ]
     },
@@ -1597,7 +2262,7 @@
   },
   "messages.versions": {
     "body": {
-      "active_path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+      "active_path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
       "context": {
         "estimated": true,
         "limit": 32768,
@@ -1607,21 +2272,21 @@
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+            "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+            "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
           },
           "content": "What is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
-          "id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
           "role": "user"
         },
         {
           "content": "Chat answer 1 about calibration.",
-          "id": "efc83b89-4392-5374-ad53-b8d9245d0add",
+          "id": "58266511-09b0-5672-bcdc-963fbad4546c",
           "model": "journey-model",
-          "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+          "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
           "retrieval": {
             "citations": [
               {
@@ -1635,9 +2300,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1669,9 +2334,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -1703,9 +2368,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1732,27 +2397,27 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+          "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
         }
       ],
       "paths": [
         {
-          "id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-          "message_ids": ["d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44", "efc83b89-4392-5374-ad53-b8d9245d0add"]
+          "id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+          "message_ids": ["dcaf7b9d-fd13-50cf-add3-5624901457ac", "58266511-09b0-5672-bcdc-963fbad4546c"]
         }
       ],
-      "session_revision": "5b2e2bfb903f38e7d4b9e0604b96fdce04a46855f7b59445c044900fc9f786dc",
+      "session_revision": "7e814f77581d871e7e9652d37b89c42f41a69db4a1aa8bde6764ba909be32cc5",
       "versions": [
         {
           "alternatives": [
             {
-              "message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+              "message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
               "selected": true,
               "status": "completed"
             }
           ],
-          "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+          "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
         }
       ]
     },
@@ -1760,25 +2425,25 @@
   },
   "messages.versions.afterImport": {
     "body": {
-      "active_path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+      "active_path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+            "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+            "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
           },
           "content": "What is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
-          "id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
           "role": "user"
         },
         {
           "content": "Chat answer 1 about calibration.",
-          "id": "efc83b89-4392-5374-ad53-b8d9245d0add",
+          "id": "58266511-09b0-5672-bcdc-963fbad4546c",
           "model": "journey-model",
-          "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+          "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
           "retrieval": {
             "citations": [
               {
@@ -1792,9 +2457,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1826,9 +2491,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -1860,9 +2525,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -1889,86 +2554,86 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+          "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
         },
         {
           "content": "Saved prerequisites — Methods\nSuggestions are model-inferred, not verified prerequisites or proof of mastery.\nLearning goal: Understand instrument calibration.\n\nCalibration needs basic measurement skills.\n- Measurement calibration: The section depends on a calibration constant. [S1]\n\nSelf-reports at import time (later requests use the latest saved answers):\nMy proficiency (self-reported):\n- Measurement calibration: refresher\n- Linear algebra: comfortable — Took a course.\n- Statistics: unsure",
-          "id": "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3",
+          "id": "cf5f00b5-8902-551a-b70f-7dce31716241",
           "prerequisite_import": {
-            "assessment_finished_at": "2026-11-30T21:42:58.221597+00:00",
-            "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+            "assessment_finished_at": "2026-11-30T21:45:56.767746+00:00",
+            "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
             "content_sha256": "6da2e2d6e6277fddcbce0f340579a8d912a9285d82d77c20aa311e1de03944ce",
-            "conversation_id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
-            "file_id": "e85f33213b4047f783ff7f60eb43e054",
+            "conversation_id": "f4155e665739439191d760d0d9b0bbae",
+            "file_id": "1b43f7790f50431d9d367b826651f992",
             "goal": "Understand instrument calibration.",
-            "import_id": "7937bc393e5dddd481f838635359b2a8f27e5b374afa0c1054cbf6cccbf78fd7",
-            "imported_at": "2026-11-30T21:42:58.339509+00:00",
-            "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+            "import_id": "a45a751a722edd123db27d311626e537756057dfd7e9e4cfb23c92981159b73b",
+            "imported_at": "2026-11-30T21:45:56.821920+00:00",
+            "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
             "model": "journey-model",
             "schema_version": 1,
-            "section_id": "section-8bb417471ee804385ff7",
+            "section_id": "section-2aa6a5dcafc885feccb2",
             "section_title": "Methods",
             "sources": [
               {
                 "label": "S1",
                 "pages": [1],
                 "source_refs": ["#/texts/0"],
-                "unit_id": "unit-e91494656ae9c170e850"
+                "unit_id": "unit-f7ec0562ff5b77d8ce96"
               },
               {
                 "label": "S2",
                 "pages": [1],
                 "source_refs": ["#/texts/1"],
-                "unit_id": "unit-763e939c760751972d64"
+                "unit_id": "unit-1263184e7a803ef4bf60"
               },
               {
                 "label": "S3",
                 "pages": [1],
                 "source_refs": ["#/texts/2"],
-                "unit_id": "unit-71fdd3aa8e36e8badbe6"
+                "unit_id": "unit-14c5ee145613731259a4"
               }
             ],
-            "topic_id": "calibration-study-b27f0f9fda06"
+            "topic_id": "calibration-study-ead741f0d103"
           },
           "role": "user"
         }
       ],
       "paths": [
         {
-          "id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+          "id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
           "message_ids": [
-            "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-            "efc83b89-4392-5374-ad53-b8d9245d0add",
-            "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3"
+            "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+            "58266511-09b0-5672-bcdc-963fbad4546c",
+            "cf5f00b5-8902-551a-b70f-7dce31716241"
           ]
         },
         {
-          "id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-          "message_ids": ["4b14e039-8f9c-518b-ab69-3c17e9951a1a", "62cb481a-1a50-5d3d-8373-bd54d969f0b0"],
+          "id": "ba80738e-9bce-4c63-a853-707e71685be7",
+          "message_ids": ["cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90", "87166e03-56de-5e46-b54f-a4978cd5a053"],
           "origin": {
-            "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-            "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+            "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+            "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
           }
         }
       ],
-      "session_revision": "67bdba8d94b9bf05cec46061369dc3cdc1d6d676fcddd1b12915d6468046e748",
+      "session_revision": "3793e95cfaad0840bb107e9908d19d27c9abf551b13ef19025fac20517b7b601",
       "versions": [
         {
           "alternatives": [
             {
-              "message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+              "message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
               "selected": true,
               "status": "completed"
             },
             {
-              "message_id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a",
-              "path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+              "message_id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90",
+              "path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
               "selected": false,
               "status": "completed"
             }
           ],
-          "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+          "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
         }
       ]
     },
@@ -1976,7 +2641,7 @@
   },
   "messages.versions.afterReprocess": {
     "body": {
-      "active_path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+      "active_path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
       "context": {
         "estimated": true,
         "limit": 32768,
@@ -1986,29 +2651,29 @@
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-            "path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+            "operation_id": "ba80738e-9bce-4c63-a853-707e71685be7",
+            "path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
             "reprocessing": {
-              "candidate_path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-              "origin_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "origin_path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-              "payload_sha256": "3a7e624fb3a711fb9ca841687c250ae3e417ea778f8f3d035044c630356332ae",
-              "request_id": "7e4e6c54-be14-434a-b5d2-fe306a295817"
+              "candidate_path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
+              "origin_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "origin_path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+              "payload_sha256": "b2bb37a98ec8d499dd138973e624254637121109b890695151adc1138255949c",
+              "request_id": "ab651c97-05ff-4923-9ece-5473412881ae"
             },
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "c8921f4f-0b32-4c30-92dc-01fe32482e85"
+            "turn_id": "67568f05-804e-4474-93e1-e4f4d255c934"
           },
           "content": "What exactly is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
-          "id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90",
           "role": "user"
         },
         {
-          "content": "Chat answer 4 about calibration.",
-          "id": "62cb481a-1a50-5d3d-8373-bd54d969f0b0",
+          "content": "Chat answer 5 about calibration.",
+          "id": "87166e03-56de-5e46-b54f-a4978cd5a053",
           "model": "journey-model",
-          "operation_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+          "operation_id": "ba80738e-9bce-4c63-a853-707e71685be7",
           "retrieval": {
             "citations": [
               {
@@ -2022,9 +2687,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -2056,9 +2721,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2090,9 +2755,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2119,41 +2784,41 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "c8921f4f-0b32-4c30-92dc-01fe32482e85"
+          "turn_id": "67568f05-804e-4474-93e1-e4f4d255c934"
         }
       ],
       "paths": [
         {
-          "id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-          "message_ids": ["d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44", "efc83b89-4392-5374-ad53-b8d9245d0add"]
+          "id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+          "message_ids": ["dcaf7b9d-fd13-50cf-add3-5624901457ac", "58266511-09b0-5672-bcdc-963fbad4546c"]
         },
         {
-          "id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-          "message_ids": ["4b14e039-8f9c-518b-ab69-3c17e9951a1a", "62cb481a-1a50-5d3d-8373-bd54d969f0b0"],
+          "id": "ba80738e-9bce-4c63-a853-707e71685be7",
+          "message_ids": ["cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90", "87166e03-56de-5e46-b54f-a4978cd5a053"],
           "origin": {
-            "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-            "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+            "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+            "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
           }
         }
       ],
-      "session_revision": "6b43bfa8a99d464513084c67078413af3264ef4dae32d27a738aa20c821d8460",
+      "session_revision": "7f04f136673bc64dd4f829664b5963c57e995790e0ef11f94f1ae2676237c4ea",
       "versions": [
         {
           "alternatives": [
             {
-              "message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+              "message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
               "selected": false,
               "status": "completed"
             },
             {
-              "message_id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a",
-              "path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+              "message_id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90",
+              "path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
               "selected": true,
               "status": "completed"
             }
           ],
-          "question_message_id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a"
+          "question_message_id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90"
         }
       ]
     },
@@ -2228,25 +2893,25 @@
   },
   "path.select": {
     "body": {
-      "active_path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+      "active_path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+            "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+            "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
           },
           "content": "What is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
-          "id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
           "role": "user"
         },
         {
           "content": "Chat answer 1 about calibration.",
-          "id": "efc83b89-4392-5374-ad53-b8d9245d0add",
+          "id": "58266511-09b0-5672-bcdc-963fbad4546c",
           "model": "journey-model",
-          "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+          "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
           "retrieval": {
             "citations": [
               {
@@ -2260,9 +2925,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2294,9 +2959,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -2328,9 +2993,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2357,41 +3022,41 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+          "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
         }
       ],
       "paths": [
         {
-          "id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-          "message_ids": ["d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44", "efc83b89-4392-5374-ad53-b8d9245d0add"]
+          "id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+          "message_ids": ["dcaf7b9d-fd13-50cf-add3-5624901457ac", "58266511-09b0-5672-bcdc-963fbad4546c"]
         },
         {
-          "id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-          "message_ids": ["4b14e039-8f9c-518b-ab69-3c17e9951a1a", "62cb481a-1a50-5d3d-8373-bd54d969f0b0"],
+          "id": "ba80738e-9bce-4c63-a853-707e71685be7",
+          "message_ids": ["cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90", "87166e03-56de-5e46-b54f-a4978cd5a053"],
           "origin": {
-            "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-            "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+            "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+            "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
           }
         }
       ],
-      "session_revision": "4591036bf4c012992ddba32af95e895d1cef854b99df95ad7b64e03e5f91476d",
+      "session_revision": "022cbd22a54426f96f27d0c5bc9737e88f6a0c61b24053a777615d60a4ba9731",
       "versions": [
         {
           "alternatives": [
             {
-              "message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+              "message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
               "selected": true,
               "status": "completed"
             },
             {
-              "message_id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a",
-              "path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+              "message_id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90",
+              "path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
               "selected": false,
               "status": "completed"
             }
           ],
-          "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+          "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
         }
       ]
     },
@@ -2405,16 +3070,16 @@
   },
   "prerequisiteImport": {
     "body": {
-      "active_path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-      "conversation_id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
+      "active_path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+      "conversation_id": "f4155e665739439191d760d0d9b0bbae",
       "imported": true,
       "learner_context": {
         "active_assessment": {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "goal": "Understand instrument calibration.",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7"
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2"
         },
         "include_cv": false,
         "revision": 1,
@@ -2422,63 +3087,63 @@
       },
       "message": {
         "content": "Saved prerequisites — Methods\nSuggestions are model-inferred, not verified prerequisites or proof of mastery.\nLearning goal: Understand instrument calibration.\n\nCalibration needs basic measurement skills.\n- Measurement calibration: The section depends on a calibration constant. [S1]\n\nSelf-reports at import time (later requests use the latest saved answers):\nMy proficiency (self-reported):\n- Measurement calibration: refresher\n- Linear algebra: comfortable — Took a course.\n- Statistics: unsure",
-        "id": "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3",
+        "id": "cf5f00b5-8902-551a-b70f-7dce31716241",
         "prerequisite_import": {
-          "assessment_finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "content_sha256": "6da2e2d6e6277fddcbce0f340579a8d912a9285d82d77c20aa311e1de03944ce",
-          "conversation_id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "conversation_id": "f4155e665739439191d760d0d9b0bbae",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "goal": "Understand instrument calibration.",
-          "import_id": "7937bc393e5dddd481f838635359b2a8f27e5b374afa0c1054cbf6cccbf78fd7",
-          "imported_at": "2026-11-30T21:42:58.339509+00:00",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "import_id": "a45a751a722edd123db27d311626e537756057dfd7e9e4cfb23c92981159b73b",
+          "imported_at": "2026-11-30T21:45:56.821920+00:00",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "model": "journey-model",
           "schema_version": 1,
-          "section_id": "section-8bb417471ee804385ff7",
+          "section_id": "section-2aa6a5dcafc885feccb2",
           "section_title": "Methods",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
         "role": "user"
       },
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+            "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+            "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
           },
           "content": "What is the constant?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
-          "id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
           "role": "user"
         },
         {
           "content": "Chat answer 1 about calibration.",
-          "id": "efc83b89-4392-5374-ad53-b8d9245d0add",
+          "id": "58266511-09b0-5672-bcdc-963fbad4546c",
           "model": "journey-model",
-          "operation_id": "f2ab9057-20b5-473d-9bde-2e355564a82b",
+          "operation_id": "0dac7ff5-319c-4a7f-859f-87097958f061",
           "retrieval": {
             "citations": [
               {
@@ -2492,9 +3157,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2526,9 +3191,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -2560,9 +3225,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -2589,86 +3254,86 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "f0013407-3359-418f-ad70-819d786c404d"
+          "turn_id": "27d1b524-1260-4ee7-adb4-8aecd8fae7f0"
         },
         {
           "content": "Saved prerequisites — Methods\nSuggestions are model-inferred, not verified prerequisites or proof of mastery.\nLearning goal: Understand instrument calibration.\n\nCalibration needs basic measurement skills.\n- Measurement calibration: The section depends on a calibration constant. [S1]\n\nSelf-reports at import time (later requests use the latest saved answers):\nMy proficiency (self-reported):\n- Measurement calibration: refresher\n- Linear algebra: comfortable — Took a course.\n- Statistics: unsure",
-          "id": "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3",
+          "id": "cf5f00b5-8902-551a-b70f-7dce31716241",
           "prerequisite_import": {
-            "assessment_finished_at": "2026-11-30T21:42:58.221597+00:00",
-            "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+            "assessment_finished_at": "2026-11-30T21:45:56.767746+00:00",
+            "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
             "content_sha256": "6da2e2d6e6277fddcbce0f340579a8d912a9285d82d77c20aa311e1de03944ce",
-            "conversation_id": "9d3ed0d217e34b4a85418a3e12cd2d6a",
-            "file_id": "e85f33213b4047f783ff7f60eb43e054",
+            "conversation_id": "f4155e665739439191d760d0d9b0bbae",
+            "file_id": "1b43f7790f50431d9d367b826651f992",
             "goal": "Understand instrument calibration.",
-            "import_id": "7937bc393e5dddd481f838635359b2a8f27e5b374afa0c1054cbf6cccbf78fd7",
-            "imported_at": "2026-11-30T21:42:58.339509+00:00",
-            "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+            "import_id": "a45a751a722edd123db27d311626e537756057dfd7e9e4cfb23c92981159b73b",
+            "imported_at": "2026-11-30T21:45:56.821920+00:00",
+            "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
             "model": "journey-model",
             "schema_version": 1,
-            "section_id": "section-8bb417471ee804385ff7",
+            "section_id": "section-2aa6a5dcafc885feccb2",
             "section_title": "Methods",
             "sources": [
               {
                 "label": "S1",
                 "pages": [1],
                 "source_refs": ["#/texts/0"],
-                "unit_id": "unit-e91494656ae9c170e850"
+                "unit_id": "unit-f7ec0562ff5b77d8ce96"
               },
               {
                 "label": "S2",
                 "pages": [1],
                 "source_refs": ["#/texts/1"],
-                "unit_id": "unit-763e939c760751972d64"
+                "unit_id": "unit-1263184e7a803ef4bf60"
               },
               {
                 "label": "S3",
                 "pages": [1],
                 "source_refs": ["#/texts/2"],
-                "unit_id": "unit-71fdd3aa8e36e8badbe6"
+                "unit_id": "unit-14c5ee145613731259a4"
               }
             ],
-            "topic_id": "calibration-study-b27f0f9fda06"
+            "topic_id": "calibration-study-ead741f0d103"
           },
           "role": "user"
         }
       ],
       "paths": [
         {
-          "id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+          "id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
           "message_ids": [
-            "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-            "efc83b89-4392-5374-ad53-b8d9245d0add",
-            "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3"
+            "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+            "58266511-09b0-5672-bcdc-963fbad4546c",
+            "cf5f00b5-8902-551a-b70f-7dce31716241"
           ]
         },
         {
-          "id": "72d73c95-ca7c-4727-94d4-ade39105d263",
-          "message_ids": ["4b14e039-8f9c-518b-ab69-3c17e9951a1a", "62cb481a-1a50-5d3d-8373-bd54d969f0b0"],
+          "id": "ba80738e-9bce-4c63-a853-707e71685be7",
+          "message_ids": ["cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90", "87166e03-56de-5e46-b54f-a4978cd5a053"],
           "origin": {
-            "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
-            "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+            "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
+            "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
           }
         }
       ],
-      "session_revision": "67bdba8d94b9bf05cec46061369dc3cdc1d6d676fcddd1b12915d6468046e748",
+      "session_revision": "3793e95cfaad0840bb107e9908d19d27c9abf551b13ef19025fac20517b7b601",
       "versions": [
         {
           "alternatives": [
             {
-              "message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-              "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+              "message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+              "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
               "selected": true,
               "status": "completed"
             },
             {
-              "message_id": "4b14e039-8f9c-518b-ab69-3c17e9951a1a",
-              "path_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+              "message_id": "cc25e7a5-8ef8-51ba-8a50-d5ffc478ba90",
+              "path_id": "ba80738e-9bce-4c63-a853-707e71685be7",
               "selected": false,
               "status": "completed"
             }
           ],
-          "question_message_id": "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44"
+          "question_message_id": "dcaf7b9d-fd13-50cf-add3-5624901457ac"
         }
       ]
     },
@@ -2678,13 +3343,13 @@
     "body": {
       "assessments": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-          "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
-          "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+          "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
+          "cv_id": "211b995ecac34940befe4e123e1c1e5c",
           "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "overview": "Calibration needs basic measurement skills.",
           "requirements": [
             {
@@ -2696,87 +3361,87 @@
               "cv_source_labels": [],
               "question": "Are you already comfortable with Measurement calibration?",
               "reason": "The section depends on a calibration constant.",
-              "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+              "requirement_id": "req-c4389dff4f90b157e0df57be",
               "source_labels": ["S1"]
             }
           ],
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         }
       ],
       "attempts": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "diagnostic": null,
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "id": "858b8c99d9654045b9bab86336aa0d05",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "id": "feab8bb337004c4fa54a5f874c76248f",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand instrument calibration.",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.207189+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.755134+00:00",
           "status": "completed",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
         {
-          "assessment_id": "1ef8e7f4a2314d15a145280410d42a32",
+          "assessment_id": "4715b5b0c439464da1c17e600a550f31",
           "diagnostic": "The local model could not complete prerequisite generation.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.258276+00:00",
-          "id": "89092c5d404745bf990be7346bfe81b1",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.785438+00:00",
+          "id": "1f58596435fd47ca9301f0b0bbbf834d",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand the selected section: Methods",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.249282+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.780622+00:00",
           "status": "error",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         }
       ],
       "current_assessment": {
-        "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-        "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
-        "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+        "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+        "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
+        "cv_id": "211b995ecac34940befe4e123e1c1e5c",
         "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
-        "file_id": "e85f33213b4047f783ff7f60eb43e054",
-        "finished_at": "2026-11-30T21:42:58.221597+00:00",
-        "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+        "file_id": "1b43f7790f50431d9d367b826651f992",
+        "finished_at": "2026-11-30T21:45:56.767746+00:00",
+        "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
         "overview": "Calibration needs basic measurement skills.",
         "requirements": [
           {
@@ -2788,43 +3453,43 @@
             "cv_source_labels": [],
             "question": "Are you already comfortable with Measurement calibration?",
             "reason": "The section depends on a calibration constant.",
-            "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+            "requirement_id": "req-c4389dff4f90b157e0df57be",
             "source_labels": ["S1"]
           }
         ],
-        "section_id": "section-8bb417471ee804385ff7",
-        "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+        "section_id": "section-2aa6a5dcafc885feccb2",
+        "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
         "sources": [
           {
             "label": "S1",
             "pages": [1],
             "source_refs": ["#/texts/0"],
-            "unit_id": "unit-e91494656ae9c170e850"
+            "unit_id": "unit-f7ec0562ff5b77d8ce96"
           },
           {
             "label": "S2",
             "pages": [1],
             "source_refs": ["#/texts/1"],
-            "unit_id": "unit-763e939c760751972d64"
+            "unit_id": "unit-1263184e7a803ef4bf60"
           },
           {
             "label": "S3",
             "pages": [1],
             "source_refs": ["#/texts/2"],
-            "unit_id": "unit-71fdd3aa8e36e8badbe6"
+            "unit_id": "unit-14c5ee145613731259a4"
           }
         ],
-        "topic_id": "calibration-study-b27f0f9fda06"
+        "topic_id": "calibration-study-ead741f0d103"
       },
-      "file_id": "e85f33213b4047f783ff7f60eb43e054",
-      "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+      "file_id": "1b43f7790f50431d9d367b826651f992",
+      "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
       "schema_version": 1,
       "selected_cv": {
         "extracted_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
-        "id": "505d6cb887d34eba918f6f6a91481c42",
+        "id": "211b995ecac34940befe4e123e1c1e5c",
         "original_name": "Synthetic CV.pdf"
       },
-      "topic_id": "calibration-study-b27f0f9fda06"
+      "topic_id": "calibration-study-ead741f0d103"
     },
     "status": 200
   },
@@ -2832,13 +3497,13 @@
     "body": {
       "assessments": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-          "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
-          "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+          "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
+          "cv_id": "211b995ecac34940befe4e123e1c1e5c",
           "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "overview": "Calibration needs basic measurement skills.",
           "requirements": [
             {
@@ -2850,85 +3515,85 @@
               "cv_source_labels": [],
               "question": "Are you already comfortable with Measurement calibration?",
               "reason": "The section depends on a calibration constant.",
-              "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+              "requirement_id": "req-c4389dff4f90b157e0df57be",
               "source_labels": ["S1"]
             }
           ],
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         }
       ],
       "attempts": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "diagnostic": null,
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "id": "858b8c99d9654045b9bab86336aa0d05",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "id": "feab8bb337004c4fa54a5f874c76248f",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand instrument calibration.",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.207189+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.755134+00:00",
           "status": "completed",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
         {
-          "assessment_id": "1ef8e7f4a2314d15a145280410d42a32",
+          "assessment_id": "4715b5b0c439464da1c17e600a550f31",
           "diagnostic": "The local model could not complete prerequisite generation.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.258276+00:00",
-          "id": "89092c5d404745bf990be7346bfe81b1",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.785438+00:00",
+          "id": "1f58596435fd47ca9301f0b0bbbf834d",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand the selected section: Methods",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.249282+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.780622+00:00",
           "status": "error",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         }
       ],
       "current_assessment": null,
-      "file_id": "e85f33213b4047f783ff7f60eb43e054",
+      "file_id": "1b43f7790f50431d9d367b826651f992",
       "map_revision": null,
       "schema_version": 1,
       "selected_cv": null,
-      "topic_id": "calibration-study-b27f0f9fda06"
+      "topic_id": "calibration-study-ead741f0d103"
     },
     "status": 200
   },
@@ -2936,50 +3601,50 @@
     "body": [
       {
         "attempt": {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "diagnostic": null,
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "finished_at": null,
-          "id": "858b8c99d9654045b9bab86336aa0d05",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "id": "feab8bb337004c4fa54a5f874c76248f",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand instrument calibration.",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.207189+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.755134+00:00",
           "status": "generating",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
-        "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-        "section_id": "section-8bb417471ee804385ff7",
+        "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+        "section_id": "section-2aa6a5dcafc885feccb2",
         "type": "started"
       },
       {
-        "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
+        "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
         "phase": "generating",
         "type": "progress"
       },
       {
-        "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
+        "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
         "phase": "generating",
         "type": "progress"
       },
       {
         "assessment": {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
-          "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
-          "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
+          "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
+          "cv_id": "211b995ecac34940befe4e123e1c1e5c",
           "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "overview": "Calibration needs basic measurement skills.",
           "requirements": [
             {
@@ -2991,56 +3656,56 @@
               "cv_source_labels": [],
               "question": "Are you already comfortable with Measurement calibration?",
               "reason": "The section depends on a calibration constant.",
-              "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+              "requirement_id": "req-c4389dff4f90b157e0df57be",
               "source_labels": ["S1"]
             }
           ],
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
         "attempt": {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "diagnostic": null,
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.221597+00:00",
-          "id": "858b8c99d9654045b9bab86336aa0d05",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.767746+00:00",
+          "id": "feab8bb337004c4fa54a5f874c76248f",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand instrument calibration.",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.207189+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.755134+00:00",
           "status": "completed",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
-        "attempt_id": "858b8c99d9654045b9bab86336aa0d05",
+        "attempt_id": "feab8bb337004c4fa54a5f874c76248f",
         "proficiency_revision": 1,
         "type": "done"
       }
@@ -3051,59 +3716,59 @@
     "body": [
       {
         "attempt": {
-          "assessment_id": "1ef8e7f4a2314d15a145280410d42a32",
+          "assessment_id": "4715b5b0c439464da1c17e600a550f31",
           "diagnostic": null,
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "finished_at": null,
-          "id": "89092c5d404745bf990be7346bfe81b1",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "id": "1f58596435fd47ca9301f0b0bbbf834d",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand the selected section: Methods",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.249282+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.780622+00:00",
           "status": "generating",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
-        "attempt_id": "89092c5d404745bf990be7346bfe81b1",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-        "section_id": "section-8bb417471ee804385ff7",
+        "attempt_id": "1f58596435fd47ca9301f0b0bbbf834d",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+        "section_id": "section-2aa6a5dcafc885feccb2",
         "type": "started"
       },
       {
-        "attempt_id": "89092c5d404745bf990be7346bfe81b1",
+        "attempt_id": "1f58596435fd47ca9301f0b0bbbf834d",
         "phase": "generating",
         "type": "progress"
       },
       {
         "attempt": {
-          "assessment_id": "1ef8e7f4a2314d15a145280410d42a32",
+          "assessment_id": "4715b5b0c439464da1c17e600a550f31",
           "diagnostic": "The local model could not complete prerequisite generation.",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "finished_at": "2026-11-30T21:42:58.258276+00:00",
-          "id": "89092c5d404745bf990be7346bfe81b1",
-          "map_revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "finished_at": "2026-11-30T21:45:56.785438+00:00",
+          "id": "1f58596435fd47ca9301f0b0bbbf834d",
+          "map_revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "provenance": {
-            "cv_id": "505d6cb887d34eba918f6f6a91481c42",
+            "cv_id": "211b995ecac34940befe4e123e1c1e5c",
             "cv_text_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
             "goal": "Understand the selected section: Methods",
             "model": "journey-model",
             "prompt_version": "section-prerequisites-v2",
             "runtime_policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
-            "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132"
+            "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089"
           },
-          "section_id": "section-8bb417471ee804385ff7",
-          "started_at": "2026-11-30T21:42:58.249282+00:00",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "started_at": "2026-11-30T21:45:56.780622+00:00",
           "status": "error",
-          "topic_id": "calibration-study-b27f0f9fda06"
+          "topic_id": "calibration-study-ead741f0d103"
         },
-        "attempt_id": "89092c5d404745bf990be7346bfe81b1",
+        "attempt_id": "1f58596435fd47ca9301f0b0bbbf834d",
         "message": "The local model could not complete prerequisite generation.",
         "type": "error"
       }
@@ -3122,31 +3787,31 @@
     "body": {
       "entries": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "comfort": "refresher",
           "concept": "Measurement calibration",
-          "id": "43265c70b98c4e2096e1d7a04544b666",
+          "id": "efc3931bfca3401a834687870be685f6",
           "notes": "",
-          "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+          "requirement_id": "req-c4389dff4f90b157e0df57be",
           "source_kind": "model_requirement",
-          "topic_id": "calibration-study-b27f0f9fda06",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "topic_id": "calibration-study-ead741f0d103",
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         },
         {
           "comfort": "comfortable",
           "concept": "Linear algebra",
-          "id": "90b8830dd18a4c1688bda08212938129",
+          "id": "1f7d97204b3f45b08543bf42fbe0ac67",
           "notes": "Took a course.",
           "source_kind": "user_manual",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         },
         {
           "comfort": "new",
           "concept": "Statistics",
-          "id": "d00668968eeb4bbbac165adf970c06c9",
+          "id": "a7f14ccca26341dba6b6452bc222f59b",
           "notes": "",
           "source_kind": "user_manual",
-          "updated_at": "2026-11-30T21:42:58.301515+00:00"
+          "updated_at": "2026-11-30T21:45:56.806351+00:00"
         }
       ],
       "revision": 3,
@@ -3158,31 +3823,31 @@
     "body": {
       "entries": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "comfort": "refresher",
           "concept": "Measurement calibration",
-          "id": "43265c70b98c4e2096e1d7a04544b666",
+          "id": "efc3931bfca3401a834687870be685f6",
           "notes": "",
-          "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+          "requirement_id": "req-c4389dff4f90b157e0df57be",
           "source_kind": "model_requirement",
-          "topic_id": "calibration-study-b27f0f9fda06",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "topic_id": "calibration-study-ead741f0d103",
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         },
         {
           "comfort": "comfortable",
           "concept": "Linear algebra",
-          "id": "90b8830dd18a4c1688bda08212938129",
+          "id": "1f7d97204b3f45b08543bf42fbe0ac67",
           "notes": "Took a course.",
           "source_kind": "user_manual",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         },
         {
           "comfort": "unsure",
           "concept": "Statistics",
-          "id": "d00668968eeb4bbbac165adf970c06c9",
+          "id": "a7f14ccca26341dba6b6452bc222f59b",
           "notes": "",
           "source_kind": "user_manual",
-          "updated_at": "2026-11-30T21:42:58.306130+00:00"
+          "updated_at": "2026-11-30T21:45:56.808991+00:00"
         }
       ],
       "revision": 4,
@@ -3194,23 +3859,23 @@
     "body": {
       "entries": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "comfort": "refresher",
           "concept": "Measurement calibration",
-          "id": "43265c70b98c4e2096e1d7a04544b666",
+          "id": "efc3931bfca3401a834687870be685f6",
           "notes": "",
-          "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+          "requirement_id": "req-c4389dff4f90b157e0df57be",
           "source_kind": "model_requirement",
-          "topic_id": "calibration-study-b27f0f9fda06",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "topic_id": "calibration-study-ead741f0d103",
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         },
         {
           "comfort": "comfortable",
           "concept": "Linear algebra",
-          "id": "90b8830dd18a4c1688bda08212938129",
+          "id": "1f7d97204b3f45b08543bf42fbe0ac67",
           "notes": "Took a course.",
           "source_kind": "user_manual",
-          "updated_at": "2026-11-30T21:42:58.297201+00:00"
+          "updated_at": "2026-11-30T21:45:56.802931+00:00"
         }
       ],
       "revision": 2,
@@ -3228,15 +3893,15 @@
     "body": {
       "entries": [
         {
-          "assessment_id": "3e3c3531c9e64919854da18f6ff87617",
+          "assessment_id": "ec113eb1e8ff4cccbe22526e9f78b433",
           "comfort": null,
           "concept": "Measurement calibration",
-          "id": "43265c70b98c4e2096e1d7a04544b666",
+          "id": "efc3931bfca3401a834687870be685f6",
           "notes": "",
-          "requirement_id": "req-12b345a03a5c4bb74a363bb5",
+          "requirement_id": "req-c4389dff4f90b157e0df57be",
           "source_kind": "model_requirement",
-          "topic_id": "calibration-study-b27f0f9fda06",
-          "updated_at": "2026-11-30T21:42:58.220176+00:00"
+          "topic_id": "calibration-study-ead741f0d103",
+          "updated_at": "2026-11-30T21:45:56.766387+00:00"
         }
       ],
       "revision": 1,
@@ -3255,17 +3920,17 @@
   },
   "profile.withCvs": {
     "body": {
-      "active_cv_id": "505d6cb887d34eba918f6f6a91481c42",
+      "active_cv_id": "211b995ecac34940befe4e123e1c1e5c",
       "cvs": [
         {
-          "created_at": "2026-11-30T21:42:58.132084+00:00",
+          "created_at": "2026-11-30T21:45:56.717984+00:00",
           "extracted_sha256": "b714153ebf68295cede9228cba2627fc17ebbf3278bbce28fb77152e9583378a",
           "extraction_diagnostics": {
             "findings": [],
             "note": "No parser warnings; extraction fidelity remains unassessed.",
             "status": "ready"
           },
-          "id": "505d6cb887d34eba918f6f6a91481c42",
+          "id": "211b995ecac34940befe4e123e1c1e5c",
           "native_document_sha256": "93c6b873e510f10bf0b4e60d11795a4d7b8ec735198f7cdc737fdb4812b3f71f",
           "original_name": "Synthetic CV.pdf",
           "original_sha256": "bbf876e26f14aa8b334f3337e03d1edb7dbb7a4b02f0a889a5b3a64d1764ca21",
@@ -3275,13 +3940,13 @@
           "status": "ready"
         },
         {
-          "created_at": "2026-11-30T21:42:58.145986+00:00",
+          "created_at": "2026-11-30T21:45:56.725564+00:00",
           "extracted_sha256": null,
           "extraction_diagnostics": {
             "findings": ["Synthetic CV parser could not read this PDF."],
             "status": "error"
           },
-          "id": "177237fcf77b46948814e087c1e3e32c",
+          "id": "a5233012cf1b430db852b9c54543c8c3",
           "native_document_sha256": null,
           "original_name": "Broken CV.pdf",
           "original_sha256": "d6b7a83124961a3203f30f412730249215757992f2d85cd45dbb4a171ddf8d6a",
@@ -3300,14 +3965,14 @@
     "body": {
       "end_index": 3,
       "message_ids": [
-        "d5d7aefb-0fcb-5ef4-a2ec-63f19b5acb44",
-        "efc83b89-4392-5374-ad53-b8d9245d0add",
-        "40cba2e7-45f3-5f72-a2bd-52e4fdc670f3"
+        "dcaf7b9d-fd13-50cf-add3-5624901457ac",
+        "58266511-09b0-5672-bcdc-963fbad4546c",
+        "cf5f00b5-8902-551a-b70f-7dce31716241"
       ],
-      "path_id": "0ed6ddd6-0992-5532-920f-e2a958f6784d",
+      "path_id": "f7d6c78d-7503-52fc-b87c-6d335480a817",
       "progress": "Discussed the calibration constant (42).",
       "revision": 0,
-      "session_revision": "67bdba8d94b9bf05cec46061369dc3cdc1d6d676fcddd1b12915d6468046e748",
+      "session_revision": "3793e95cfaad0840bb107e9908d19d27c9abf551b13ef19025fac20517b7b601",
       "start_index": 0
     },
     "status": 200
@@ -3325,7 +3990,7 @@
     "body": {
       "progress": "Discussed the calibration constant (42).",
       "revision": 1,
-      "updated_at": "2026-11-30T21:42:58.426687+00:00",
+      "updated_at": "2026-11-30T21:45:56.868694+00:00",
       "version": 1
     },
     "status": 200
@@ -3339,7 +4004,7 @@
   "reprocess.alreadyAccepted": {
     "body": {
       "already_accepted": true,
-      "operation_id": "72d73c95-ca7c-4727-94d4-ade39105d263",
+      "operation_id": "ba80738e-9bce-4c63-a853-707e71685be7",
       "status": "completed"
     },
     "status": 200
@@ -3357,7 +4022,7 @@
         "type": "thinking"
       },
       {
-        "text": "Chat answer 4 ab",
+        "text": "Chat answer 5 ab",
         "type": "token"
       },
       {
@@ -3385,9 +4050,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
               "chunk_index": 2,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Results"],
               "pages": [2],
@@ -3419,9 +4084,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
               "chunk_index": 1,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -3453,9 +4118,9 @@
                   "t": 90.0
                 }
               ],
-              "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+              "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
               "chunk_index": 0,
-              "file_id": "e85f33213b4047f783ff7f60eb43e054",
+              "file_id": "1b43f7790f50431d9d367b826651f992",
               "file_name": "paper.pdf",
               "headings": ["Methods"],
               "pages": [1],
@@ -3499,11 +4164,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
           "chunk_index": 0,
           "content_hash": "83b4e64e7fc38e19f9fd89c74b04f3442ed194d315f0afb4002f2f237aefa813",
           "embedding_model": "",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "has_embedding": true,
           "headings": ["Methods"],
@@ -3536,11 +4201,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
           "chunk_index": 2,
           "content_hash": "1e5eac35da05bd9ac24d3e775949a8364392f4d0d4e181b901aba69471828fcc",
           "embedding_model": "",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "has_embedding": true,
           "headings": ["Results"],
@@ -3573,11 +4238,11 @@
               "t": 90.0
             }
           ],
-          "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+          "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
           "chunk_index": 1,
           "content_hash": "488857d5d8a60ff6dea476ecaf2a627bd77debe46137c0233152b31821e39f8e",
           "embedding_model": "nomic-embed-text#nomic-search-prefix-v1",
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
           "file_name": "paper.pdf",
           "has_embedding": true,
           "headings": ["Methods"],
@@ -3634,7 +4299,7 @@
           "context_limit": 32768,
           "error": null,
           "finished_at": null,
-          "id": "c53f5e28e87c41cbbba35719715f8491",
+          "id": "365d872d61db4da4a6a6e14eb972ae42",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_context": {
@@ -3644,30 +4309,30 @@
             "used": 1535
           },
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-          "started_at": "2026-11-30T21:42:58.067691Z",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+          "started_at": "2026-11-30T21:45:56.667602Z",
           "status": "generating",
           "think": null
         },
-        "attempt_id": "c53f5e28e87c41cbbba35719715f8491",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-        "section_id": "section-8bb417471ee804385ff7",
+        "attempt_id": "365d872d61db4da4a6a6e14eb972ae42",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+        "section_id": "section-2aa6a5dcafc885feccb2",
         "type": "started"
       },
       {
-        "attempt_id": "c53f5e28e87c41cbbba35719715f8491",
+        "attempt_id": "365d872d61db4da4a6a6e14eb972ae42",
         "text": "private reasoning",
         "type": "thinking"
       },
       {
-        "attempt_id": "c53f5e28e87c41cbbba35719715f8491",
+        "attempt_id": "365d872d61db4da4a6a6e14eb972ae42",
         "text": "Summary 1: the calibrat",
         "type": "token"
       },
       {
-        "attempt_id": "c53f5e28e87c41cbbba35719715f8491",
+        "attempt_id": "365d872d61db4da4a6a6e14eb972ae42",
         "text": "ion constant is 42 [S1].",
         "type": "token"
       },
@@ -3677,8 +4342,8 @@
           "content": "Summary 1: the calibration constant is 42 [S1].",
           "context_limit": 32768,
           "error": null,
-          "finished_at": "2026-11-30T21:42:58.075020+00:00",
-          "id": "c53f5e28e87c41cbbba35719715f8491",
+          "finished_at": "2026-11-30T21:45:56.674850+00:00",
+          "id": "365d872d61db4da4a6a6e14eb972ae42",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_context": {
@@ -3688,44 +4353,44 @@
             "used": 1535
           },
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-          "started_at": "2026-11-30T21:42:58.067691Z",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+          "started_at": "2026-11-30T21:45:56.667602Z",
           "status": "completed",
           "think": null
         },
-        "attempt_id": "c53f5e28e87c41cbbba35719715f8491",
+        "attempt_id": "365d872d61db4da4a6a6e14eb972ae42",
         "summary": {
           "content": "Summary 1: the calibration constant is 42 [S1].",
           "context_limit": 32768,
-          "created_at": "2026-11-30T21:42:58.075020Z",
-          "id": "c53f5e28e87c41cbbba35719715f8491",
+          "created_at": "2026-11-30T21:45:56.674850Z",
+          "id": "365d872d61db4da4a6a6e14eb972ae42",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
           "section_title": "Methods",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
           "think": null
@@ -3744,7 +4409,7 @@
           "context_limit": 32768,
           "error": null,
           "finished_at": null,
-          "id": "b9634a01253642e789274754a9d0285e",
+          "id": "0f7ee4712f6943b194dee5b55f992693",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_context": {
@@ -3754,25 +4419,25 @@
             "used": 1535
           },
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-          "started_at": "2026-11-30T21:42:58.083863Z",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+          "started_at": "2026-11-30T21:45:56.683656Z",
           "status": "generating",
           "think": null
         },
-        "attempt_id": "b9634a01253642e789274754a9d0285e",
-        "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-        "section_id": "section-8bb417471ee804385ff7",
+        "attempt_id": "0f7ee4712f6943b194dee5b55f992693",
+        "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+        "section_id": "section-2aa6a5dcafc885feccb2",
         "type": "started"
       },
       {
-        "attempt_id": "b9634a01253642e789274754a9d0285e",
+        "attempt_id": "0f7ee4712f6943b194dee5b55f992693",
         "text": "private reasoning",
         "type": "thinking"
       },
       {
-        "attempt_id": "b9634a01253642e789274754a9d0285e",
+        "attempt_id": "0f7ee4712f6943b194dee5b55f992693",
         "text": "Summary 2: the calibrat",
         "type": "token"
       },
@@ -3782,8 +4447,8 @@
           "content": "Summary 2: the calibrat",
           "context_limit": 32768,
           "error": "Synthetic provider failure",
-          "finished_at": "2026-11-30T21:42:58.089262+00:00",
-          "id": "b9634a01253642e789274754a9d0285e",
+          "finished_at": "2026-11-30T21:45:56.688191+00:00",
+          "id": "0f7ee4712f6943b194dee5b55f992693",
           "model": "journey-model",
           "policy_sha256": "96bff2b58b784ce901fed5b5c396da44a4041100a15c26efebc418700fffdf90",
           "prompt_context": {
@@ -3793,14 +4458,14 @@
             "used": 1535
           },
           "prompt_version": "section-summary-v1",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
-          "section_id": "section-8bb417471ee804385ff7",
-          "source_sha256": "01421276f06790b21ed3b14055ebd037960174070dafaa09e12c085a3b101132",
-          "started_at": "2026-11-30T21:42:58.083863Z",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
+          "section_id": "section-2aa6a5dcafc885feccb2",
+          "source_sha256": "5463c87b317225e1e667dccaf7958d65486c7e0be4594f9613270c6af56c0089",
+          "started_at": "2026-11-30T21:45:56.683656Z",
           "status": "error",
           "think": null
         },
-        "attempt_id": "b9634a01253642e789274754a9d0285e",
+        "attempt_id": "0f7ee4712f6943b194dee5b55f992693",
         "message": "Synthetic provider failure",
         "type": "error"
       }
@@ -3821,54 +4486,54 @@
         "content": "Saved section summary — Methods\nGenerated summary, not verbatim PDF text.\n\nSummary 1: the calibration constant is 42 [S1].",
         "role": "user",
         "summary_import": {
-          "file_id": "e85f33213b4047f783ff7f60eb43e054",
-          "import_id": "bb8ed2d0befa277c29c83112ff422eaeac9e4acb45b3c12b44bdb756719c0aa0",
-          "imported_at": "2026-11-30T21:42:58.115656Z",
+          "file_id": "1b43f7790f50431d9d367b826651f992",
+          "import_id": "7a4a4d732d84b1932cf7f1a73c3866627d1803776a7f2a62b957199ea25cbcac",
+          "imported_at": "2026-11-30T21:45:56.709780Z",
           "model": "journey-model",
-          "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+          "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
           "schema_version": 1,
-          "section_id": "section-8bb417471ee804385ff7",
+          "section_id": "section-2aa6a5dcafc885feccb2",
           "section_title": "Methods",
           "sources": [
             {
               "label": "S1",
               "pages": [1],
               "source_refs": ["#/texts/0"],
-              "unit_id": "unit-e91494656ae9c170e850"
+              "unit_id": "unit-f7ec0562ff5b77d8ce96"
             },
             {
               "label": "S2",
               "pages": [1],
               "source_refs": ["#/texts/1"],
-              "unit_id": "unit-763e939c760751972d64"
+              "unit_id": "unit-1263184e7a803ef4bf60"
             },
             {
               "label": "S3",
               "pages": [1],
               "source_refs": ["#/texts/2"],
-              "unit_id": "unit-71fdd3aa8e36e8badbe6"
+              "unit_id": "unit-14c5ee145613731259a4"
             }
           ],
-          "summary_created_at": "2026-11-30T21:42:58.075020Z",
-          "summary_id": "c53f5e28e87c41cbbba35719715f8491"
+          "summary_created_at": "2026-11-30T21:45:56.674850Z",
+          "summary_id": "365d872d61db4da4a6a6e14eb972ae42"
         }
       },
       "messages": [
         {
           "chat_operation": {
-            "operation_id": "d47676e2-f7ca-44d2-b339-db2b12bfafba",
+            "operation_id": "6a2d6746-0cb1-49f0-ad38-db8f85510236",
             "schema_version": 1,
             "status": "completed",
-            "turn_id": "6c8066e8-df15-47da-a19c-bec4811513df"
+            "turn_id": "edabb0d3-4aa0-40a9-a6d5-09f6afdd9f31"
           },
           "content": "Where is calibration described?",
-          "file_ids": ["e85f33213b4047f783ff7f60eb43e054"],
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
           "role": "user"
         },
         {
           "content": "Chat answer 2 about calibration.",
           "model": "journey-model",
-          "operation_id": "d47676e2-f7ca-44d2-b339-db2b12bfafba",
+          "operation_id": "6a2d6746-0cb1-49f0-ad38-db8f85510236",
           "retrieval": {
             "citations": [
               {
@@ -3882,9 +4547,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000001",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
                 "chunk_index": 1,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -3917,9 +4582,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000002",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
                 "chunk_index": 2,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Results"],
                 "pages": [2],
@@ -3952,9 +4617,9 @@
                     "t": 90.0
                   }
                 ],
-                "chunk_id": "e85f33213b4047f783ff7f60eb43e054:text:000000",
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
                 "chunk_index": 0,
-                "file_id": "e85f33213b4047f783ff7f60eb43e054",
+                "file_id": "1b43f7790f50431d9d367b826651f992",
                 "file_name": "paper.pdf",
                 "headings": ["Methods"],
                 "pages": [1],
@@ -3981,20 +4646,20 @@
               "action": "search_selected",
               "declared_source_labels": [],
               "final_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "generation_count": 2,
               "initial_available_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "initial_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "lookup_count": 1,
               "new_chunk_ids": [],
@@ -4002,9 +4667,9 @@
               "requested": true,
               "retained_new_chunk_ids": [],
               "returned_chunk_ids": [
-                "e85f33213b4047f783ff7f60eb43e054:text:000000",
-                "e85f33213b4047f783ff7f60eb43e054:text:000002",
-                "e85f33213b4047f783ff7f60eb43e054:text:000001"
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
               ],
               "schema_version": 1,
               "search_mode": "hybrid",
@@ -4016,24 +4681,344 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "6c8066e8-df15-47da-a19c-bec4811513df"
+          "turn_id": "edabb0d3-4aa0-40a9-a6d5-09f6afdd9f31"
         },
         {
           "chat_operation": {
-            "operation_id": "8a296e95-48cd-4ffe-b6f6-b6c1ad7fccdf",
+            "operation_id": "90eba49e-986d-41da-9e14-d2f1f1e3a086",
+            "schema_version": 1,
+            "status": "completed",
+            "turn_id": "989572cd-009a-4081-aba5-56651de05bcd"
+          },
+          "content": "Where is calibration described?",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "role": "user"
+        },
+        {
+          "content": "Direct answer [E1].",
+          "model": "journey-model",
+          "operation_id": "90eba49e-986d-41da-9e14-d2f1f1e3a086",
+          "retrieval": {
+            "citations": [
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+                "chunk_index": 1,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E3",
+                "text": "Methods\nSamples were cooled slowly overnight.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.4472135954999579,
+                    "rank": 3,
+                    "score": 0.4472135954999579
+                  },
+                  "fusion": {
+                    "rank": 3,
+                    "score": 0.015873015873015872
+                  },
+                  "keyword": {
+                    "rank": null,
+                    "score": null
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 2,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+                "chunk_index": 2,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Results"],
+                "pages": [2],
+                "source_label": "E2",
+                "text": "Results\nAccuracy improved to 97 percent after calibration.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5393598899705937,
+                    "rank": 1,
+                    "score": 0.5393598899705937
+                  },
+                  "fusion": {
+                    "rank": 2,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 2,
+                    "score": -9.447852760736195e-7
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+                "chunk_index": 0,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E1",
+                "text": "Methods\nThe calibration constant is exactly 42.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5163977794943222,
+                    "rank": 2,
+                    "score": 0.5163977794943222
+                  },
+                  "fusion": {
+                    "rank": 1,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 1,
+                    "score": -0.5108266237659908
+                  }
+                }
+              }
+            ],
+            "evidence_search": {
+              "action": "answer",
+              "declared_source_labels": ["E1"],
+              "final_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "generation_count": 1,
+              "initial_available_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "initial_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "lookup_count": 0,
+              "new_chunk_ids": [],
+              "outcome": "direct_answer",
+              "requested": true,
+              "retained_new_chunk_ids": [],
+              "returned_chunk_ids": [],
+              "schema_version": 1,
+              "search_mode": null,
+              "search_warning": null,
+              "warning": null
+            },
+            "mode": "hybrid",
+            "warning": null
+          },
+          "role": "assistant",
+          "thinking": "",
+          "turn_id": "989572cd-009a-4081-aba5-56651de05bcd"
+        },
+        {
+          "chat_operation": {
+            "operation_id": "0bbd751d-624c-43ad-965a-71399d4beaa5",
+            "schema_version": 1,
+            "status": "completed",
+            "turn_id": "19a4d86f-4fb1-4d44-9e05-7319c3c5acf6"
+          },
+          "content": "Where is calibration described?",
+          "file_ids": ["1b43f7790f50431d9d367b826651f992"],
+          "role": "user"
+        },
+        {
+          "content": "Chat answer 3 about calibration.",
+          "model": "journey-model",
+          "operation_id": "0bbd751d-624c-43ad-965a-71399d4beaa5",
+          "retrieval": {
+            "citations": [
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000001",
+                "chunk_index": 1,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E3",
+                "text": "Methods\nSamples were cooled slowly overnight.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.4472135954999579,
+                    "rank": 3,
+                    "score": 0.4472135954999579
+                  },
+                  "fusion": {
+                    "rank": 3,
+                    "score": 0.015873015873015872
+                  },
+                  "keyword": {
+                    "rank": null,
+                    "score": null
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 2,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000002",
+                "chunk_index": 2,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Results"],
+                "pages": [2],
+                "source_label": "E2",
+                "text": "Results\nAccuracy improved to 97 percent after calibration.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5393598899705937,
+                    "rank": 1,
+                    "score": 0.5393598899705937
+                  },
+                  "fusion": {
+                    "rank": 2,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 2,
+                    "score": -9.447852760736195e-7
+                  }
+                }
+              },
+              {
+                "assets": [],
+                "bboxes": [
+                  {
+                    "b": 140.0,
+                    "l": 40.0,
+                    "page": 1,
+                    "r": 560.0,
+                    "t": 90.0
+                  }
+                ],
+                "chunk_id": "1b43f7790f50431d9d367b826651f992:text:000000",
+                "chunk_index": 0,
+                "file_id": "1b43f7790f50431d9d367b826651f992",
+                "file_name": "paper.pdf",
+                "headings": ["Methods"],
+                "pages": [1],
+                "source_label": "E1",
+                "text": "Methods\nThe calibration constant is exactly 42.",
+                "trace": {
+                  "embedding": {
+                    "cosine": 0.5163977794943222,
+                    "rank": 2,
+                    "score": 0.5163977794943222
+                  },
+                  "fusion": {
+                    "rank": 1,
+                    "score": 0.03252247488101534
+                  },
+                  "keyword": {
+                    "rank": 1,
+                    "score": -0.5108266237659908
+                  }
+                }
+              }
+            ],
+            "evidence_search": {
+              "action": "invalid",
+              "declared_source_labels": [],
+              "final_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "generation_count": 2,
+              "initial_available_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "initial_chunk_ids": [
+                "1b43f7790f50431d9d367b826651f992:text:000000",
+                "1b43f7790f50431d9d367b826651f992:text:000002",
+                "1b43f7790f50431d9d367b826651f992:text:000001"
+              ],
+              "lookup_count": 0,
+              "new_chunk_ids": [],
+              "outcome": "invalid_action_fallback",
+              "requested": true,
+              "retained_new_chunk_ids": [],
+              "returned_chunk_ids": [],
+              "schema_version": 1,
+              "search_mode": null,
+              "search_warning": null,
+              "warning": "The structured planning response was unusable; no additional search was performed."
+            },
+            "mode": "hybrid",
+            "warning": null
+          },
+          "role": "assistant",
+          "thinking": "private reasoning",
+          "turn_id": "19a4d86f-4fb1-4d44-9e05-7319c3c5acf6"
+        },
+        {
+          "chat_operation": {
+            "operation_id": "a4b0d015-dcf2-41dc-a410-eecc8f7483d6",
             "schema_version": 1,
             "status": "incomplete",
-            "turn_id": "c62f10fe-e797-4884-90ce-13d6c1d478a2"
+            "turn_id": "3a933ada-4f87-4363-a0cc-9d033511faea"
           },
           "content": "This answer fails.",
           "file_ids": [],
           "role": "user"
         },
         {
-          "content": "Chat answer 3 ab",
+          "content": "Chat answer 4 ab",
           "incomplete": true,
           "model": "journey-model",
-          "operation_id": "8a296e95-48cd-4ffe-b6f6-b6c1ad7fccdf",
+          "operation_id": "a4b0d015-dcf2-41dc-a410-eecc8f7483d6",
           "retrieval": {
             "citations": [],
             "mode": "none",
@@ -4041,42 +5026,42 @@
           },
           "role": "assistant",
           "thinking": "private reasoning",
-          "turn_id": "c62f10fe-e797-4884-90ce-13d6c1d478a2"
+          "turn_id": "3a933ada-4f87-4363-a0cc-9d033511faea"
         },
         {
           "content": "Saved section summary — Methods\nGenerated summary, not verbatim PDF text.\n\nSummary 1: the calibration constant is 42 [S1].",
           "role": "user",
           "summary_import": {
-            "file_id": "e85f33213b4047f783ff7f60eb43e054",
-            "import_id": "bb8ed2d0befa277c29c83112ff422eaeac9e4acb45b3c12b44bdb756719c0aa0",
-            "imported_at": "2026-11-30T21:42:58.115656Z",
+            "file_id": "1b43f7790f50431d9d367b826651f992",
+            "import_id": "7a4a4d732d84b1932cf7f1a73c3866627d1803776a7f2a62b957199ea25cbcac",
+            "imported_at": "2026-11-30T21:45:56.709780Z",
             "model": "journey-model",
-            "revision": "f30fd4af47a8ebbb4e31e22ff48f0f452dd620c910bf27363ea92d6d0d432cc6",
+            "revision": "30c4dba2804b3b0b2f9762632bfd597ffc2919b51cd0d2d526fd020cdc431e87",
             "schema_version": 1,
-            "section_id": "section-8bb417471ee804385ff7",
+            "section_id": "section-2aa6a5dcafc885feccb2",
             "section_title": "Methods",
             "sources": [
               {
                 "label": "S1",
                 "pages": [1],
                 "source_refs": ["#/texts/0"],
-                "unit_id": "unit-e91494656ae9c170e850"
+                "unit_id": "unit-f7ec0562ff5b77d8ce96"
               },
               {
                 "label": "S2",
                 "pages": [1],
                 "source_refs": ["#/texts/1"],
-                "unit_id": "unit-763e939c760751972d64"
+                "unit_id": "unit-1263184e7a803ef4bf60"
               },
               {
                 "label": "S3",
                 "pages": [1],
                 "source_refs": ["#/texts/2"],
-                "unit_id": "unit-71fdd3aa8e36e8badbe6"
+                "unit_id": "unit-14c5ee145613731259a4"
               }
             ],
-            "summary_created_at": "2026-11-30T21:42:58.075020Z",
-            "summary_id": "c53f5e28e87c41cbbba35719715f8491"
+            "summary_created_at": "2026-11-30T21:45:56.674850Z",
+            "summary_id": "365d872d61db4da4a6a6e14eb972ae42"
           }
         }
       ]
@@ -4085,7 +5070,7 @@
   },
   "topic.create": {
     "body": {
-      "id": "second-topic-792f34fd346c",
+      "id": "second-topic-35ed23db9020",
       "name": "Second topic"
     },
     "status": 201
@@ -4105,7 +5090,7 @@
   },
   "topic.get.withGoal": {
     "body": {
-      "id": "calibration-study-b27f0f9fda06",
+      "id": "calibration-study-ead741f0d103",
       "learning_goal": "Understand instrument calibration.",
       "name": "Calibration study"
     },
@@ -4113,7 +5098,7 @@
   },
   "topic.get.withoutGoal": {
     "body": {
-      "id": "calibration-study-b27f0f9fda06",
+      "id": "calibration-study-ead741f0d103",
       "name": "Calibration study"
     },
     "status": 200
@@ -4134,7 +5119,7 @@
     "body": {
       "topics": [
         {
-          "id": "calibration-study-b27f0f9fda06",
+          "id": "calibration-study-ead741f0d103",
           "name": "Calibration study"
         }
       ]
