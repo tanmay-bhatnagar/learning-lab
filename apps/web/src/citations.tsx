@@ -10,12 +10,12 @@ function CitationCard({
   citation,
   file,
   topic,
-  index,
+  headingId,
 }: {
   citation: Citation;
   file: LabFile | undefined;
   topic: string;
-  index: number;
+  headingId: string;
 }) {
   const chunkLabel = citationChunkLabel(citation.chunk_index);
   const pages = [...new Set(citation.pages)].filter((page) => Number.isInteger(page) && page > 0).sort((a, b) => a - b);
@@ -29,9 +29,9 @@ function CitationCard({
   const unavailablePages = pages.filter((page) => pageCount != null && physicalPageCountKnown && page > pageCount);
   const readyFile = file?.status === 'ready' ? file : undefined;
   return (
-    <article className="citation-card" aria-labelledby={`citation-${citation.chunk_id}-${index}`}>
+    <article className="citation-card" aria-labelledby={headingId}>
       <header className="citation-card-header">
-        <h4 id={`citation-${citation.chunk_id}-${index}`}>
+        <h4 id={headingId}>
           {citation.source_label && (
             <>
               <span className="citation-source-label">{citation.source_label}</span>{' '}
@@ -110,7 +110,7 @@ export function MessageSources({
               citation={citation}
               file={fileById.get(citation.file_id)}
               topic={topic}
-              index={index}
+              headingId={`${panelId}-citation-${index}`}
             />
           ))}
         </div>

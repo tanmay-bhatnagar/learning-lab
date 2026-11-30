@@ -100,7 +100,7 @@ describe('documented accessibility gaps', () => {
     expect(screen.getByRole('button', { name: 'Topic A' })).toHaveAttribute('aria-current');
   });
 
-  it.fails('BUG: citation card ids stay unique when two messages cite the same chunk', async () => {
+  test('citation card ids stay unique when two messages cite the same chunk', async () => {
     const retrieval: MessageRetrieval = {
       mode: 'hybrid',
       citations: [
