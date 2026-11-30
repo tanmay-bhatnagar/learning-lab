@@ -231,3 +231,24 @@ def test_failed_atomic_map_write_does_not_replace_existing_record(tmp_path, monk
 
     assert response.status_code == 500
     assert path.read_bytes() == before
+
+
+def test_map_content_and_revision_come_from_the_same_structured_artifact_bytes(tmp_path, monkeypatch):
+    import hashlib
+
+    import lab.document_map_store as map_store
+
+    client, _, topic, _, file_id = _client(tmp_path)
+    captured = DoclingDocument(name="captured version")
+    captured.add_heading("Captured results", level=1)
+    captured_bytes = json.dumps(captured.export_to_dict()).encode("utf-8")
+    original_read_bytes = map_store.read_bytes
+
+    def read_captured(path):
+        return captured_bytes if path.name == "paper.docling.json" else original_read_bytes(path)
+
+    monkeypatch.setattr(map_store, "read_bytes", read_captured)
+    built = client.post(f"/api/topics/{topic}/files/{file_id}/map").json()["map"]
+
+    assert built["source_revision"]["docling_sha256"] == hashlib.sha256(captured_bytes).hexdigest()
+    assert [section["title"] for section in built["sections"]] == ["Captured results"]
