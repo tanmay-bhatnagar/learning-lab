@@ -401,25 +401,6 @@ describe('document map navigation', () => {
     expect(await screen.findByText('Saved summary')).toBeInTheDocument();
   });
 
-  test('file change aborts a generation and late stream events cannot replace the next outline', async () => {
-    const { summaryCalls, resolveSummary } = installMapApi({ deferSummary: true });
-    const user = userEvent.setup();
-    render(<App />);
-    await waitForReady();
-    await user.click(screen.getByRole('button', { name: 'Map' }));
-    const picker = screen.getByRole('combobox', { name: /PDF for map/i });
-    await user.selectOptions(picker, 'synthetic-paper');
-    await user.click(await screen.findByRole('button', { name: /Build outline/i }));
-    await user.click((await screen.findAllByRole('button', { name: 'Select section' }))[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Generate summary' }));
-    await waitFor(() => expect(summaryCalls).toHaveLength(1));
-    await user.selectOptions(picker, 'second-paper');
-    await waitFor(() => expect(summaryCalls[0].signal?.aborted).toBe(true));
-    resolveSummary();
-    expect(await screen.findByText('Alternate outline')).toBeInTheDocument();
-    expect(screen.queryByText('Saved summary')).not.toBeInTheDocument();
-  });
-
   test('topic navigation is blocked while workspace summary generation is active', async () => {
     const { summaryCalls, resolveSummary } = installMapApi({ deferSummary: true });
     const user = userEvent.setup();

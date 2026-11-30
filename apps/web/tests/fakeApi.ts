@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import type {
   Context,
@@ -12,6 +13,19 @@ import type {
 } from '../src/api/types';
 
 export type StreamScript = (body: Record<string, unknown>, signal: AbortSignal) => AsyncIterable<StreamEvent>;
+
+/** One observed request; `path` excludes the `/api` prefix, `body` is parsed JSON or the original FormData. */
+export type FakeRequest = { method: string; path: string; search: string; body?: unknown };
+
+/** Selects requests by method (any when omitted) and an exact `/api`-less path or a pattern. */
+export type RouteMatch = { method?: string; path: string | RegExp };
+
+export type PausedRequest = {
+  /** Resolves once a matching request has arrived and is held. */
+  reached: Promise<void>;
+  /** Lets the held request continue to its normal response. */
+  release: () => void;
+};
 
 export type FakeApiOptions = {
   topics?: Topic[];
@@ -96,6 +110,24 @@ function parsePath(url: string): { pathname: string; search: string } {
   return { pathname: parsed.pathname, search: parsed.search };
 }
 
+function abortError(): DOMException {
+  return new DOMException('The operation was aborted.', 'AbortError');
+}
+
+function routeMatches(match: RouteMatch, method: string, path: string): boolean {
+  if (match.method && match.method.toUpperCase() !== method) return false;
+  return typeof match.path === 'string' ? match.path === path : match.path.test(path);
+}
+
+function requestBody(body: BodyInit | null | undefined): unknown {
+  if (typeof body !== 'string') return body ?? undefined;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return body;
+  }
+}
+
 export function createFakeApi(options: FakeApiOptions = {}) {
   const topics = [...(options.topics ?? defaultTopics)];
   const messages: Record<string, Message[]> = { ...(options.messages ?? {}) };
@@ -130,6 +162,10 @@ export function createFakeApi(options: FakeApiOptions = {}) {
   let chatStreamPaused = false;
   let chatStreamRelease: (() => void) | null = null;
   let topicPostCount = 0;
+  let uploadCount = 0;
+  const requests: FakeRequest[] = [];
+  const failures: Array<RouteMatch & { status: number; detail: string }> = [];
+  const pauses: Array<RouteMatch & { arrive: () => void; held: Promise<void> }> = [];
   const markdownByFile: Record<string, string> = {
     'file-1': '# Paper A\n\nContent from A.',
     'file-2': '# Paper B\n\nContent from B.',
@@ -145,6 +181,24 @@ export function createFakeApi(options: FakeApiOptions = {}) {
     const { pathname } = parsePath(url);
     const method = (init?.method ?? 'GET').toUpperCase();
     const apiPath = pathname.replace(/^\/api/, '') || '/';
+    const signal = init?.signal;
+    requests.push({ method, path: apiPath, search: parsePath(url).search, body: requestBody(init?.body) });
+    if (signal?.aborted) throw abortError();
+
+    const pauseIndex = pauses.findIndex((pause) => routeMatches(pause, method, apiPath));
+    if (pauseIndex >= 0) {
+      const [pause] = pauses.splice(pauseIndex, 1);
+      pause.arrive();
+      await new Promise<void>((resolve, reject) => {
+        void pause.held.then(resolve);
+        signal?.addEventListener('abort', () => reject(abortError()), { once: true });
+      });
+    }
+    const failureIndex = failures.findIndex((failure) => routeMatches(failure, method, apiPath));
+    if (failureIndex >= 0) {
+      const [failure] = failures.splice(failureIndex, 1);
+      return jsonResponse({ detail: failure.detail }, failure.status);
+    }
 
     if (apiPath === '/topics' && method === 'GET') {
       return jsonResponse({ topics: topics.map(({ id, name }) => ({ id, name })) });
@@ -205,6 +259,9 @@ export function createFakeApi(options: FakeApiOptions = {}) {
         return jsonResponse(updated);
       }
       if (tail === '/messages' && method === 'GET') {
+        if (!(conversations[topicId] ?? []).some((entry) => entry.id === id)) {
+          return jsonResponse({ detail: 'Conversation not found.' }, 404);
+        }
         await delayTopicLoad();
         return jsonResponse({
           messages: id === 'default' ? (messages[topicId] ?? []) : (conversationMessages[`${topicId}:${id}`] ?? []),
@@ -238,7 +295,8 @@ export function createFakeApi(options: FakeApiOptions = {}) {
       const form = init?.body as FormData;
       const file = form.get('file') as File;
       const parser = String(form.get('parser') ?? 'docling');
-      const record = readyFile(`file-${Date.now()}`, file.name);
+      uploadCount += 1;
+      const record = readyFile(`upload-${uploadCount}`, file.name);
       record.parser = parser;
       files[topicId] = [...(files[topicId] ?? []), record];
       markdownByFile[record.id] = `# ${file.name}\n\nUploaded content.`;
@@ -259,11 +317,11 @@ export function createFakeApi(options: FakeApiOptions = {}) {
     if ((rest === '/chat' || (conversationMatch && conversationMatch[2] === '/chat')) && method === 'POST') {
       if (chatStatus !== 200) return jsonResponse({ detail: 'Prompt does not fit.' }, chatStatus);
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      const signal = init?.signal ?? new AbortController().signal;
+      const chatSignal = signal ?? new AbortController().signal;
       const encoder = new TextEncoder();
       async function* maybePausedStream() {
         let pausedOnce = false;
-        for await (const event of streamScript(body, signal)) {
+        for await (const event of streamScript(body, chatSignal)) {
           yield event;
           if (chatStreamPaused && !pausedOnce) {
             chatStreamPaused = false;
@@ -278,7 +336,7 @@ export function createFakeApi(options: FakeApiOptions = {}) {
         async start(controller) {
           try {
             for await (const event of maybePausedStream()) {
-              if (signal.aborted) {
+              if (chatSignal.aborted) {
                 controller.error(new DOMException('Aborted', 'AbortError'));
                 return;
               }
@@ -375,7 +433,40 @@ export function createFakeApi(options: FakeApiOptions = {}) {
     get topicPostCount() {
       return topicPostCount;
     },
+    /** Every request received, in arrival order, including ones that later fail or are aborted. */
+    get requests(): readonly FakeRequest[] {
+      return requests;
+    },
+    requestsTo(match: RouteMatch): FakeRequest[] {
+      return requests.filter((request) => routeMatches(match, request.method, request.path));
+    },
+    /** Answers the next matching request with `{detail}` and the given HTTP status, as the backend does. */
+    failNext(match: RouteMatch, status: number, detail: string) {
+      failures.push({ ...match, status, detail });
+    },
+    /** Holds the next matching request until released; an abort while held rejects it like browser fetch. */
+    pauseNext(match: RouteMatch): PausedRequest {
+      let arrive = () => {};
+      let release = () => {};
+      const reached = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      pauses.push({ ...match, arrive, held });
+      return { reached, release };
+    },
   };
+}
+
+/** Lets pending fetch continuations and the React updates they schedule finish inside act(). */
+export async function settle(rounds = 5) {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
 }
 
 export function installFakeApi(options?: FakeApiOptions) {

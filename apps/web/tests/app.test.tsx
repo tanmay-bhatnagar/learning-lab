@@ -2,7 +2,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App';
-import { installFakeApi, pdfFile, type StreamScript } from './fakeApi';
+import { installFakeApi, pdfFile, settle, type StreamScript } from './fakeApi';
 import { MAX_PDF_BYTES } from '../src/uploads';
 import type { Profile, ProfileCv, ProficiencyState } from '../src/api/profile';
 import type { LearnerContext } from '../src/api/learnerContext';
@@ -1077,7 +1077,8 @@ describe('App characterization', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh available models' }));
     await waitFor(() => expect(screen.getByRole('option', { name: 'New model' })).toBeInTheDocument());
     fake.releaseModelsGet();
-    await waitFor(() => expect(screen.getByRole('option', { name: 'New model' })).toBeInTheDocument());
+    await settle();
+    expect(screen.getByRole('option', { name: 'New model' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Qwen 3\.5 · 9B.*unavailable/ })).toBeInTheDocument();
   });
 
@@ -1479,7 +1480,8 @@ describe('App characterization', () => {
     await user.click(screen.getByRole('button', { name: 'Topic B' }));
     await waitFor(() => expect(screen.getByText('paper-b.pdf')).toBeInTheDocument());
     fake.releaseFilesGet();
-    await waitFor(() => expect(screen.getByText('paper-b.pdf')).toBeInTheDocument());
+    await settle();
+    expect(screen.getByText('paper-b.pdf')).toBeInTheDocument();
     expect(screen.queryByText('paper-a.pdf')).not.toBeInTheDocument();
   });
 
@@ -1494,7 +1496,9 @@ describe('App characterization', () => {
     uploadThroughInput([pdfFile('new-upload.pdf')]);
     await waitFor(() => expect(screen.getByText('new-upload.pdf')).toBeInTheDocument());
     fake.releaseFilesGet();
-    await waitFor(() => expect(screen.getByText('new-upload.pdf')).toBeInTheDocument());
+    await settle();
+    expect(screen.getByText('new-upload.pdf')).toBeInTheDocument();
+    expect(screen.getByText('paper-a.pdf')).toBeInTheDocument();
   });
 
   test('legacy rendered-image count does not block citations to later physical pages', async () => {
