@@ -147,4 +147,80 @@ describe('topic progress editor state', () => {
     expect(savedResponse.baseRevision).toBe(4);
     expect(topicProgressIsDirty(savedResponse)).toBe(true);
   });
+
+  const selection = {
+    path_id: '11111111-1111-4111-8111-111111111111',
+    session_revision: 'a'.repeat(64),
+    message_ids: ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'],
+  };
+  const drafted = (editor: ReturnType<typeof emptyTopicProgressEditor>) =>
+    topicProgressEditorReducer(editor, {
+      type: 'drafted',
+      draft: { revision: 3, progress: 'Generated candidate', start_index: 2, end_index: 4, ...selection },
+      conversationId: 'default',
+      expectedEditRevision: editor.editRevision,
+    });
+  const loaded = () =>
+    topicProgressEditorReducer(emptyTopicProgressEditor('topic-a'), { type: 'loaded', record: saved(3, 'Saved note') });
+
+  test('a draft records the exact path, revision and message ids it was generated from', () => {
+    expect(drafted(loaded()).sourceRange).toEqual({
+      conversationId: 'default',
+      startIndex: 2,
+      endIndex: 4,
+      pathId: selection.path_id,
+      sessionRevision: selection.session_revision,
+      messageIds: selection.message_ids,
+    });
+  });
+
+  test('a manual edit detaches the draft source and clears the previous error', () => {
+    const failed = topicProgressEditorReducer(drafted(loaded()), { type: 'failed', message: 'revision conflict' });
+    expect(topicProgressEditorReducer(failed, { type: 'edited', candidate: 'Hand-written' })).toMatchObject({
+      candidate: 'Hand-written',
+      sourceRange: null,
+      error: '',
+    });
+  });
+
+  test('a later load never replaces unsaved changes, and a clean load drops any draft source', () => {
+    const dirty = drafted(loaded());
+    const blocked = topicProgressEditorReducer(dirty, { type: 'loaded', record: saved(5, 'Server note') });
+    expect(blocked).toEqual({
+      ...dirty,
+      error: 'Unsaved progress changes are still here. Save or discard them before loading saved progress.',
+    });
+    const clean = { ...dirty, candidate: dirty.record?.progress ?? '' };
+    expect(topicProgressEditorReducer(clean, { type: 'loaded', record: saved(5, 'Server note') })).toMatchObject({
+      record: saved(5, 'Server note'),
+      candidate: 'Server note',
+      baseRevision: 5,
+      sourceRange: null,
+      error: '',
+    });
+  });
+
+  test('a save response keeps the draft source of edits made while saving and clears it otherwise', () => {
+    const generated = drafted(loaded());
+    const savedNow = topicProgressEditorReducer(generated, {
+      type: 'saved',
+      record: saved(4, 'Generated candidate'),
+      expectedEditRevision: generated.editRevision,
+    });
+    expect(savedNow.sourceRange).toBeNull();
+    const submitted = topicProgressEditorReducer(loaded(), { type: 'edited', candidate: 'Submitted' });
+    const regenerated = drafted(submitted);
+    const savedLater = topicProgressEditorReducer(regenerated, {
+      type: 'saved',
+      record: saved(4, 'Submitted'),
+      expectedEditRevision: submitted.editRevision,
+    });
+    expect(savedLater.sourceRange).toEqual(regenerated.sourceRange);
+    expect(savedLater.candidate).toBe('Generated candidate');
+  });
+
+  test('clearing the error changes nothing else', () => {
+    const failed = topicProgressEditorReducer(loaded(), { type: 'failed', message: 'revision conflict' });
+    expect(topicProgressEditorReducer(failed, { type: 'clearedError' })).toEqual({ ...failed, error: '' });
+  });
 });
