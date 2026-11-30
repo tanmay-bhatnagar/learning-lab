@@ -338,12 +338,20 @@ def test_cache_and_lock_symlinks_are_refused_without_following_them(tmp_path, na
     assert not (store.topic(topic_id) / "progress.md").exists()
 
 
-def test_lock_path_that_is_not_a_regular_file_is_refused(tmp_path):
+@pytest.mark.parametrize("kind", ["directory", "fifo"])
+def test_lock_path_that_is_not_a_regular_file_is_refused(tmp_path, kind):
     store, topic_id = _topic(tmp_path)
-    (store.topic(topic_id) / ".topic-progress.lock").mkdir()
+    lock_path = store.topic(topic_id) / ".topic-progress.lock"
+    if kind == "directory":
+        lock_path.mkdir()
+    else:
+        os.mkfifo(lock_path)
 
     with pytest.raises(Forbidden):
         TopicProgressStore(store).read(topic_id)
+    with pytest.raises(Forbidden):
+        TopicProgressStore(store).save(topic_id, progress="refused", expected_revision=0)
+    assert not (store.topic(topic_id) / "progress.md").exists()
 
 
 @pytest.mark.parametrize("topic_id", ["../escape", "Upper", "", "a/b", ".hidden"])
