@@ -123,7 +123,7 @@ def test_stale_target_or_missing_documents_do_not_accept_or_upgrade(tmp_path):
     assert client.post(base + "/reprocess", json=payload(view, session_revision="0" * 64)).status_code == 409
     assert client.post(base + "/reprocess", json=payload(view, file_ids=["missing-document"])).status_code == 404
     assert path.read_bytes() == original
-    assert not path.with_name(path.name + ".v1.bak").exists()
+    assert not list(path.parent.glob(path.name + ".v1*"))
     assert model.calls == []
 
 
@@ -137,8 +137,19 @@ def test_failed_candidate_preserves_old_selected_answer_and_can_be_inspected(tmp
     assert selected["active_path_id"] == original["active_path_id"]
     assert [m["content"] for m in selected["messages"]] == [m["content"] for m in legacy["messages"]]
     alternatives = selected["versions"][0]["alternatives"]
-    assert alternatives[-1]["status"] == "incomplete"
-    assert store.session(topic, conversation)["messages"][-1]["incomplete"] is True
+    saved = store.session(topic, conversation)
+    candidate = saved["paths"][-1]
+    assert alternatives[-1] == {
+        "message_id": candidate["message_ids"][0],
+        "path_id": candidate["id"],
+        "status": "incomplete",
+        "selected": False,
+    }
+    assert saved["messages"][-1]["incomplete"] is True
+    assert candidate["message_ids"][-1] == saved["messages"][-1]["id"]
+    trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
+    assert trace["id"] == candidate["id"]
+    assert trace["status"] == "error"
     assert len(model.calls) == 1
 
 
