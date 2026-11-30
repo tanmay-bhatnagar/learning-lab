@@ -23,7 +23,9 @@ class UploadBodyLimit:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = self.limit if scope.get("path", "").endswith("/files") else 2 * 1024 * 1024
+        path = scope.get("path", "")
+        upload = path.endswith("/files") or path == "/api/profile/cvs"
+        limit = self.limit if upload else 2 * 1024 * 1024
         used = 0
 
         async def bounded_receive() -> Message:
