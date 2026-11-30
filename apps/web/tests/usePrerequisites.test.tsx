@@ -212,4 +212,31 @@ describe('usePrerequisites', () => {
     expect(readPrerequisites).toHaveBeenCalledTimes(2);
     expect(activityApi.end).toHaveBeenCalledOnce();
   });
+
+  test('aborts an in-flight generation when the map input changes to an incomplete selection', async () => {
+    vi.mocked(readPrerequisites).mockResolvedValue(state(null));
+    let generationSignal: AbortSignal | undefined;
+    vi.mocked(streamPrerequisites).mockImplementation(async (_topic, _file, _section, _input, signal) => {
+      generationSignal = signal;
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    });
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const { result, rerender } = renderHook((props) => usePrerequisites(props), {
+      initialProps: { ...options, activityApi },
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let generation: Promise<void> | undefined;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await waitFor(() => expect(streamPrerequisites).toHaveBeenCalledOnce());
+    rerender({ ...options, activityApi, fileId: 'file-b', sectionId: '', mapRevision: '' });
+    await act(async () => generation);
+
+    expect(generationSignal?.aborted).toBe(true);
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
 });
