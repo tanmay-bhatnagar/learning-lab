@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from lab.web.app import create_app
@@ -82,3 +83,16 @@ def test_parsed_route_reports_missing_structured_artifact_like_sibling_artifact_
     assert markdown.status_code == 404
     assert parsed.status_code == 404, parsed.text
     assert parsed.json() == markdown.json()
+
+
+@pytest.mark.parametrize("saved", ['{"context_limit": "bad"}', '{"retrieval_top_k": 0}', "[]"])
+def test_schema_invalid_saved_settings_fail_as_corrupt_data_with_json_detail(tmp_path, saved):
+    settings = tmp_path / "state/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(saved, encoding="utf-8")
+    client = TestClient(create_app(tmp_path / "Learning", settings), raise_server_exceptions=False)
+
+    response = client.get("/api/settings")
+
+    assert response.status_code == 500
+    assert "settings.json" in response.json()["detail"]
