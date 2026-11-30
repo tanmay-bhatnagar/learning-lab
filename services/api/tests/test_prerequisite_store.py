@@ -382,3 +382,16 @@ def test_corrupt_state_requires_hash_values_to_be_strings(scoped_store, hash_fie
 
     with pytest.raises(CorruptData):
         get_prerequisite_state(store, topic_id, file_id)
+
+
+@pytest.mark.parametrize("record", ["attempts", "assessments"])
+def test_corrupt_saved_section_id_is_reported_as_corrupt_data(scoped_store, record):
+    store, topic_id, file_id = scoped_store
+    _complete(store, topic_id, file_id)
+    path = store.topic(topic_id) / f"{file_id}.prerequisites.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state[record][0]["section_id"] = "../escape"
+    write_json(path, state)
+
+    with pytest.raises(CorruptData):
+        get_prerequisite_state(store, topic_id, file_id)
