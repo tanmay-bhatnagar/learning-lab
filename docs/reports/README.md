@@ -6,6 +6,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 
 | Feature folder | Saved records |
 | --- | --- |
+| [Bug Audit](bug-audit/) | Consolidated [1 December audit and fixes](bug-audit/2026_12_01_bug_audit.md): six parallel read-only reviews plus diff verification, 13 reproduced bug fixes in test/fix commit pairs, decisions, a disputed finding and deferred items. |
 | [Retrieval Tools](retrieval-tools/) | Separate [2 November research](retrieval-tools/2026_11_02_retrieval_tools_research.md) and [design proposal](retrieval-tools/2026_11_02_retrieval_tools_design.md), with [coordinator discussion and decision path](retrieval-tools/2026_11_02_retrieval_tools_discussion.md). Planning only: native protocol, existing JSON compatibility and selected-document authorization proposed; implementation awaits discussion. |
 | [Message Reprocessing](message-reprocessing/) | Separate completed [29 October research](message-reprocessing/2026_10_29_message_reprocessing_research.md) and [design proposal](message-reprocessing/2026_10_29_message_reprocessing_design.md). [29–30 October implementation and verification](message-reprocessing/2026_10_29_message_reprocessing_implementation.md), completed locally in small checkpoints; module study path, actual model/browser and crash evidence included. |
 | [Restart Recovery](restart-recovery/) | Separate [23 October research](restart-recovery/2026_10_23_restart_recovery_research.md) and [design](restart-recovery/2026_10_23_restart_recovery_design.md); scope finalized29October: recovery points1–3, expanded point4 next; [29 October implementation and verification](restart-recovery/2026_10_29_restart_recovery_implementation.md), completed locally in scoped checkpoints. |
@@ -20,7 +21,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 | [Parser Skills](parser-skills/) | [Parser-skill provenance and review](parser-skills/skills-review.md) |
 | [Foundation](foundation/) | [Initial foundation validation and follow-ups](foundation/validation.md) |
 
-These are 39 durable reports. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
+These are 40 durable reports. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
 
 ## Older local reports
 
