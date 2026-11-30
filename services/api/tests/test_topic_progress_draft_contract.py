@@ -8,9 +8,10 @@ import json
 import pytest
 from starlette.requests import Request
 
+from lab.errors import Conflict
 from lab.storage import Store
 from lab.topic_progress_store import TopicProgressStore
-from lab.web.topic_progress import ProgressDraftInput, router as progress_router
+from lab.web.topic_progress import ProgressDraftInput, ProgressInput, router as progress_router
 from tests.test_topic_progress_draft import DraftModel, _app, _draft_url, _seed_messages
 
 _VALID_DRAFT = json.dumps({"progress": "# Draft\n\nDiscussed variables."})
@@ -596,6 +597,41 @@ async def test_disconnect_while_waiting_for_the_shared_generation_lock_releases_
     finally:
         generation_lock.release()
     assert not store.file_path(topic_id, "progress.md").exists()
+
+
+@pytest.mark.anyio
+async def test_running_draft_holds_the_topic_lease_against_saves_but_not_reads(tmp_path):
+    model = DraftModel(block=True)
+    app, _client, store, topic_id, _ = _app(tmp_path, model=model)
+    _seed_messages(store, topic_id)
+    routes = {
+        (route.path, next(iter(route.methods))): route.endpoint for route in progress_router(app.state.deps).routes
+    }
+    draft = routes[("/api/topics/{topic}/progress/draft", "POST")]
+    save = routes[("/api/topics/{topic}/progress", "PUT")]
+    read = routes[("/api/topics/{topic}/progress", "GET")]
+
+    async def receive():
+        await asyncio.Event().wait()
+
+    request = Request(
+        {"type": "http", "method": "POST", "path": _draft_url(topic_id), "headers": [], "query_string": b""},
+        receive,
+    )
+    draft_task = asyncio.create_task(draft(topic_id, ProgressDraftInput(**_body(think=None)), request))
+    await asyncio.wait_for(model.entered.wait(), timeout=1)
+
+    with pytest.raises(Conflict, match="busy"):
+        await save(topic_id, ProgressInput(expected_revision=0, progress="concurrent save"))
+    assert read(topic_id)["revision"] == 0
+    model.release.set()
+    result = await asyncio.wait_for(draft_task, timeout=1)
+
+    assert result["revision"] == 0
+    assert not store.file_path(topic_id, "progress.md").exists()
+    assert not app.state.deps.locks[topic_id].locked()
+    saved = await save(topic_id, ProgressInput(expected_revision=0, progress=result["progress"]))
+    assert saved["revision"] == 1
 
 
 def test_draft_result_reports_the_revision_after_external_synchronization(tmp_path):
