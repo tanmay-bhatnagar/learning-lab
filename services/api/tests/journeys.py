@@ -12,11 +12,12 @@ import json
 import threading
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import httpx
 from docling_core.types.doc import BoundingBox, DoclingDocument, ProvenanceItem, Size
 from fastapi.testclient import TestClient
 
@@ -371,6 +372,58 @@ def running(ws: Workspace, gateway: ScriptedGateway | None = None, **overrides: 
     app = build_app(ws, gateway or ScriptedGateway(), **overrides)
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client
+
+
+@asynccontextmanager
+async def async_client(app) -> AsyncIterator[httpx.AsyncClient]:
+    """Serve one app on the current event loop, with its lifespan, for truly concurrent requests."""
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            yield client
+
+
+async def wait_for(event: threading.Event, timeout: float = 5) -> None:
+    if not await asyncio.to_thread(event.wait, timeout):
+        raise TimeoutError("the scripted gateway never reached its hold point")
+
+
+async def disconnect_after_first_chunk(app, path: str, body: dict[str, Any]) -> list[bytes]:
+    """Call the ASGI app directly and report a client disconnect once the first body chunk arrives."""
+    payload = json.dumps(body).encode()
+    chunks: list[bytes] = []
+    first_chunk = asyncio.Event()
+    delivered = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal delivered
+        if not delivered:
+            delivered = True
+            return {"type": "http.request", "body": payload, "more_body": False}
+        await first_chunk.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.body" and message.get("body"):
+            chunks.append(message["body"])
+            first_chunk.set()
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"testserver"), (b"content-type", b"application/json")],
+        "client": ("127.0.0.1", 50000),
+        "server": ("testserver", 80),
+    }
+    await app(scope, receive, send)
+    return chunks
 
 
 def ndjson(text: str) -> list[dict[str, Any]]:
