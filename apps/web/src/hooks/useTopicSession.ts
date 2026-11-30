@@ -161,7 +161,12 @@ export function useTopicSession(
       });
       return true;
     } catch (e) {
-      if (!aborted(e) && topicRef.current === targetTopic && conversationRef.current === targetConversation) {
+      if (
+        !controller.signal.aborted &&
+        !aborted(e) &&
+        topicRef.current === targetTopic &&
+        conversationRef.current === targetConversation
+      ) {
         setError(errorText(e));
       }
       return false;
@@ -264,7 +269,7 @@ export function useTopicSession(
         });
       })
       .catch((e) => {
-        if (aborted(e) || topicRef.current !== topic) return;
+        if (controller.signal.aborted || aborted(e) || topicRef.current !== topic) return;
         setError(errorText(e));
         setConversationPending(false);
         dispatch({ type: 'topicFailed' });
@@ -365,7 +370,7 @@ export function useTopicSession(
       if (controller.signal.aborted || topicRef.current !== target || revision !== fileRevision.current) return;
       dispatch({ type: 'filesRefreshed', files: attachments.files });
     } catch (e) {
-      if (aborted(e) || topicRef.current !== target) return;
+      if (controller.signal.aborted || aborted(e) || topicRef.current !== target) return;
       setError(errorText(e));
     } finally {
       if (refreshController.current === controller) refreshController.current = null;
