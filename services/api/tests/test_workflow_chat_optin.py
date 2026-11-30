@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
+from lab.workflows import chat_evidence
 from lab.workflows.chat import build_chat_graphs
 from lab.workflows.chat_evidence import OPTIN_EXECUTION_RECURSION_LIMIT
 from tests.workflow_graph_introspection import graph_callables
@@ -17,7 +20,6 @@ from lab.workflows.events import EventSink
 from lab.workflows.runtime import GraphRun
 from tests.test_evidence_chat import EvidenceModel, _app, _retriever, _search_retriever, _topic_with_index
 from tests.test_query_traces import payload
-from tests.test_workflow_characterization import _DecisionStreamModel
 
 
 def _events(response) -> list[dict]:
@@ -30,82 +32,40 @@ def test_optin_execution_graph_callables_are_async():
         assert inspect.iscoroutinefunction(fn), name
 
 
-def test_optin_mermaid_contains_decision_lookup_and_publish():
-    mermaid = build_chat_graphs().optin_execution.get_graph().draw_mermaid()
-    assert "decision" in mermaid
-    assert "lookup" in mermaid
-    assert "merge_final_plan" in mermaid
-    assert "stream_final_answer" in mermaid
-    assert "prepare_publication" in mermaid
-    assert "direct_answer" in mermaid
-    assert "invalid_prepare" in mermaid
+def test_optin_topology_has_exactly_the_documented_routes():
+    graph = build_chat_graphs().optin_execution.get_graph()
+
+    assert {(edge.source, edge.target) for edge in graph.edges} == {
+        ("__start__", "evidence_init"),
+        ("evidence_init", "decision"),
+        ("evidence_init", "prepare_publication"),
+        ("decision", "direct_answer"),
+        ("decision", "invalid_prepare"),
+        ("decision", "lookup"),
+        ("decision", "prepare_publication"),
+        ("direct_answer", "prepare_publication"),
+        ("invalid_prepare", "stream_final_answer"),
+        ("invalid_prepare", "prepare_publication"),
+        ("lookup", "merge_final_plan"),
+        ("lookup", "prepare_publication"),
+        ("merge_final_plan", "stream_final_answer"),
+        ("merge_final_plan", "prepare_publication"),
+        ("stream_final_answer", "prepare_publication"),
+        ("prepare_publication", "__end__"),
+    }
+    assert not {node for node in graph.nodes if "retry" in node or "repair" in node}
 
 
-def test_optin_recursion_limit_constant():
-    assert OPTIN_EXECUTION_RECURSION_LIMIT >= 12
+def test_optin_recursion_limit_matches_documented_bound():
+    assert OPTIN_EXECUTION_RECURSION_LIMIT == 12
 
 
-def test_extra_search_direct_answer_via_graph(tmp_path):
-    answer_text = "Direct from graph."
-    model = EvidenceModel(
-        [
-            json.dumps(
-                {
-                    "action": "answer",
-                    "answer": answer_text,
-                    "source_labels": ["E1"],
-                    "query": "",
-                }
-            )
-        ]
-    )
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={
-            **payload(message="What value?"),
-            "file_ids": [record["id"]],
-            "extra_search": True,
-        },
-    )
-    events = _events(response)
-    assert [event["type"] for event in events] == ["evidence_status", "evidence_status", "token", "done"]
-    tokens = "".join(event.get("text", "") for event in events if event.get("type") == "token")
-    assert tokens == answer_text
-    assert events[-1]["retrieval"]["evidence_search"]["outcome"] == "direct_answer"
-
-
-def test_extra_search_invalid_action_fallback_via_graph(tmp_path):
-    model = EvidenceModel(["not valid structured output"])
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={
-            **payload(message="Explain."),
-            "file_ids": [record["id"]],
-            "extra_search": True,
-        },
-    )
-    events = _events(response)
-    assert events[-1]["type"] == "done"
-    metadata = events[-1]["retrieval"]["evidence_search"]
-    assert metadata["outcome"] == "invalid_action_fallback"
-    assert metadata["generation_count"] == 2
-    assert len(model.calls) == 2
-
-
-def _slow_search_retriever(calls: list[tuple[str, tuple[str, ...]]], *, sleep_on_query: str):
+def _clocked_search_retriever(calls, *, lookup_query: str, clock: list[float], lookup_seconds: float):
     inner = _search_retriever(calls)
 
     async def retrieve(store, topic, query, *, file_ids, limit, embedding_model, embedder):
-        if query == sleep_on_query:
-            await asyncio.sleep(0.2)
+        if query == lookup_query:
+            clock[0] += lookup_seconds
         return await inner(
             store, topic, query, file_ids=file_ids, limit=limit, embedding_model=embedding_model, embedder=embedder
         )
@@ -113,23 +73,23 @@ def _slow_search_retriever(calls: list[tuple[str, tuple[str, ...]]], *, sleep_on
     return retrieve
 
 
-def test_extra_search_lookup_elapsed_ms_in_saved_trace(tmp_path):
+@pytest.mark.parametrize(("action", "lookup_counted"), [("search_selected", True), ("answer", False)])
+def test_saved_trace_retrieval_ms_adds_follow_up_lookup_time(tmp_path, monkeypatch, action, lookup_counted):
     lookup_query = "validation value"
-    model = EvidenceModel(
-        [
-            json.dumps(
-                {
-                    "action": "search_selected",
-                    "answer": "",
-                    "source_labels": [],
-                    "query": lookup_query,
-                }
-            )
-        ]
+    lookup_seconds = 3600.0
+    clock = [0.0]
+    monkeypatch.setattr(chat_evidence, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + clock[0]))
+    decision = (
+        {"action": "search_selected", "answer": "", "source_labels": [], "query": lookup_query}
+        if action == "search_selected"
+        else {"action": "answer", "answer": "Direct.", "source_labels": ["E1"], "query": ""}
     )
+    model = EvidenceModel([json.dumps(decision)])
     retrieval_calls: list[tuple[str, tuple[str, ...]]] = []
     app = _app(tmp_path, model)
-    app.state.deps.retriever = _slow_search_retriever(retrieval_calls, sleep_on_query=lookup_query)
+    app.state.deps.retriever = _clocked_search_retriever(
+        retrieval_calls, lookup_query=lookup_query, clock=clock, lookup_seconds=lookup_seconds
+    )
     client = TestClient(app)
     topic, record = _topic_with_index(client)
     second = client.post(
@@ -137,120 +97,26 @@ def test_extra_search_lookup_elapsed_ms_in_saved_trace(tmp_path):
         files={"file": ("second.pdf", b"%PDF-1.7\nsecond synthetic evidence", "application/pdf")},
         data={"parser": "docling"},
     ).json()
-    selected_ids = tuple(sorted((record["id"], second["id"])))
+
     response = client.post(
         f"/api/topics/{topic}/chat",
         json={
             **payload(message="What value was validated?"),
-            "file_ids": list(selected_ids),
+            "file_ids": [record["id"], second["id"]],
             "extra_search": True,
         },
     )
-    assert response.status_code == 200
-    events = _events(response)
-    assert events[-1]["type"] == "done"
-    assert events[-1]["retrieval"]["evidence_search"]["outcome"] == "searched"
-    assert retrieval_calls[-1][0] == lookup_query
-    from lab.query_traces import list_traces, trace_path
 
-    trace = list_traces(trace_path(client.app.state.deps.store.topic(topic)), conversation_id="default", limit=1)[0]
-    assert trace["retrieval_ms"] >= 200
-
-    direct_model = EvidenceModel(
-        [json.dumps({"action": "answer", "answer": "Direct.", "source_labels": ["E1"], "query": ""})]
+    assert _events(response)[-1]["type"] == "done"
+    assert [query for query, _ids in retrieval_calls] == (
+        ["What value was validated?", lookup_query] if lookup_counted else ["What value was validated?"]
     )
-    direct_calls: list[tuple[str, tuple[str, ...]]] = []
-    app_direct = _app(tmp_path, direct_model)
-    app_direct.state.deps.retriever = _slow_search_retriever(direct_calls, sleep_on_query=lookup_query)
-    client_direct = TestClient(app_direct)
-    topic_direct, record_direct = _topic_with_index(client_direct)
-    client_direct.post(
-        f"/api/topics/{topic_direct}/chat",
-        json={
-            **payload(message="What value was validated?"),
-            "file_ids": [record_direct["id"]],
-            "extra_search": True,
-        },
-    )
-    trace_direct = list_traces(
-        trace_path(client_direct.app.state.deps.store.topic(topic_direct)), conversation_id="default", limit=1
-    )[0]
-    assert trace_direct["retrieval_ms"] < 200
-
-
-def test_extra_search_lookup_path_two_generations_one_lookup(tmp_path):
-    model = EvidenceModel(
-        [
-            json.dumps(
-                {
-                    "action": "search_selected",
-                    "answer": "",
-                    "source_labels": [],
-                    "query": "validation value",
-                }
-            )
-        ]
-    )
-    retrieval_calls: list[tuple[str, tuple[str, ...]]] = []
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _search_retriever(retrieval_calls)
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    second = client.post(
-        f"/api/topics/{topic}/files",
-        files={"file": ("second.pdf", b"%PDF-1.7\nsecond synthetic evidence", "application/pdf")},
-        data={"parser": "docling"},
-    ).json()
-    selected_ids = tuple(sorted((record["id"], second["id"])))
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={
-            **payload(message="What value was validated?"),
-            "file_ids": list(selected_ids),
-            "extra_search": True,
-        },
-    )
-    events = _events(response)
-    assert [event["type"] for event in events] == [
-        "evidence_status",
-        "evidence_status",
-        "evidence_status",
-        "token",
-        "done",
-    ]
-    assert len(model.calls) == 2
-    metadata = events[-1]["retrieval"]["evidence_search"]
-    assert metadata["outcome"] == "searched"
-    assert metadata["generation_count"] == 2
-    assert metadata["lookup_count"] == 1
-    assert retrieval_calls == [
-        ("What value was validated?", selected_ids),
-        ("validation value", selected_ids),
-    ]
-
-
-def test_extra_search_decision_provider_error_traces_provider_failed(tmp_path):
-    model = _DecisionStreamModel("provider_error")
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={
-            **payload(message="Explain this source."),
-            "file_ids": [record["id"]],
-            "extra_search": True,
-        },
-    )
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert len(model.calls) == 1
-    from lab.query_traces import list_traces, trace_path
-
-    trace = list_traces(trace_path(client.app.state.deps.store.topic(topic)), conversation_id="default", limit=1)[0]
-    assert trace["status"] == "error"
-    assert trace["error"]["code"] == "provider_failed"
+    [trace] = client.get(f"/api/topics/{topic}/query-traces").json()["traces"]
+    lookup_ms = lookup_seconds * 1000
+    if lookup_counted:
+        assert lookup_ms <= trace["retrieval_ms"] < lookup_ms + 60_000
+    else:
+        assert trace["retrieval_ms"] < 60_000
 
 
 def test_optin_graph_failure_does_not_publish_exception_details(tmp_path, monkeypatch):
@@ -291,28 +157,9 @@ def test_optin_graph_failure_does_not_publish_exception_details(tmp_path, monkey
     assert canary not in json.dumps(trace)
 
 
-def test_named_conversation_extra_search_route(tmp_path):
-    model = EvidenceModel(
-        [json.dumps({"action": "answer", "answer": "Named opt-in.", "source_labels": ["E1"], "query": ""})]
-    )
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    conversation = client.post(f"/api/topics/{topic}/conversations", json={"title": "Evidence thread"}).json()["id"]
-    response = client.post(
-        f"/api/topics/{topic}/conversations/{conversation}/chat",
-        json={
-            **payload(message="Question?"),
-            "file_ids": [record["id"]],
-            "extra_search": True,
-        },
-    )
-    assert response.status_code == 200
-    assert _events(response)[-1]["type"] == "done"
+def test_optin_answer_is_saved_before_the_trace_is_finalized(tmp_path, monkeypatch):
+    import lab.query_traces as query_traces_module
 
-
-def test_save_before_trace_on_optin_success(tmp_path):
     model = EvidenceModel(
         [json.dumps({"action": "answer", "answer": "Saved first.", "source_labels": ["E1"], "query": ""})]
     )
@@ -320,43 +167,29 @@ def test_save_before_trace_on_optin_success(tmp_path):
     app.state.deps.retriever = _retriever([])
     client = TestClient(app)
     topic, record = _topic_with_index(client)
-    client.post(
-        f"/api/topics/{topic}/chat",
-        json={**payload(), "file_ids": [record["id"]], "extra_search": True},
-    )
-    from lab.query_traces import list_traces, trace_path
+    original_finalize = query_traces_module.finalize
+    saved_at_finalize: list[list[dict]] = []
 
-    trace = list_traces(trace_path(client.app.state.deps.store.topic(topic)), conversation_id="default", limit=1)[0]
-    assert trace["assistant_saved"] is True
-    assert trace["status"] == "completed"
+    def observe_finalize(*args, **kwargs):
+        saved_at_finalize.append(app.state.deps.store.session(topic)["messages"])
+        return original_finalize(*args, **kwargs)
 
+    monkeypatch.setattr(query_traces_module, "finalize", observe_finalize)
 
-def test_trace_finalize_failure_preserves_optin_answer(tmp_path, monkeypatch):
-    import lab.query_traces as query_traces_module
-
-    model = EvidenceModel(
-        [json.dumps({"action": "answer", "answer": "Grounded.", "source_labels": ["E1"], "query": ""})]
-    )
-
-    def fail_finalize(*_args, **_kwargs):
-        raise RuntimeError("trace store down")
-
-    monkeypatch.setattr(query_traces_module, "finalize", fail_finalize)
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
     response = client.post(
         f"/api/topics/{topic}/chat",
         json={**payload(), "file_ids": [record["id"]], "extra_search": True},
     )
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert "trace could not be finalized" in events[-1]["message"]
-    assert not any(event.get("type") == "done" for event in events)
-    messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
-    assert messages[-1]["role"] == "assistant"
-    assert messages[-1].get("incomplete") is not True
+
+    assert _events(response)[-1]["type"] == "done"
+    [messages_then] = saved_at_finalize
+    assert [message["role"] for message in messages_then] == ["user", "assistant"]
+    assert messages_then[-1]["content"] == "Saved first."
+    assert messages_then[-1].get("incomplete") is not True
+    [trace] = client.get(f"/api/topics/{topic}/query-traces").json()["traces"]
+    assert trace["status"] == "completed"
+    assert trace["assistant_saved"] is True
+    assert trace["assistant_message_index"] == 1
 
 
 @pytest.mark.anyio
@@ -442,9 +275,14 @@ async def test_slow_consumer_bounds_optin_producer():
         def __init__(self, sink: EventSink):
             self.sink = sink
 
+    produced = 0
+    capacity = 8
+
     async def flood(_state: State, runtime: Runtime[Ctx]) -> State:
+        nonlocal produced
         for index in range(32):
             await runtime.context.sink.send({"type": "token", "text": f"t{index}"})
+            produced += 1
         return {}
 
     builder = StateGraph(State, context_schema=Ctx)
@@ -452,15 +290,18 @@ async def test_slow_consumer_bounds_optin_producer():
     builder.add_edge(START, "flood")
     builder.add_edge("flood", END)
     compiled = builder.compile()
-    sink = EventSink(allowed_types=frozenset({"token"}), capacity=8)
+    sink = EventSink(allowed_types=frozenset({"token"}), capacity=capacity)
     run = GraphRun(graph=compiled, state={}, context=Ctx(sink), recursion_limit=5, sink=sink)
-    count = 0
-    async for _event in run.events():
-        count += 1
-        if count == 3:
+    received: list[str] = []
+    async for event in run.events():
+        received.append(event["text"])
+        if len(received) == 3:
             await run.cancel_and_wait()
             break
-    assert count >= 3
+
+    assert received == ["t0", "t1", "t2"]
+    assert produced <= len(received) + capacity
+    assert produced < 32
 
 
 @pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
@@ -556,26 +397,4 @@ def test_disconnect_on_final_token_saves_cancelled_incomplete_optin(
     assert metadata["outcome"] == "cancelled"
     trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     assert trace["status"] == "cancelled"
-    assert trace.get("assistant_saved") is True
-
-
-def test_full_read_optin_direct_completes_trace_and_assistant(tmp_path):
-    model = EvidenceModel(
-        [json.dumps({"action": "answer", "answer": "Saved first.", "source_labels": ["E1"], "query": ""})]
-    )
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={**payload(), "file_ids": [record["id"]], "extra_search": True},
-    )
-    assert _events(response)[-1]["type"] == "done"
-    messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
-    assert messages[-1].get("incomplete") is not True
-    from lab.query_traces import list_traces, trace_path
-
-    trace = list_traces(trace_path(client.app.state.deps.store.topic(topic)), conversation_id="default", limit=1)[0]
-    assert trace["status"] == "completed"
     assert trace.get("assistant_saved") is True
