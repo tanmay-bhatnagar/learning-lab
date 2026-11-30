@@ -13,7 +13,7 @@ from lab.errors import DoesNotFit
 from lab.web.app import create_app
 from lab.web.locks import acquire_topic_lock
 from lab.workflows.chat import ADMISSION_RECURSION_LIMIT, build_chat_graphs
-from tests.workflow_graph_introspection import graph_callables
+from tests.workflow_graph_introspection import graph_callables, graph_edge_set
 from lab.workflows.events import EventSink
 from lab.workflows.runtime import GraphRun
 from tests.fakes import FakeModel
@@ -217,24 +217,35 @@ def test_admission_graph_callables_are_async_coroutines():
         assert inspect.iscoroutinefunction(fn), f"{name} is not async"
 
 
-def test_admission_graph_mermaid_contains_expected_nodes():
-    graphs = build_chat_graphs()
-    mermaid = graphs.admission.get_graph().draw_mermaid()
-    for node in (
-        "load_session",
-        "select_attachments",
-        "capture_snapshot",
-        "load_context",
-        "initial_retrieval",
-        "vision_probe",
-        "build_prompt",
-        "save_user",
-    ):
-        assert node in mermaid
+ADMISSION_EDGES = {
+    ("__start__", "load_session", None, False),
+    ("load_session", "select_attachments", None, False),
+    ("select_attachments", "load_context", "ordinary", True),
+    ("select_attachments", "capture_snapshot", "extra_search", True),
+    ("load_context", "initial_retrieval", None, False),
+    ("capture_snapshot", "initial_retrieval", None, False),
+    ("initial_retrieval", "vision_probe", None, False),
+    ("vision_probe", "build_prompt", None, False),
+    ("build_prompt", "save_user", None, False),
+    ("save_user", "__end__", None, False),
+}
+
+
+def test_admission_graph_has_exactly_one_branch_and_one_save():
+    assert graph_edge_set(build_chat_graphs().admission) == ADMISSION_EDGES
 
 
 def test_recursion_limit_constant_matches_longest_path():
-    assert ADMISSION_RECURSION_LIMIT >= 9
+    successors: dict[str, list[str]] = {}
+    for source, target, _data, _conditional in ADMISSION_EDGES:
+        successors.setdefault(source, []).append(target)
+
+    def longest(node: str) -> int:
+        return 0 if node == "__end__" else 1 + max(longest(target) for target in successors[node])
+
+    nodes_on_longest_path = longest("__start__") - 1
+    assert nodes_on_longest_path == 7
+    assert ADMISSION_RECURSION_LIMIT == nodes_on_longest_path + 2 == 9
 
 
 @pytest.mark.anyio

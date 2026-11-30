@@ -20,7 +20,8 @@ from lab.web.conversations import router as conversations_router
 from lab.web.deps import AppDeps
 from lab.web.topics import router as topics_router
 from lab.workflows.chat import EXECUTION_RECURSION_LIMIT, build_chat_graphs
-from tests.workflow_graph_introspection import graph_callables
+from lab.workflows.chat_evidence import OPTIN_EXECUTION_RECURSION_LIMIT
+from tests.workflow_graph_introspection import graph_callables, graph_edge_set
 from lab.workflows.chat_publication import ChatPublicationOutcome, emit_late_graph_failure
 from lab.workflows.events import EventSink
 from lab.workflows.runtime import GraphRun
@@ -57,14 +58,17 @@ def test_execution_graph_callables_are_async():
         assert inspect.iscoroutinefunction(fn), name
 
 
-def test_execution_mermaid_contains_stream_and_prepare_publication():
-    mermaid = build_chat_graphs().execution.get_graph().draw_mermaid()
-    assert "stream_answer" in mermaid
-    assert "prepare_publication" in mermaid
+def test_execution_graph_is_exactly_stream_then_prepare_publication():
+    assert graph_edge_set(build_chat_graphs().execution) == {
+        ("__start__", "stream_answer", None, False),
+        ("stream_answer", "prepare_publication", None, False),
+        ("prepare_publication", "__end__", None, False),
+    }
 
 
-def test_recursion_limit_constant():
-    assert EXECUTION_RECURSION_LIMIT >= 4
+def test_recursion_limits_are_pinned():
+    assert EXECUTION_RECURSION_LIMIT == 4
+    assert OPTIN_EXECUTION_RECURSION_LIMIT == 12
 
 
 def test_default_route_one_stream_call_and_token_concatenation(tmp_path):
@@ -191,9 +195,12 @@ async def test_slow_consumer_bounds_producer():
         def __init__(self, sink: EventSink):
             self.sink = sink
 
+    sent = []
+
     async def flood(_state: State, runtime: Runtime[Ctx]) -> State:
         for index in range(32):
             await runtime.context.sink.send({"type": "token", "text": f"t{index}"})
+            sent.append(index)
         return {}
 
     builder = StateGraph(State, context_schema=Ctx)
@@ -203,13 +210,18 @@ async def test_slow_consumer_bounds_producer():
     compiled = builder.compile()
     sink = EventSink(allowed_types=frozenset({"token"}), capacity=8)
     run = GraphRun(graph=compiled, state={}, context=Ctx(sink), recursion_limit=5, sink=sink)
-    count = 0
-    async for _event in run.events():
-        count += 1
-        if count == 3:
+    received = []
+    async for event in run.events():
+        received.append(event["text"])
+        if len(received) == 3:
+            for _ in range(50):
+                await asyncio.sleep(0)
+            produced_while_consumer_paused = len(sent)
             await run.cancel_and_wait()
             break
-    assert count >= 3
+    assert received == ["t0", "t1", "t2"]
+    assert 3 <= produced_while_consumer_paused <= 3 + 8 + 1
+    assert len(sent) == produced_while_consumer_paused
 
 
 @pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
@@ -250,10 +262,13 @@ def test_disconnect_on_final_token_saves_cancelled_incomplete_ordinary(tmp_path,
     messages = client.get(f"/api/topics/{topic}/messages").json()["messages"]
     assert messages[-1]["role"] == "assistant"
     assert messages[-1].get("incomplete") is True
-    assert "hello" in messages[-1]["content"]
+    assert messages[-1]["content"] == "hello world"
+    assert messages[0]["chat_operation"]["status"] == "incomplete"
     trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
-    assert trace["status"] == "cancelled"
+    assert (trace["status"], trace["stage"], trace["error"]) == ("cancelled", "generation", None)
     assert trace.get("assistant_saved") is True
+    assert trace["output_chars"] == len("hello world")
+    assert not app.state.deps.locks[topic].locked()
 
 
 def test_full_read_ordinary_completes_trace_and_assistant(tmp_path):
