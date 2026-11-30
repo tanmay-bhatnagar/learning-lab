@@ -231,6 +231,16 @@ export const chatOperationSchema = z.object({
   turn_id: z.uuid(),
   status: z.enum(['running', 'completed', 'incomplete', 'interrupted']),
   recovery_warning: z.enum(['missing_trace', 'conflicting_trace', 'trace_unavailable']).nullish(),
+  path_id: z.uuid().nullish(),
+  reprocessing: z
+    .object({
+      request_id: z.uuid(),
+      payload_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      origin_message_id: z.uuid(),
+      origin_path_id: z.uuid(),
+      candidate_path_id: z.uuid(),
+    })
+    .nullish(),
 });
 export type ChatOperation = z.infer<typeof chatOperationSchema>;
 
