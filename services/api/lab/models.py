@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 from collections.abc import AsyncIterator
 
@@ -335,7 +336,7 @@ class OllamaGateway:
                 raise ValueError("Invalid Ollama embed vector dimensions")
             numbers = []
             for value in vector:
-                if type(value) not in (int, float):
+                if type(value) not in (int, float) or not math.isfinite(value):
                     raise ValueError("Invalid Ollama embed vector")
                 numbers.append(float(value))
             validated.append(numbers)
