@@ -33,6 +33,7 @@ SAVE_UNCONFIRMED_MESSAGE = "The response save could not be confirmed. Reload his
 
 
 def _assistant(client, topic, conversation="default"):
+    assert not client.app.state.deps.locks[topic].locked(), "message reads would wait for a leaked lease"
     messages = client.get(messages_url(topic, conversation)).json()["messages"]
     assert messages[-1]["role"] == "assistant"
     return messages[-1], messages
@@ -68,6 +69,7 @@ def test_success_stream_has_exact_event_shapes_and_matching_saved_record(tmp_pat
         {"type": "token", "text": "lo"},
         done,
     ]
+    assert not client.app.state.deps.locks[topic].locked()
     body = client.get(messages_url(topic)).json()
     user, assistant = body["messages"]
     assert body["context"] == done["context"]
