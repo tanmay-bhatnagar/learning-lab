@@ -18,7 +18,7 @@ from lab.errors import InvalidInput, NotFound, TooLarge
 from lab.file_records import mark_interrupted
 from lab.ingest import error_record, processing_record, ready_from_docling, ready_from_markdown, ready_index_error
 from lab.parse_pipeline import parse_and_persist
-from lab.retrieval import index_chunks, search
+from lab.retrieval import index_chunks, search, topic_index_path
 from lab.storage import read_bytes, read_json, write_json, write_new_bytes
 from lab.web.deps import AppDeps, ParserFn
 from lab.web.locks import topic_lock, topic_lock_busy
@@ -182,10 +182,17 @@ def router(deps: AppDeps) -> APIRouter:
     async def retrieval_trace(topic: str, body: RetrievalInput):
         from lab.errors import Conflict
 
+        names = []
         for file_id in dict.fromkeys(body.file_ids):
             record = deps.store.file(topic, file_id)
             if record.get("index_status") != "ready":
                 raise Conflict(f"{record['name']} is not indexed.")
+            names.append(record["name"])
+        if names and not topic_index_path(deps.store, topic).exists():
+            raise Conflict(
+                f"Indexed evidence is unavailable for {', '.join(names)}: the topic retrieval index is missing. "
+                "Restore retrieval.sqlite or re-upload the selected files."
+            )
         current = load_settings(deps.store)
         result = await search(
             deps.store,
