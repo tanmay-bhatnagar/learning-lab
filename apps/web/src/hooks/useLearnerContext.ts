@@ -107,7 +107,7 @@ export function useLearnerContext({ topicId, conversationId, activity, activityA
 
   return {
     preference,
-    loading: !!target && (loading || !preference),
+    loading,
     error,
     reload,
     setIncludeCv,

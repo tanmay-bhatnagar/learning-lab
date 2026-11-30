@@ -241,7 +241,7 @@ describe('useLearnerContext', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  test.fails('BUG: reports loading after a failed load, so the panel shows loading beside the error', async () => {
+  test('a failed load is not reported as loading, so the panel shows only the error', async () => {
     vi.mocked(getLearnerContext).mockRejectedValue(new Error('Preference file is corrupt.'));
     const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
     const { result } = renderHook(() =>
