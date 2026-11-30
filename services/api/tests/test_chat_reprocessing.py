@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from lab.chat_operations import publish_operation
+from lab.chat_paths import select_path
 from lab.chat_reprocessing import (
     ReprocessSpec,
     accept_reprocessing,
@@ -96,6 +97,31 @@ def test_explicit_acceptance_creates_candidate_once_and_complete_publication_sel
     assert len(completed["messages"]) == 6
     assert len(selected["versions"][0]["alternatives"]) == 2
     assert sum(a["selected"] for a in selected["versions"][0]["alternatives"]) == 1
+
+
+def test_selected_alternative_targets_the_active_continuation_after_nested_regeneration():
+    def regenerate(session, target_index, answer):
+        operation_id = str(uuid4())
+        accepted = accept_reprocessing(
+            session, spec(session, target_index=target_index), operation_id=operation_id, turn_id=str(uuid4())
+        )
+        return publish_operation(accepted, {"role": "assistant", "content": answer}, operation_id)
+
+    first_edit = regenerate(legacy(), 0, "New first answer")
+    original_path = canonical_view(first_edit)["paths"][0]["id"]
+    nested = regenerate(select_path(first_edit, original_path), 2, "New later answer")
+
+    view = canonical_view(nested)
+    assert [m["content"] for m in view["messages"]] == [
+        "First question",
+        "Old first answer",
+        "Edited question",
+        "New later answer",
+    ]
+    for version in view["versions"]:
+        selected = [alternative for alternative in version["alternatives"] if alternative["selected"]]
+        assert len(selected) == 1
+        assert selected[0]["path_id"] == view["active_path_id"]
 
 
 def test_generated_context_is_not_a_regeneration_question():
