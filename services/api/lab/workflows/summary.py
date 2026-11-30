@@ -396,6 +396,7 @@ async def _summary_terminal_events(
     ):
         yield {
             "type": "error",
+            "attempt_id": execution_context.bundle.attempt_id,
             "message": "The summary was saved, but a workflow error occurred afterward.",
         }
         return
