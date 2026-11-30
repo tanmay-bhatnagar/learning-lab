@@ -1,5 +1,6 @@
 """Stored-format boundaries preserve originals and refuse incompatible writers."""
 
+import copy
 import json
 from uuid import uuid4
 
@@ -181,3 +182,136 @@ def test_session_codec_rejects_boolean_legacy_schema_version(value):
         decode_session(value)
     with pytest.raises(CorruptData):
         encode_session(value)
+
+
+def _published():
+    from tests.conversation_support import legacy_session, regenerate
+
+    session = legacy_session(2)
+    session["context"] = {"used": 1, "limit": 2048}
+    return regenerate(session, 2, "New answer")[0]
+
+
+def test_encoded_envelope_has_exact_fields_and_round_trips_extra_session_data():
+    session = _published()
+
+    encoded = encode_session(session)
+
+    assert set(encoded) == {"messages", "context"}
+    assert set(encoded["messages"]) == {"schema_version", "revision", "records", "paths", "active_path_id"}
+    assert encoded["messages"]["schema_version"] == 2
+    assert encoded["messages"]["records"] == session["messages"]
+    assert decode_session(json.loads(json.dumps(encoded))) == session
+
+
+def test_codec_returns_independent_copies():
+    session = _published()
+    snapshot = copy.deepcopy(session)
+
+    encoded = encode_session(session)
+    encoded["messages"]["records"][0]["content"] = "Changed"
+    decoded = decode_session(encode_session(session))
+    decoded["paths"][0]["message_ids"].clear()
+
+    assert session == snapshot
+
+
+@pytest.mark.parametrize(
+    "legacy", [{"messages": []}, {"schema_version": 1, "messages": [{"role": "user", "content": "x"}]}]
+)
+def test_legacy_shapes_encode_and_decode_unchanged(legacy):
+    assert encode_session(legacy) == legacy
+    assert decode_session(legacy) == legacy
+    assert encode_session(legacy) is not legacy
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda session: session.update(active_path_id=str(uuid4())),
+        lambda session: session["paths"][0]["message_ids"].append(str(uuid4())),
+        lambda session: session["messages"].append(
+            {
+                "role": "assistant",
+                "content": "x",
+                "id": str(uuid4()),
+                "operation_id": str(uuid4()),
+                "turn_id": str(uuid4()),
+            }
+        ),
+    ],
+)
+def test_encoder_refuses_to_write_an_invalid_versioned_session(mutate):
+    session = _published()
+    mutate(session)
+
+    with pytest.raises(CorruptData):
+        encode_session(session)
+
+
+def test_invalid_versioned_save_leaves_existing_bytes_untouched(tmp_path):
+    store, topic = fixture_store(tmp_path)
+    path = store.topic(topic) / "session.json"
+    original = b'{"messages": [{"role": "user", "content": "Keep"}]}\n'
+    path.write_bytes(original)
+    session = _published()
+    session["active_path_id"] = str(uuid4())
+
+    with pytest.raises(CorruptData):
+        store.save_session(topic, session)
+
+    assert path.read_bytes() == original
+    assert sorted(item.name for item in path.parent.iterdir() if item.name.startswith("session.json")) == [
+        "session.json"
+    ]
+
+
+def test_first_versioned_save_without_prior_file_creates_no_backup(tmp_path):
+    store, topic = fixture_store(tmp_path)
+    session = versioned()
+
+    store.save_session(topic, session)
+
+    names = sorted(item.name for item in store.topic(topic).iterdir() if item.name.startswith("session.json"))
+    assert names == ["session.json"]
+    assert store.session(topic) == session
+
+
+def test_versioned_reads_and_rewrites_never_add_or_replace_backups(tmp_path):
+    store, topic = fixture_store(tmp_path)
+    path = store.topic(topic) / "session.json"
+    original = b'{"messages": []}\n'
+    path.write_bytes(original)
+    session = versioned()
+    store.save_session(topic, session)
+    backups = {item.name: (item.read_bytes(), item.stat().st_ino) for item in path.parent.glob("session.json.v1*")}
+    assert {data for data, _inode in backups.values()} == {original}
+
+    store.session(topic)
+    store.save_session(topic, {**session, "revision": 5})
+    store.save_session(topic, {**session, "revision": 6})
+
+    assert {
+        item.name: (item.read_bytes(), item.stat().st_ino) for item in path.parent.glob("session.json.v1*")
+    } == backups
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_hash_identified_backup_with_unexpected_bytes_blocks_upgrade(tmp_path, named):
+    import hashlib
+
+    store, topic = fixture_store(tmp_path)
+    conversation = store.create_conversation(topic, "Named")["id"] if named else "default"
+    name = f"conversation_{conversation}.json" if named else "session.json"
+    path = store.topic(topic) / name
+    original = b'{"messages": [{"role": "user", "content": "Original"}]}\n'
+    path.write_bytes(original)
+    tampered = path.with_name(f"{name}.v1.{hashlib.sha256(original).hexdigest()}.bak")
+    tampered.write_bytes(b"tampered")
+
+    with pytest.raises(CorruptData):
+        store.save_session(topic, versioned(), conversation)
+
+    assert path.read_bytes() == original
+    assert tampered.read_bytes() == b"tampered"
+    assert not path.with_name(name + ".v1.bak").exists()
