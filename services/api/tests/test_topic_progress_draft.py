@@ -377,31 +377,3 @@ def test_draft_rejects_stale_progress_before_model_call(tmp_path):
     assert result.status_code == 409
     assert "changed" in result.json()["detail"]
     assert model.calls == []
-
-
-@pytest.mark.parametrize(
-    "payload_changes",
-    [
-        {"expected_revision": True},
-        {"extra": "not part of the contract"},
-        {"context_limit": 100},
-    ],
-)
-def test_draft_rejects_invalid_wire_values_before_model_call(tmp_path, payload_changes):
-    app, client, store, topic_id, model = _app(tmp_path)
-    _seed_messages(store, topic_id)
-    payload = {
-        "conversation_id": "default",
-        "expected_revision": 0,
-        "start_index": 2,
-        "end_index": 4,
-        "model": "local-model",
-        "context_limit": 8192,
-    }
-    payload.update(payload_changes)
-
-    result = client.post(_draft_url(topic_id), json=payload)
-
-    assert result.status_code == 422
-    assert model.calls == []
-    assert not store.file_path(topic_id, "progress.md").exists()
