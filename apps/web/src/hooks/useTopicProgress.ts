@@ -90,6 +90,7 @@ export function useTopicProgress({ topicId, conversationId, activity, activityAp
     return () => {
       controller.abort();
       if (loadRequest.current === request) loadRequest.current = null;
+      if (loadRequest.current?.topicId === requestTarget) loadRequest.current.controller.abort();
       if (saveRequest.current?.topicId === requestTarget) saveRequest.current.controller.abort();
       if (draftRequest.current?.topicId === requestTarget) draftRequest.current.controller.abort();
     };
