@@ -153,7 +153,11 @@ async def test_cancel_while_blocked_on_full_sink() -> None:
         sink=sink,
     )
     task = asyncio.create_task(run.result())
-    await asyncio.sleep(0.05)
+    for _ in range(200):
+        if sink._queue.full():
+            break
+        await asyncio.sleep(0)
+    assert sink._queue.full()
     await run.cancel_and_wait()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -189,24 +193,28 @@ async def test_cancel_while_blocked_on_lock() -> None:
 async def test_publish_once_completes_under_cancellation_and_reuses_outcome() -> None:
     latch = PublishOnce()
     started = asyncio.Event()
-    outcome_box: list[str] = []
+    release = asyncio.Event()
+    calls: list[str] = []
 
     async def publish() -> str:
+        calls.append("publish")
         started.set()
-        await asyncio.sleep(0.2)
+        await release.wait()
         return "published"
 
     caller = asyncio.create_task(latch.run(publish))
     await started.wait()
     caller.cancel()
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert not caller.done(), "a cancelled caller must wait for the shielded publication"
+    release.set()
     with pytest.raises(asyncio.CancelledError):
         await caller
     second = await latch.run(publish)
-    assert second == "published"
-    outcome_box.append(second)
     third = await latch.run(publish)
-    assert third == "published"
-    assert outcome_box == ["published"]
+    assert (second, third) == ("published", "published")
+    assert calls == ["publish"]
 
 
 @pytest.mark.anyio
