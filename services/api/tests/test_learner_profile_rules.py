@@ -740,6 +740,19 @@ def test_discard_unpublished_pending_returns_same_revision_when_nothing_matches_
         discard_unpublished_pending(state, topic_id="../topic", assessment_id="assessment-one")
 
 
+def test_entries_saved_without_notes_are_projected_and_cleaned_as_empty_notes():
+    manual = _manual(1, "Python", "refresher")
+    pending = _model(2, "Probability")
+    del manual["notes"], pending["notes"]
+    state = _state(manual, pending)
+
+    context = proficiency_context(state, topic_id="topic-one", active_assessment_id="assessment-one")
+    cleaned = discard_unpublished_pending(state, topic_id="topic-one", assessment_id="assessment-one")
+
+    assert context == "My proficiency (self-reported):\n- Python: refresher\n- Probability: pending"
+    assert [entry["id"] for entry in cleaned["entries"]] == [f"{1:032x}"]
+
+
 def test_proficiency_context_includes_manual_rows_and_only_the_exact_active_assessment():
     state = _state(
         _manual(1, "Python", "refresher", "Some practice"),
