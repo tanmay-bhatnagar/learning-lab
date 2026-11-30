@@ -65,11 +65,23 @@ describe('bootstrap settings', () => {
 
   test('save and model selection cannot write until settings are ready', async () => {
     const alternative = { id: 'alternative', name: 'alternative', thinking: { type: 'none' as const } };
+    const models = [alternative];
+    const [setSettings, setParser, setContext, setError] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
     const { result, rerender } = renderHook(
       ({ ready }) => {
         const activity = useActivity();
         return {
-          ui: useSettings(saved, vi.fn(), vi.fn(), [alternative], vi.fn(), vi.fn(), activity.activity, activity, ready),
+          ui: useSettings(
+            saved,
+            setSettings,
+            setParser,
+            models,
+            setContext,
+            setError,
+            activity.activity,
+            activity,
+            ready,
+          ),
           ready,
           activity: activity.activity,
         };

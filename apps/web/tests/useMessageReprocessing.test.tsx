@@ -266,8 +266,9 @@ test('unmount abort settles regeneration without starting a history refresh afte
   const refreshCanonicalHistory = vi.fn(async () => true);
   const session = makeSession({ refreshCanonicalHistory });
   const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+  const setError = vi.fn();
   const { result, unmount } = renderHook(() =>
-    useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', session, vi.fn(), activityApi),
+    useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', session, setError, activityApi),
   );
 
   let generation!: Promise<boolean>;
@@ -297,9 +298,10 @@ test('a topic or conversation switch does not refresh the old regeneration histo
   const refreshCanonicalHistory = vi.fn(async () => true);
   const session = makeSession({ refreshCanonicalHistory });
   const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+  const setError = vi.fn();
   const { result, rerender } = renderHook(
     ({ topic, conversation }: { topic: string; conversation: string }) =>
-      useMessageReprocessing(topic, conversation, settings, [model], {}, 'idle', session, vi.fn(), activityApi),
+      useMessageReprocessing(topic, conversation, settings, [model], {}, 'idle', session, setError, activityApi),
     { initialProps: { topic: 'topic-a', conversation: 'default' } },
   );
 
@@ -524,8 +526,10 @@ describe('useMessageReprocessing request ownership', () => {
     const stream = ndjsonResponse();
     const { calls } = stubFetch(() => stream.response);
     const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const session = makeSession();
+    const setError = vi.fn();
     const { result } = renderHook(() =>
-      useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', makeSession(), vi.fn(), activityApi),
+      useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', session, setError, activityApi),
     );
 
     let first!: Promise<boolean>;

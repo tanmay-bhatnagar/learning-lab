@@ -107,9 +107,10 @@ test('adopts imported history without clearing same-conversation input and ignor
 
 test('adopts canonical version metadata with an import without clearing input or selected files', async () => {
   installFakeApi();
+  const setError = vi.fn();
   const { result } = renderHook(() => {
     const activity = useActivity();
-    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+    return useTopicSession('topic-a', setError, activity.activity, activity);
   });
   await waitFor(() => expect(result.current.topicReady).toBe(true));
   act(() => {
@@ -194,9 +195,10 @@ test('loads canonical version metadata from the opt-in history projection', asyn
     }
     return originalFetch(input, init);
   });
+  const setError = vi.fn();
   const { result } = renderHook(() => {
     const activity = useActivity();
-    return useTopicSession('topic-a', vi.fn(), activity.activity, activity);
+    return useTopicSession('topic-a', setError, activity.activity, activity);
   });
 
   await waitFor(() => expect(result.current.topicReady).toBe(true));
