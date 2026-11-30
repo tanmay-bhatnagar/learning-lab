@@ -233,7 +233,13 @@ def test_longest_accepted_names_are_stored_and_listed_exactly_on_the_real_filesy
 
 @pytest.mark.parametrize(
     ("existing", "candidate"),
-    [("Résumé.pdf", "re\u0301sume\u0301.PDF"), ("Re\u0301sume\u0301.pdf", "RÉSUMÉ.pdf"), ("CV.pdf", "cv.PDF")],
+    [
+        ("Résumé.pdf", "re\u0301sume\u0301.PDF"),
+        ("Re\u0301sume\u0301.pdf", "RÉSUMÉ.pdf"),
+        ("CV.pdf", "cv.PDF"),
+        ("STRASSE.pdf", "straße.pdf"),
+        ("FF.pdf", "\ufb00.pdf"),
+    ],
 )
 def test_equivalent_name_of_a_registered_cv_is_refused_and_the_original_is_kept(store, existing, candidate):
     _register(store, existing)
