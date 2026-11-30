@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { draftTopicProgress, getTopicProgress, saveTopicProgress } from '../src/api/topicProgress';
 import { useTopicProgress } from '../src/hooks/useTopicProgress';
 import type { MessageVersioning } from '../src/state/messageReprocessing';
+import { deferred, pendingUntilAborted } from './hookHarness';
 
 vi.mock('../src/api/topicProgress', () => ({
   draftTopicProgress: vi.fn(),
@@ -328,5 +329,222 @@ describe('useTopicProgress', () => {
     await act(async () => finishDraft?.({ revision: 4, progress: 'Stale draft', start_index: 0, end_index: 2 }));
 
     expect(result.current.candidate).toBe('Existing candidate');
+  });
+
+  test('unmount aborts the initial load', () => {
+    vi.mocked(getTopicProgress).mockImplementation((_topic, signal) => pendingUntilAborted(signal));
+    const { unmount } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+
+    unmount();
+
+    expect(vi.mocked(getTopicProgress).mock.calls[0]?.[1]?.aborted).toBe(true);
+  });
+
+  test('unmount aborts an in-flight save and releases the activity once', async () => {
+    vi.mocked(getTopicProgress).mockResolvedValue(record(3, 'Saved note'));
+    vi.mocked(saveTopicProgress).mockImplementation((_topic, _input, signal) => pendingUntilAborted(signal));
+    const { result, unmount } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Saved note'));
+    act(() => result.current.edit('Edited'));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = result.current.save();
+    });
+
+    unmount();
+    await saving;
+
+    expect(vi.mocked(saveTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('a topic change aborts an in-flight save and ignores its late result', async () => {
+    const lateSave = deferred<ReturnType<typeof record>>();
+    vi.mocked(getTopicProgress).mockImplementation(async (topic) =>
+      topic === 'topic-a' ? record(3, 'Topic A note') : record(8, 'Topic B note'),
+    );
+    vi.mocked(saveTopicProgress).mockImplementation(() => lateSave.promise);
+    const { result, rerender } = renderHook(
+      ({ topicId }: { topicId: string }) =>
+        useTopicProgress({ topicId, conversationId: 'conversation-a', activity: 'idle', activityApi }),
+      { initialProps: { topicId: 'topic-a' } },
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Topic A note'));
+    act(() => result.current.edit('Topic A edit'));
+    let saving!: Promise<void>;
+    act(() => {
+      saving = result.current.save();
+    });
+
+    rerender({ topicId: 'topic-b' });
+    expect(vi.mocked(saveTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.candidate).toBe('Topic B note'));
+    await act(async () => {
+      lateSave.resolve(record(4, 'Topic A edit'));
+      await saving;
+    });
+
+    expect(result.current).toMatchObject({ candidate: 'Topic B note', baseRevision: 8, dirty: false, error: '' });
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('a topic change aborts an in-flight refresh', async () => {
+    vi.mocked(getTopicProgress)
+      .mockResolvedValueOnce(record(3, 'Topic A note'))
+      .mockImplementationOnce((_topic, signal) => pendingUntilAborted(signal))
+      .mockResolvedValueOnce(record(8, 'Topic B note'));
+    const { result, rerender } = renderHook(
+      ({ topicId }: { topicId: string }) =>
+        useTopicProgress({ topicId, conversationId: 'conversation-a', activity: 'idle', activityApi }),
+      { initialProps: { topicId: 'topic-a' } },
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Topic A note'));
+    let refreshing!: Promise<void>;
+    act(() => {
+      refreshing = result.current.refresh();
+    });
+
+    rerender({ topicId: 'topic-b' });
+
+    expect(vi.mocked(getTopicProgress).mock.calls[1]?.[1]?.aborted).toBe(true);
+    await waitFor(() => expect(result.current.candidate).toBe('Topic B note'));
+    await act(async () => refreshing);
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('a failed load is shown, and refresh recovers and clears it', async () => {
+    vi.mocked(getTopicProgress)
+      .mockRejectedValueOnce(new Error('Progress file is unreadable.'))
+      .mockResolvedValueOnce(record(2, 'Recovered note'));
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.error).toBe('Progress file is unreadable.'));
+    expect(result.current.loading).toBe(false);
+
+    await act(async () => result.current.refresh());
+
+    expect(result.current).toMatchObject({ candidate: 'Recovered note', baseRevision: 2, error: '' });
+    expect(activityApi.begin).toHaveBeenCalledWith('refreshProgress');
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('refresh waits for the initial load instead of starting a second read', async () => {
+    const initial = deferred<ReturnType<typeof record>>();
+    vi.mocked(getTopicProgress).mockImplementation(() => initial.promise);
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+
+    await act(async () => result.current.refresh());
+
+    expect(getTopicProgress).toHaveBeenCalledOnce();
+    expect(activityApi.begin).not.toHaveBeenCalled();
+    await act(async () => initial.resolve(record(1, 'Saved')));
+  });
+
+  test('a same-tick second save sends one request, and an unchanged editor sends none', async () => {
+    const save = deferred<ReturnType<typeof record>>();
+    vi.mocked(getTopicProgress).mockResolvedValue(record(3, 'Saved note'));
+    vi.mocked(saveTopicProgress).mockImplementation(() => save.promise);
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Saved note'));
+
+    await act(async () => result.current.save());
+    expect(saveTopicProgress).not.toHaveBeenCalled();
+
+    act(() => result.current.edit('Edited'));
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.save();
+      void result.current.save();
+    });
+    await act(async () => {
+      save.resolve(record(4, 'Edited'));
+      await first;
+    });
+
+    expect(saveTopicProgress).toHaveBeenCalledOnce();
+    expect(activityApi.begin).toHaveBeenCalledOnce();
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('cancelDraft aborts quietly and keeps the candidate', async () => {
+    vi.mocked(getTopicProgress).mockResolvedValue(record(4, 'Saved note'));
+    vi.mocked(draftTopicProgress).mockImplementation((_topic, _input, signal) => pendingUntilAborted(signal));
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Saved note'));
+    let drafting!: Promise<void>;
+    act(() => {
+      drafting = result.current.draft({
+        startIndex: 0,
+        endIndex: 2,
+        model: 'local-model',
+        contextLimit: 4096,
+        think: false,
+      });
+    });
+
+    await act(async () => {
+      result.current.cancelDraft();
+      await drafting;
+    });
+
+    expect(vi.mocked(draftTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(result.current).toMatchObject({ candidate: 'Saved note', error: '' });
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('a failed draft shows its message and keeps the candidate', async () => {
+    vi.mocked(getTopicProgress).mockResolvedValue(record(4, 'Saved note'));
+    vi.mocked(draftTopicProgress).mockRejectedValue(new Error('The local model is not installed.'));
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Saved note'));
+
+    await act(async () =>
+      result.current.draft({ startIndex: 0, endIndex: 2, model: 'local-model', contextLimit: 4096, think: false }),
+    );
+
+    expect(result.current).toMatchObject({ candidate: 'Saved note', error: 'The local model is not installed.' });
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('saving aborts an in-flight draft', async () => {
+    vi.mocked(getTopicProgress).mockResolvedValue(record(4, 'Saved note'));
+    vi.mocked(draftTopicProgress).mockImplementation((_topic, _input, signal) => pendingUntilAborted(signal));
+    vi.mocked(saveTopicProgress).mockResolvedValue(record(5, 'Manual note'));
+    const { result } = renderHook(() =>
+      useTopicProgress({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.candidate).toBe('Saved note'));
+    act(() => result.current.edit('Manual note'));
+    let drafting!: Promise<void>;
+    act(() => {
+      drafting = result.current.draft({
+        startIndex: 0,
+        endIndex: 2,
+        model: 'local-model',
+        contextLimit: 4096,
+        think: false,
+      });
+    });
+
+    await act(async () => {
+      await result.current.save();
+      await drafting;
+    });
+
+    expect(vi.mocked(draftTopicProgress).mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(result.current).toMatchObject({ candidate: 'Manual note', baseRevision: 5, dirty: false, error: '' });
   });
 });
