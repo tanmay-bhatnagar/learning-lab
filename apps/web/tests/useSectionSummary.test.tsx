@@ -5,6 +5,7 @@ import mapFixture from './fixtures/documentMapApi.json';
 import { documentMapSchema, savedSummarySchema, type SummaryImportResponse } from '../src/api/documentMap';
 import type { MessageVersioning } from '../src/state/messageReprocessing';
 import { useSectionSummary } from '../src/hooks/useSectionSummary';
+import { activityLedger, deferred, jsonResponse, ndjsonResponse, stubFetch, useLedgerActivity } from './hookHarness';
 
 const selection: MessageVersioning = {
   session_revision: 'a'.repeat(64),
@@ -198,5 +199,269 @@ describe('useSectionSummary', () => {
 
     expect(onImported).not.toHaveBeenCalled();
     expect(result.current.notice).toMatch(/different summary or conversation/i);
+  });
+});
+
+const model = { id: 'synthetic-model', name: 'Synthetic', thinking: { type: 'none' as const } };
+const sectionId = map.sections[0].id;
+const childId = map.sections[0].children[0].id;
+
+function attempt(id: string, status: 'generating' | 'completed', section = sectionId) {
+  return {
+    id,
+    revision: map.revision,
+    section_id: section,
+    status,
+    started_at: '2026-10-13T10:00:00Z',
+    finished_at: status === 'completed' ? '2026-10-13T10:01:00Z' : null,
+    model: model.id,
+    context_limit: 8192,
+    think: false,
+    policy_sha256: 'c'.repeat(64),
+    prompt_version: 'section-summary-v1' as const,
+    source_sha256: 'd'.repeat(64),
+    prompt_context: {},
+    content: status === 'completed' ? 'A fresh summary.' : '',
+    error: null,
+  };
+}
+
+const started = (id: string, section = sectionId) => ({
+  type: 'started',
+  attempt_id: id,
+  revision: map.revision,
+  section_id: section,
+  attempt: attempt(id, 'generating', section),
+});
+const done = (id: string) => ({
+  type: 'done',
+  attempt_id: id,
+  summary: { ...savedSummary, id, content: 'A fresh summary.' },
+  attempt: attempt(id, 'completed'),
+});
+
+type SummaryProps = Parameters<typeof useSectionSummary>[0];
+
+function renderSummary(overrides: Partial<SummaryProps> = {}) {
+  const ledger = activityLedger();
+  const reloadMap = vi.fn();
+  const onImported = vi.fn();
+  const view = renderHook(
+    (props: Partial<SummaryProps>) => {
+      const activity = useLedgerActivity(ledger);
+      return useSectionSummary({
+        ...options(onImported),
+        model,
+        reloadMap,
+        ...props,
+        activity: props.activity ?? activity.activity,
+        activityApi: activity,
+      });
+    },
+    { initialProps: overrides },
+  );
+  return { ...view, ledger, reloadMap, onImported };
+}
+
+const isSummary = (call: { method: string; path: string }) => call.method === 'POST' && call.path.endsWith('/summary');
+
+describe('useSectionSummary generation', () => {
+  test('streams the section summary under the generating activity and reloads the map once', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, ledger, reloadMap } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    expect(result.current.running).toBe(true);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      body: { revision: map.revision, model: 'synthetic-model', context_limit: 8192, think: false },
+    });
+    expect(calls[0].path).toContain(`/sections/${sectionId}/summary`);
+
+    await act(async () => {
+      stream.send(started('attempt-new'));
+      stream.send({ type: 'token', attempt_id: 'attempt-new', text: 'A fresh ' });
+    });
+    await waitFor(() => expect(result.current.view?.content).toBe('A fresh '));
+    await act(async () => {
+      stream.send(done('attempt-new'));
+      await generation;
+    });
+
+    expect(result.current.view?.summary?.id).toBe('attempt-new');
+    expect(result.current).toMatchObject({ running: false, notice: '' });
+    expect(reloadMap).toHaveBeenCalledOnce();
+    expect(ledger).toEqual({ begun: ['generateSummary'], ends: 1 });
+  });
+
+  test('an error event is shown as the notice and still reloads the map', async () => {
+    const stream = ndjsonResponse();
+    stubFetch(() => stream.response);
+    const { result, ledger, reloadMap } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await act(async () => {
+      stream.send(started('attempt-new'));
+      stream.send({ type: 'error', attempt_id: 'attempt-new', message: 'The model stopped responding.' });
+      await generation;
+    });
+
+    expect(result.current.notice).toBe('The model stopped responding.');
+    expect(result.current.view?.summary).toEqual(savedSummary);
+    expect(reloadMap).toHaveBeenCalledOnce();
+    expect(ledger.ends).toBe(1);
+  });
+
+  test('a refused request shows its detail on the section', async () => {
+    stubFetch(() => jsonResponse({ detail: 'The document map changed. Rebuild it first.' }, 409));
+    const { result, ledger } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+
+    await act(async () => result.current.generate());
+
+    expect(result.current.notice).toBe('The document map changed. Rebuild it first.');
+    expect(result.current.view?.error).toBe('The document map changed. Rebuild it first.');
+    expect(ledger.ends).toBe(1);
+  });
+
+  test('a file change aborts the generation and ignores its late events', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, rerender, ledger, reloadMap } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => stream.send(started('attempt-new')));
+
+    rerender({ fileId: 'other-paper' });
+    expect(calls[0].signal?.aborted).toBe(true);
+    await act(async () => {
+      stream.send({ type: 'error', attempt_id: 'attempt-new', message: 'Old file failed.' });
+      await generation;
+    });
+
+    expect(result.current).toMatchObject({ view: null, sectionId: '', notice: '', running: false });
+    expect(reloadMap).not.toHaveBeenCalled();
+    expect(ledger.ends).toBe(1);
+  });
+
+  test('a generation keeps running across a section switch without touching the other section', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, reloadMap } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => stream.send(started('attempt-new')));
+
+    act(() => result.current.selectSection(childId));
+    await act(async () => {
+      stream.send({ type: 'token', attempt_id: 'attempt-new', text: 'Methods text' });
+      stream.send({ type: 'error', attempt_id: 'attempt-new', message: 'Methods failed.' });
+      await generation;
+    });
+
+    expect(calls[0].signal?.aborted).toBe(false);
+    expect(result.current.view).toMatchObject({ sectionId: childId, content: '', error: '' });
+    expect(result.current.notice).toBe('');
+    expect(reloadMap).toHaveBeenCalledOnce();
+  });
+
+  test('a same-tick second generate sends one request, and a busy workspace sends none', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const { result, rerender } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.generate();
+      void result.current.generate();
+    });
+    await act(async () => {
+      stream.send(done('attempt-new'));
+      await first;
+    });
+    expect(calls.filter(isSummary)).toHaveLength(1);
+
+    rerender({ activity: 'uploading' });
+    await act(async () => result.current.generate());
+    expect(calls.filter(isSummary)).toHaveLength(1);
+  });
+});
+
+describe('useSectionSummary imports', () => {
+  test('a failed import shows its detail and releases the activity', async () => {
+    stubFetch(() => jsonResponse({ detail: 'Conversation history changed. Reload it first.' }, 409));
+    const { result, ledger, onImported } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+
+    await act(async () => result.current.addToConversation());
+
+    expect(result.current.notice).toBe('Conversation history changed. Reload it first.');
+    expect(onImported).not.toHaveBeenCalled();
+    expect(ledger).toEqual({ begun: ['importSummary'], ends: 1 });
+  });
+
+  test('a same-tick second import sends one request', async () => {
+    const response = deferred<Response>();
+    const { calls } = stubFetch(() => response.promise);
+    const { result, onImported } = renderSummary({ selection });
+    act(() => result.current.selectSection(sectionId));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.addToConversation();
+      void result.current.addToConversation();
+    });
+    expect(result.current.importing).toBe(true);
+    await act(async () => {
+      response.resolve(Response.json(importedResult));
+      await first;
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(onImported).toHaveBeenCalledOnce();
+    expect(result.current.notice).toBe('Added to “Main chat”.');
+  });
+
+  test('unmount aborts an in-flight import and skips adoption', async () => {
+    const response = deferred<Response>();
+    const { calls } = stubFetch(() => response.promise);
+    const { result, unmount, ledger, onImported } = renderSummary();
+    act(() => result.current.selectSection(sectionId));
+    await waitFor(() => expect(result.current.view?.summary).toEqual(savedSummary));
+    let task!: Promise<void>;
+    act(() => {
+      task = result.current.addToConversation();
+    });
+
+    unmount();
+    expect(calls[0].signal?.aborted).toBe(true);
+    await act(async () => {
+      response.resolve(Response.json(importedResult));
+      await task;
+    });
+
+    expect(onImported).not.toHaveBeenCalled();
+    expect(ledger.ends).toBe(1);
   });
 });
