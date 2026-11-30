@@ -168,6 +168,7 @@ def test_local_tokenizer_has_no_unknowns_for_plain_english():
     assert tokenizer.unk_token not in tokens
 
 
+@pytest.mark.live_ollama
 @pytest.mark.skipif(
     not _TOKENIZER_INSTALLED, reason="Offline embedding tokenizer not installed; run make embedding-tokenizer"
 )
