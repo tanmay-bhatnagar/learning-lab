@@ -335,6 +335,8 @@ class TopicIndex:
         chunk_ids = [record["chunk_id"] for record in normalized]
         if len(set(chunk_ids)) != len(chunk_ids):
             raise IndexInputError("chunk_id values must be unique within replace_file")
+        if len({record["chunk_index"] for record in normalized}) != len(normalized):
+            raise IndexInputError("chunk_index values must be unique within replace_file")
 
         expected_dim: int | None = None
         for record in normalized:
@@ -347,44 +349,47 @@ class TopicIndex:
             elif dim != expected_dim:
                 raise IndexInputError("All embeddings in replace_file must share the same dimension")
 
-        with self._conn:
-            self._conn.execute("DELETE FROM chunks WHERE file_id = ?", (file_id,))
-            inserted = 0
-            embedded = 0
-            for record in normalized:
-                self._conn.execute(
-                    """
-                    INSERT INTO chunks(
-                        chunk_id, file_id, file_name, chunk_index, text,
-                        headings_json, pages_json, bboxes_json, asset_ids_json,
-                        content_hash, has_embedding
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        record["chunk_id"],
-                        record["file_id"],
-                        record["file_name"],
-                        record["chunk_index"],
-                        record["text"],
-                        _json_dumps(record["headings"]),
-                        _json_dumps(record["pages"]),
-                        _json_dumps(record["bboxes"]),
-                        _json_dumps(record["asset_ids"]),
-                        record["content_hash"],
-                        1 if record["embedding"] is not None else 0,
-                    ),
-                )
-                inserted += 1
-                embedding = record["embedding"]
-                if embedding is not None:
+        try:
+            with self._conn:
+                self._conn.execute("DELETE FROM chunks WHERE file_id = ?", (file_id,))
+                inserted = 0
+                embedded = 0
+                for record in normalized:
                     self._conn.execute(
                         """
-                        INSERT INTO chunk_embeddings(chunk_id, model, dimension, vector)
-                        VALUES (?, ?, ?, ?)
+                        INSERT INTO chunks(
+                            chunk_id, file_id, file_name, chunk_index, text,
+                            headings_json, pages_json, bboxes_json, asset_ids_json,
+                            content_hash, has_embedding
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (record["chunk_id"], record["embedding_model"], len(embedding), _pack_vector(embedding)),
+                        (
+                            record["chunk_id"],
+                            record["file_id"],
+                            record["file_name"],
+                            record["chunk_index"],
+                            record["text"],
+                            _json_dumps(record["headings"]),
+                            _json_dumps(record["pages"]),
+                            _json_dumps(record["bboxes"]),
+                            _json_dumps(record["asset_ids"]),
+                            record["content_hash"],
+                            1 if record["embedding"] is not None else 0,
+                        ),
                     )
-                    embedded += 1
+                    inserted += 1
+                    embedding = record["embedding"]
+                    if embedding is not None:
+                        self._conn.execute(
+                            """
+                            INSERT INTO chunk_embeddings(chunk_id, model, dimension, vector)
+                            VALUES (?, ?, ?, ?)
+                            """,
+                            (record["chunk_id"], record["embedding_model"], len(embedding), _pack_vector(embedding)),
+                        )
+                        embedded += 1
+        except sqlite3.IntegrityError as exc:
+            raise IndexInputError("chunk_id values must not belong to another indexed file") from exc
         return {"inserted": inserted, "embedded": embedded, "file_id": file_id}
 
     def remove_file(self, file_id: str) -> int:
