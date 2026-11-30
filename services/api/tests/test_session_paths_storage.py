@@ -220,9 +220,42 @@ def test_codec_returns_independent_copies():
     "legacy", [{"messages": []}, {"schema_version": 1, "messages": [{"role": "user", "content": "x"}]}]
 )
 def test_legacy_shapes_encode_and_decode_unchanged(legacy):
+    snapshot = copy.deepcopy(legacy)
+
     assert encode_session(legacy) == legacy
     assert decode_session(legacy) == legacy
-    assert encode_session(legacy) is not legacy
+    encode_session(legacy)["messages"].append({"role": "user", "content": "Encoded"})
+    decode_session(legacy)["messages"].append({"role": "user", "content": "Decoded"})
+
+    assert legacy == snapshot
+
+
+@pytest.mark.parametrize("version", [0, 3, "1", 1.0])
+def test_session_codec_refuses_unknown_legacy_schema_versions(version):
+    legacy = {"schema_version": version, "messages": []}
+
+    with pytest.raises(CorruptData):
+        decode_session(legacy)
+    with pytest.raises(CorruptData):
+        encode_session(legacy)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda records: records[-2]["chat_operation"].update(status="interrupted"), id="status-conflict"),
+        pytest.param(
+            lambda records: records.append({**records[-1], "id": str(uuid4())}), id="duplicate-operation-assistant"
+        ),
+        pytest.param(lambda records: records[-1].update(turn_id=str(uuid4())), id="turn-mismatch"),
+    ],
+)
+def test_decoder_refuses_operation_corruption_inside_a_valid_path_ledger(mutate):
+    encoded = encode_session(_published())
+    mutate(encoded["messages"]["records"])
+
+    with pytest.raises(CorruptData):
+        decode_session(encoded)
 
 
 @pytest.mark.parametrize(

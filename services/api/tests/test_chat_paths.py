@@ -416,6 +416,10 @@ def _with_candidate() -> dict[str, object]:
         pytest.param(lambda value: value["messages"][0].update(file_ids="paper"), id="file-ids-not-list"),
         pytest.param(lambda value: value["messages"][0].update(file_ids=[1]), id="file-id-not-text"),
         pytest.param(_uppercase_first_message_identity, id="non-canonical-uuid"),
+        pytest.param(
+            lambda value: value["messages"].append({**value["messages"][0], "content": "Shadow"}),
+            id="duplicate-message-id",
+        ),
         pytest.param(lambda value: value["paths"][0].update(id="path"), id="path-id-not-uuid"),
         pytest.param(lambda value: value["paths"][1].update(id=_id(5)), id="duplicate-path-id"),
         pytest.param(lambda value: value["paths"][0].update(message_ids=None), id="message-ids-not-list"),

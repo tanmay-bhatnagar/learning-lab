@@ -66,6 +66,7 @@ CORRUPTIONS = {
     "messages-number": b'{"messages": 5}',
     "messages-missing": b'{"context": {}}',
     "legacy-schema-2": b'{"schema_version": 2, "messages": []}',
+    "legacy-schema-3": b'{"schema_version": 3, "messages": []}',
     "legacy-schema-string": b'{"schema_version": "1", "messages": []}',
     "legacy-schema-boolean": b'{"schema_version": true, "messages": []}',
     "legacy-message-not-object": _legacy_with("text"),
@@ -90,6 +91,9 @@ CORRUPTIONS = {
         lambda value: value["messages"]["paths"][0]["message_ids"].append(str(uuid4()))
     ),
     "duplicate-message-id": _mutated(lambda value: _records(value)[1].update(id=_records(value)[0]["id"])),
+    "shadowing-duplicate-message-id": _mutated(
+        lambda value: _records(value).append({**_records(value)[0], "content": "Shadow"})
+    ),
     "duplicate-path-reference": _mutated(
         lambda value: value["messages"]["paths"][0]["message_ids"].append(
             value["messages"]["paths"][0]["message_ids"][0]
