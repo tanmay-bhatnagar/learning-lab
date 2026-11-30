@@ -125,3 +125,16 @@ def test_completed_replay_after_lost_ack_does_not_regenerate_or_reselect(tmp_pat
     assert len(model.calls) == 1
     assert client.get(base + "/messages?include_versions=true").json()["active_path_id"] == original["active_path_id"]
     assert len(store.session(topic)["messages"]) == 5
+
+
+def test_interrupted_request_id_reused_with_changed_inputs_conflicts_without_dispatch(tmp_path):
+    client, store, topic, base, model, _original, body = _setup(tmp_path)
+    _accept_without_dispatch(store, topic, body)
+    client.get(base + "/messages?include_versions=true")
+    saved = store.session(topic)
+
+    for changes in ({"question": "Changed"}, {"file_ids": ["other"]}, {"think": True}, {"extra_search": True}):
+        assert client.post(base + "/reprocess", json={**body, **changes}).status_code == 409
+
+    assert store.session(topic) == saved
+    assert model.calls == []

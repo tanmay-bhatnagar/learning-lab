@@ -119,3 +119,88 @@ def test_extra_search_prewrite_failure_keeps_question_without_retrying_assistant
     assert session["messages"][0]["chat_operation"]["status"] == "running"
     assert assistant_attempts == 1
     assert _events(response)[-1]["type"] == "error"
+
+
+def _regeneration_setup(tmp_path):
+    model = FakeModel(token_text="CANDIDATE")
+    client = TestClient(
+        create_app(tmp_path / "Learning", tmp_path / "settings.json", model_backend=model),
+        raise_server_exceptions=False,
+    )
+    store = client.app.state.deps.store
+    topic = store.create("Ambiguous regeneration")["id"]
+    store.save_session(
+        topic,
+        {"messages": [{"role": "user", "content": "Q", "file_ids": []}, {"role": "assistant", "content": "A"}]},
+    )
+    view = client.get(f"/api/topics/{topic}/messages?include_versions=true").json()
+    body = {
+        "request_id": "00000000-0000-4000-8000-0000000000d1",
+        "target_message_id": view["messages"][0]["id"],
+        "path_id": view["active_path_id"],
+        "session_revision": view["session_revision"],
+        "question": "Edited",
+        "file_ids": [],
+        "model": "fake",
+        "context_limit": 32768,
+        "extra_search": False,
+    }
+    return client, store, topic, model, view, body
+
+
+def _install_publication_failure(store, *, write_first: bool):
+    original_save = store.save_session
+    attempts: list[dict[str, object]] = []
+
+    def save(topic_id, session, conversation_id="default"):
+        if any(message.get("operation_id") for message in session.get("messages", [])):
+            attempts.append(session)
+            if len(attempts) == 1:
+                if write_first:
+                    original_save(topic_id, session, conversation_id)
+                raise OSError("private publication failure")
+        original_save(topic_id, session, conversation_id)
+
+    store.save_session = save
+    return attempts
+
+
+def test_regeneration_write_then_raise_keeps_one_selected_answer_and_replays_without_generation(tmp_path):
+    client, store, topic, model, view, body = _regeneration_setup(tmp_path)
+    attempts = _install_publication_failure(store, write_first=True)
+
+    response = client.post(f"/api/topics/{topic}/reprocess", json=body)
+
+    assert not any(event["type"] == "done" for event in _events(response))
+    assert len(attempts) == 1
+    saved = store.session(topic)
+    linked = [message for message in saved["messages"] if message.get("operation_id")]
+    assert len(linked) == 1 and linked[0]["content"] == "CANDIDATE"
+    assert saved["active_path_id"] != view["active_path_id"]
+    replay = client.post(f"/api/topics/{topic}/reprocess", json=body)
+    assert replay.json()["already_accepted"] is True
+    assert replay.json()["status"] == "completed"
+    assert len(model.calls) == 1
+    assert store.session(topic) == saved
+
+
+def test_regeneration_publication_failure_keeps_previous_selection_and_recovers_interrupted(tmp_path):
+    client, store, topic, model, view, body = _regeneration_setup(tmp_path)
+    attempts = _install_publication_failure(store, write_first=False)
+
+    response = client.post(f"/api/topics/{topic}/reprocess", json=body)
+
+    assert _events(response)[-1]["type"] == "error"
+    assert len(attempts) == 1
+    recovered = client.get(f"/api/topics/{topic}/messages?include_versions=true").json()
+    assert recovered["active_path_id"] == view["active_path_id"]
+    assert [message["content"] for message in recovered["messages"]] == ["Q", "A"]
+    assert recovered["versions"][0]["alternatives"][-1]["status"] == "interrupted"
+    assert not any(message.get("operation_id") for message in store.session(topic)["messages"])
+    replay = client.post(f"/api/topics/{topic}/reprocess", json=body)
+    assert replay.json() == {
+        "already_accepted": True,
+        "operation_id": recovered["versions"][0]["alternatives"][-1]["path_id"],
+        "status": "interrupted",
+    }
+    assert len(model.calls) == 1
