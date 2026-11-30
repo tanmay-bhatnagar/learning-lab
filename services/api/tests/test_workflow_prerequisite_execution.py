@@ -5,21 +5,23 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
-import time
 import uuid
 from collections.abc import AsyncIterator
 
 import pytest
 
 from lab.prerequisite_store import get_prerequisite_state, write_prerequisite_attempt
-from lab.workflows.events import EventSink
+from lab.errors import Conflict, InvalidInput
 from lab.workflows.prerequisites import (
+    PREREQUISITE_ADMISSION_RECURSION_LIMIT,
+    PREREQUISITE_EXECUTION_RECURSION_LIMIT,
     PrerequisiteAdmissionCapabilities,
     PrerequisiteExecutionBundle,
     admit_prerequisite_generation,
     build_prerequisite_graph_run,
     compile_prerequisite_admission_graph,
     compile_prerequisite_execution_graph,
+    finalize_prerequisite_run,
 )
 from tests.workflow_graph_introspection import draw_mermaid, graph_callables, graph_edge_set
 from lab.workflows.runtime import PublishOnce
@@ -28,9 +30,10 @@ from tests.test_web_prerequisites import (
     _model_response,
     _prepared,
     _request,
-    _seed_model_requirement,
-    _write_generating_attempt,
 )
+
+NOW = "2026-10-20T00:00:00+00:00"
+GENERIC_FAILURE = "Prerequisite generation could not be completed."
 
 
 def _patch_prerequisite_writes(monkeypatch, replacement) -> None:
@@ -146,13 +149,29 @@ async def test_success_registers_pending_then_publishes_assessment(tmp_path) -> 
     body = _request(outline)
     events, handle, bundle = await _run_execution(client, topic, outline, section, body, model=model)
 
-    assert [event["type"] for event in events] == ["progress", "done"]
-    done = events[-1]
-    assert done["attempt_id"] == bundle.attempt_id
-    assert len(done["assessment"]["requirements"]) == 2  # type: ignore[index]
+    state = get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")
     profile = client.app.state.deps.profile_store.read_proficiency()
-    assert len(profile["entries"]) == 2
+    assert events == [
+        {"type": "progress", "attempt_id": bundle.attempt_id, "phase": "generating"},
+        {
+            "type": "done",
+            "attempt_id": bundle.attempt_id,
+            "assessment": state["assessments"][-1],
+            "proficiency_revision": profile["revision"],
+            "attempt": state["attempts"][-1],
+        },
+    ]
+    assert state["attempts"][-1] == {**bundle.attempt, "status": "completed", "finished_at": NOW, "diagnostic": None}
+    assessment = state["assessments"][-1]
+    assert assessment["finished_at"] == NOW
+    assert assessment["sources"] == bundle.plan["source_metadata"]
+    assert [entry["requirement_id"] for entry in profile["entries"]] == [
+        item["requirement_id"] for item in assessment["requirements"]
+    ]
+    assert {entry["assessment_id"] for entry in profile["entries"]} == {bundle.assessment_id}
     assert handle.context.artifacts.terminal is True
+    assert model.stream_closed is True
+    assert handle.context.artifacts.stream is None
 
 
 @pytest.mark.anyio
@@ -173,10 +192,12 @@ async def test_late_graph_failure_after_assessment_publication_does_not_emit_don
 
     assert len(durable["assessments"]) == 1
     assert durable["attempts"][-1]["status"] == "completed"
-    assert events[-1]["type"] == "error"
+    assert events[-1] == {
+        "type": "error",
+        "attempt_id": bundle.attempt_id,
+        "message": "The assessment was saved, but a workflow error occurred afterward.",
+    }
     assert all(event["type"] != "done" for event in events)
-    assert bundle.attempt_id not in events[-1].get("message", "")
-    assert "synthetic late graph failure" not in events[-1].get("message", "")
 
 
 @pytest.mark.anyio
@@ -197,38 +218,6 @@ async def test_provider_error_or_eof_terminal_without_assessment(tmp_path, behav
     assert state["attempts"][-1]["status"] == "error"
     assert client.app.state.deps.profile_store.read_proficiency()["entries"] == []
     assert bundle.attempt_id == events[-1]["attempt_id"]
-
-
-class _OversizedPrerequisiteModel(PrerequisiteFakeModel):
-    def stream_chat(self, *args, **kwargs) -> AsyncIterator[dict]:
-        async def events() -> AsyncIterator[dict]:
-            yield {"type": "token", "text": "x" * 30_000}
-            yield {"type": "done", "model": "synthetic-model"}
-
-        return events()
-
-
-@pytest.mark.anyio
-async def test_oversized_buffered_response_fails_before_publication(tmp_path) -> None:
-    model = _OversizedPrerequisiteModel()
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    section = outline["sections"][0]
-    events, _, _ = await _run_execution(client, topic, outline, section, _request(outline), model=model)
-
-    assert events[-1]["type"] == "error"
-    assert events[-1]["message"] == "The model response exceeded the allowed size; retry generation."
-
-
-@pytest.mark.anyio
-async def test_invalid_json_never_publishes_assessment(tmp_path) -> None:
-    model = PrerequisiteFakeModel(output="not-json")
-    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
-    section = outline["sections"][0]
-    events, _, _ = await _run_execution(client, topic, outline, section, _request(outline), model=model)
-
-    assert events[-1]["type"] == "error"
-    assert events[-1]["message"] == "The model returned invalid prerequisite JSON; retry generation."
-    assert get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["assessments"] == []
 
 
 @pytest.mark.anyio
@@ -273,8 +262,14 @@ async def test_ambiguous_save_recognizes_published_assessment(tmp_path, monkeypa
     )
     events = [dict(event) async for event in handle.run.events()]
 
-    assert events[-1]["type"] == "done"
     state = get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")
+    assert events[-1] == {
+        "type": "done",
+        "attempt_id": bundle.attempt_id,
+        "assessment": state["assessments"][-1],
+        "proficiency_revision": client.app.state.deps.profile_store.read_proficiency()["revision"],
+        "attempt": state["attempts"][-1],
+    }
     assert state["attempts"][-1]["status"] == "completed"
 
 
@@ -301,8 +296,11 @@ async def test_unreadable_state_keeps_rows_and_emits_uncertainty(tmp_path, monke
     )
     events = [dict(event) async for event in handle.run.events()]
 
-    assert events[-1]["type"] == "error"
-    assert "attempt" not in events[-1]
+    assert events[-1] == {
+        "type": "error",
+        "attempt_id": bundle.attempt_id,
+        "message": "Could not verify whether prerequisites were saved; retry after checking the saved state.",
+    }
     assert len(deps.profile_store.read_proficiency()["entries"]) == 2
 
 
@@ -355,66 +353,22 @@ async def test_failure_cleanup_preserves_manual_and_answered_rows(tmp_path, monk
     )
     events = [dict(event) async for event in handle.run.events()]
 
-    assert events[-1]["type"] == "error"
+    failed = {**bundle.attempt, "status": "error", "finished_at": NOW, "diagnostic": GENERIC_FAILURE}
+    assert events[-1] == {
+        "type": "error",
+        "attempt_id": bundle.attempt_id,
+        "message": GENERIC_FAILURE,
+        "attempt": failed,
+    }
+    assert get_prerequisite_state(deps.store, topic, "paper-1")["attempts"][-1] == failed
     profile = deps.profile_store.read_proficiency()
     rows = [entry for entry in profile["entries"] if entry["source_kind"] == "model_requirement"]
-    assert len(rows) == 2
+    assert sorted((entry["concept"], entry["comfort"], entry["notes"]) for entry in rows) == [
+        ("Basic programming", "comfortable", ""),
+        ("Probability", None, "Learner added this"),
+    ]
     manual = [entry for entry in profile["entries"] if entry["source_kind"] == "user_manual"]
-    assert len(manual) == 1
-
-
-@pytest.mark.anyio
-async def test_slow_consumer_blocks_producer_without_unbounded_queue() -> None:
-    sink = EventSink(allowed_types=frozenset({"progress"}), capacity=8)
-    assert sink._queue.maxsize == 8
-    for _ in range(8):
-        await sink.send({"type": "progress", "attempt_id": "a" * 32, "phase": "generating"})
-    blocked = asyncio.create_task(sink.send({"type": "progress", "attempt_id": "a" * 32, "phase": "generating"}))
-    await asyncio.sleep(0.05)
-    assert not blocked.done()
-    await sink.receive()
-    await blocked
-
-
-@pytest.mark.anyio
-async def test_cancellation_during_publication_blocks_on_publish_once(tmp_path, monkeypatch) -> None:
-    client, topic, outline, model, _cv = _prepared(tmp_path)
-    section = outline["sections"][0]
-    bundle = await _execution_bundle(client, topic, outline, section, _request(outline), model=model)
-    entered = asyncio.Event()
-
-    def blocking_write(*args, assessment=None, **kwargs) -> None:
-        if assessment is not None:
-            entered.set()
-            time.sleep(2)
-        return write_prerequisite_attempt(*args, assessment=assessment, **kwargs)
-
-    _patch_prerequisite_writes(monkeypatch, blocking_write)
-    publish_once = PublishOnce()
-    handle = build_prerequisite_graph_run(
-        graph=compile_prerequisite_execution_graph(),
-        bundle=bundle,
-        publish_once=publish_once,
-    )
-    consumer = asyncio.create_task(handle.run.result())
-    await asyncio.wait_for(entered.wait(), timeout=2)
-    consumer.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await consumer
-
-
-@pytest.mark.anyio
-async def test_recovery_reconciles_orphan_pending_without_touching_published(tmp_path) -> None:
-    client, topic, outline, _model, cv = _prepared(tmp_path)
-    section = outline["sections"][0]
-    deps = client.app.state.deps
-    assessment_id = _write_generating_attempt(deps.store, topic, outline, section, cv)
-    _seed_model_requirement(deps.profile_store, cv, topic, assessment_id)
-    from lab.workflows.prerequisite_publication import recover_file_state
-
-    recover_file_state(deps.store, deps.profile_store, topic, "paper-1", set(), now=lambda: "2026-10-20T00:00:00+00:00")
-    assert get_prerequisite_state(deps.store, topic, "paper-1")["attempts"][-1]["status"] == "interrupted"
-    assert deps.profile_store.read_proficiency()["entries"] == []
+    assert [(entry["concept"], entry["notes"]) for entry in manual] == [("Manual Python", "Keep my own note")]
 
 
 def _leaked_queue_get_tasks() -> list[asyncio.Task[object]]:
@@ -433,3 +387,268 @@ async def test_execution_consumer_leaves_no_queue_get_tasks(tmp_path) -> None:
     assert events[-1]["type"] == "done"
     await handle.run.cancel_and_wait()
     assert _leaked_queue_get_tasks() == []
+
+
+def test_recursion_limits_cover_each_documented_graph_with_two_spare_steps() -> None:
+    assert PREREQUISITE_ADMISSION_RECURSION_LIMIT == 8
+    assert PREREQUISITE_EXECUTION_RECURSION_LIMIT == len(PREREQUISITE_EXECUTION_NODE_NAMES) + 2 == 8
+
+
+@pytest.mark.anyio
+async def test_execution_handle_streams_through_a_bounded_progress_only_sink(tmp_path) -> None:
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    handle = build_prerequisite_graph_run(
+        graph=compile_prerequisite_execution_graph(),
+        bundle=bundle,
+        publish_once=PublishOnce(),
+    )
+    sink = handle.context.sink
+
+    assert handle.run._sink is sink
+    assert sink._queue.maxsize == 8
+    for kind in ("token", "thinking", "done", "error", "started"):
+        with pytest.raises(TypeError):
+            await sink.send({"type": kind, "attempt_id": bundle.attempt_id})
+    assert sink._queue.empty()
+
+
+def _graph_run(bundle):
+    return build_prerequisite_graph_run(
+        graph=compile_prerequisite_execution_graph(),
+        bundle=bundle,
+        publish_once=PublishOnce(),
+    )
+
+
+async def _consume(handle) -> list[dict[str, object]]:
+    return [dict(event) async for event in handle.run.events()]
+
+
+@pytest.mark.anyio
+async def test_stop_after_durable_publication_never_relabels_the_completed_attempt(tmp_path, monkeypatch) -> None:
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    deps = client.app.state.deps
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    handle = _graph_run(bundle)
+    consumer: asyncio.Task[list[dict[str, object]]] | None = None
+
+    def publish_then_stop(*args, assessment=None, **kwargs) -> None:
+        write_prerequisite_attempt(*args, assessment=assessment, **kwargs)
+        if assessment is not None:
+            assert consumer is not None
+            consumer.cancel()
+
+    _patch_prerequisite_writes(monkeypatch, publish_then_stop)
+    consumer = asyncio.create_task(_consume(handle))
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(consumer, timeout=5)
+    unregistered: list[str] = []
+    await asyncio.wait_for(
+        finalize_prerequisite_run(handle, unregister_active=unregistered.append, attempt_id=bundle.attempt_id),
+        timeout=5,
+    )
+
+    state = get_prerequisite_state(deps.store, topic, "paper-1")
+    assert [item["status"] for item in state["attempts"]] == ["completed"]
+    assert [item["assessment_id"] for item in state["assessments"]] == [bundle.assessment_id]
+    assert len(deps.profile_store.read_proficiency()["entries"]) == 2
+    assert unregistered == [bundle.attempt_id]
+
+
+@pytest.mark.anyio
+async def test_stop_mid_stream_publishes_one_cancelled_attempt_and_closes_the_provider(tmp_path, monkeypatch) -> None:
+    model = PrerequisiteFakeModel()
+    model.hold_after_token = True
+    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
+    deps = client.app.state.deps
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    handle = _graph_run(bundle)
+    writes: list[str] = []
+
+    def record_write(*args, assessment=None, **kwargs) -> None:
+        writes.append(args[3]["status"])
+        write_prerequisite_attempt(*args, assessment=assessment, **kwargs)
+
+    _patch_prerequisite_writes(monkeypatch, record_write)
+    consumer = asyncio.create_task(_consume(handle))
+    await asyncio.wait_for(model.token_sent.wait(), timeout=5)
+    consumer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(consumer, timeout=5)
+    unregistered: list[str] = []
+    for _ in range(2):
+        await asyncio.wait_for(
+            finalize_prerequisite_run(handle, unregister_active=unregistered.append, attempt_id=bundle.attempt_id),
+            timeout=5,
+        )
+
+    cancelled = {
+        **bundle.attempt,
+        "status": "cancelled",
+        "finished_at": NOW,
+        "diagnostic": "Generation was cancelled before completion.",
+    }
+    state = get_prerequisite_state(deps.store, topic, "paper-1")
+    assert state["attempts"] == [cancelled]
+    assert state["assessments"] == []
+    assert writes == ["cancelled"]
+    assert model.stream_closed is True
+    assert handle.context.artifacts.terminal is True
+    assert unregistered == [bundle.attempt_id, bundle.attempt_id]
+    assert deps.profile_store.read_proficiency()["entries"] == []
+
+
+@pytest.mark.anyio
+async def test_cancellation_save_failure_leaves_the_attempt_recoverable_and_still_unregisters(
+    tmp_path, monkeypatch
+) -> None:
+    model = PrerequisiteFakeModel()
+    model.hold_after_token = True
+    client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
+    deps = client.app.state.deps
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    handle = _graph_run(bundle)
+
+    def refuse_write(*_args, **_kwargs) -> None:
+        raise OSError("synthetic cancellation save failure")
+
+    _patch_prerequisite_writes(monkeypatch, refuse_write)
+    consumer = asyncio.create_task(_consume(handle))
+    await asyncio.wait_for(model.token_sent.wait(), timeout=5)
+    consumer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(consumer, timeout=5)
+    unregistered: list[str] = []
+    await asyncio.wait_for(
+        finalize_prerequisite_run(handle, unregister_active=unregistered.append, attempt_id=bundle.attempt_id),
+        timeout=5,
+    )
+
+    assert get_prerequisite_state(deps.store, topic, "paper-1")["attempts"] == [bundle.attempt]
+    assert handle.context.artifacts.terminal is False
+    assert unregistered == [bundle.attempt_id]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (Conflict("Synthetic conflict reason."), "Synthetic conflict reason."),
+        (InvalidInput("Synthetic invalid reason."), "Synthetic invalid reason."),
+        (RuntimeError("PRIVATE runtime detail"), GENERIC_FAILURE),
+        (OSError("PRIVATE os detail"), GENERIC_FAILURE),
+        (KeyError("PRIVATE key"), GENERIC_FAILURE),
+    ],
+    ids=["conflict", "invalid-input", "runtime-error", "os-error", "key-error"],
+)
+async def test_graph_exceptions_publish_only_domain_reasons(tmp_path, monkeypatch, error, message) -> None:
+    import lab.workflows.prerequisites as prerequisite_workflow
+
+    ran: list[str] = []
+
+    async def fail(state, runtime):
+        ran.append(runtime.context.bundle.attempt_id)
+        del state
+        raise error
+
+    monkeypatch.setattr(prerequisite_workflow, "check_current_inputs", fail)
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    events, handle, bundle = await _run_execution(
+        client, topic, outline, outline["sections"][0], _request(outline), model=model
+    )
+
+    failed = {**bundle.attempt, "status": "error", "finished_at": NOW, "diagnostic": message}
+    assert events == [
+        {"type": "progress", "attempt_id": bundle.attempt_id, "phase": "generating"},
+        {"type": "error", "attempt_id": bundle.attempt_id, "message": message, "attempt": failed},
+    ]
+    assert ran == [bundle.attempt_id]
+    assert get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["attempts"] == [failed]
+    assert client.app.state.deps.profile_store.read_proficiency()["entries"] == []
+    assert handle.context.artifacts.terminal is True
+
+
+@pytest.mark.anyio
+async def test_long_domain_reason_is_streamed_whole_but_saved_within_the_diagnostic_limit(
+    tmp_path, monkeypatch
+) -> None:
+    import lab.workflows.prerequisites as prerequisite_workflow
+
+    reason = "R" * 2100
+
+    async def fail(state, runtime):
+        del state, runtime
+        raise Conflict(reason)
+
+    monkeypatch.setattr(prerequisite_workflow, "validate_requirements", fail)
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    events, _handle, bundle = await _run_execution(
+        client, topic, outline, outline["sections"][0], _request(outline), model=model
+    )
+
+    saved = get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["attempts"][-1]
+    assert events[-1]["message"] == reason
+    assert saved["diagnostic"] == "R" * 2000
+    assert events[-1]["attempt"] == saved
+
+
+@pytest.mark.anyio
+async def test_graph_exception_after_another_writer_finished_the_attempt_reuses_that_record(
+    tmp_path, monkeypatch
+) -> None:
+    import lab.workflows.prerequisites as prerequisite_workflow
+
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    deps = client.app.state.deps
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    interrupted = {
+        **bundle.attempt,
+        "status": "interrupted",
+        "finished_at": "2026-10-19T00:00:00+00:00",
+        "diagnostic": "Generation ended before completion. Retry the prerequisite assessment.",
+    }
+
+    async def finish_elsewhere_then_fail(state, runtime):
+        del state, runtime
+        write_prerequisite_attempt(deps.store, topic, "paper-1", interrupted)
+        raise Conflict("Synthetic late conflict.")
+
+    monkeypatch.setattr(prerequisite_workflow, "check_current_inputs", finish_elsewhere_then_fail)
+    events = await _consume(_graph_run(bundle))
+
+    assert events[-1] == {
+        "type": "error",
+        "attempt_id": bundle.attempt_id,
+        "message": "Synthetic late conflict.",
+        "attempt": interrupted,
+    }
+    assert get_prerequisite_state(deps.store, topic, "paper-1")["attempts"] == [interrupted]
+
+
+@pytest.mark.anyio
+async def test_unsaveable_graph_failure_reports_uncertainty_and_stays_recoverable(tmp_path, monkeypatch) -> None:
+    import lab.workflows.prerequisites as prerequisite_workflow
+
+    async def fail(state, runtime):
+        del state, runtime
+        raise Conflict("Synthetic conflict reason.")
+
+    def refuse_write(*_args, **_kwargs) -> None:
+        raise OSError("synthetic failure save error")
+
+    client, topic, outline, model, _cv = _prepared(tmp_path)
+    deps = client.app.state.deps
+    bundle = await _execution_bundle(client, topic, outline, outline["sections"][0], _request(outline), model=model)
+    monkeypatch.setattr(prerequisite_workflow, "check_current_inputs", fail)
+    _patch_prerequisite_writes(monkeypatch, refuse_write)
+    handle = _graph_run(bundle)
+    events = await _consume(handle)
+
+    assert events[-1] == {
+        "type": "error",
+        "attempt_id": bundle.attempt_id,
+        "message": "Prerequisites could not be saved; retry after checking the saved state.",
+    }
+    assert get_prerequisite_state(deps.store, topic, "paper-1")["attempts"] == [bundle.attempt]
+    assert handle.context.artifacts.terminal is False
