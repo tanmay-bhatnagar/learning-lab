@@ -314,7 +314,22 @@ async def commit_ordinary_publication(
             publish_operation(bundle.session, assistant, bundle.trace_id),
             merged_context,
         )
-        bundle.save_session(session_updated)
+        try:
+            bundle.save_session(session_updated)
+        except Exception as exc:  # noqa: BLE001 - exact history recovery resolves ambiguous saves
+            logger.error("Assistant save failed for query %s (%s)", bundle.trace_id, type(exc).__name__)
+            return ChatPublicationOutcome(
+                complete=False,
+                assistant_saved=False,
+                published=True,
+                terminal_events=[
+                    {
+                        "type": "error",
+                        "message": "The response save could not be confirmed. Reload history to check whether it was saved.",
+                    }
+                ],
+                save_failure=exc,
+            )
         bundle.trace.record["assistant_saved"] = True
         bundle.trace.record["assistant_message_index"] = len(session_updated["messages"]) - 1
         trace_updates = {
