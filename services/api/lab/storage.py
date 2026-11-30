@@ -48,7 +48,7 @@ def read_bytes(path: Path | str) -> bytes:
 
 
 def read_json(path: Path | str, default: Any = None) -> Any:
-    checked(path)
+    path = checked(path)
     if not path.exists():
         return default
     try:
@@ -58,7 +58,7 @@ def read_json(path: Path | str, default: Any = None) -> Any:
 
 
 def write_json(path: Path | str, data: Any) -> None:
-    checked(path)
+    path = checked(path)
     temp = checked(path.parent / f".write-{uuid.uuid4().hex}.tmp")
     try:
         with temp.open("x", encoding="utf-8") as stream:
@@ -72,7 +72,7 @@ def write_json(path: Path | str, data: Any) -> None:
 
 
 def write_bytes(path: Path | str, data: bytes) -> None:
-    checked(path)
+    path = checked(path)
     if not isinstance(data, bytes):
         raise TypeError("Stored artifact data must be bytes.")
     temp = checked(path.parent / f".write-{uuid.uuid4().hex}.tmp")
@@ -95,7 +95,7 @@ def write_text(path: Path | str, text: str) -> None:
 
 def write_new_bytes(path: Path | str, data: bytes) -> None:
     """Durably create `path`; raise FileExistsError rather than replace an existing file."""
-    checked(path)
+    path = checked(path)
     if not isinstance(data, bytes):
         raise TypeError("Stored artifact data must be bytes.")
     temp = checked(path.parent / f".write-{uuid.uuid4().hex}.tmp")
