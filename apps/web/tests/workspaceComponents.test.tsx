@@ -318,7 +318,8 @@ describe('RichText', () => {
     const { container } = render(<RichText text={'Safe <script>alert(1)</script><b>bold</b> text'} />);
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('b')).toBeNull();
-    expect(container).toHaveTextContent('Safe');
+    expect(container.textContent).not.toMatch(/<\/?(script|b)>/);
+    expect(container).toHaveTextContent('Safe alert(1)bold text');
   });
 
   test('opens links in a new tab without opener access and neutralises script URLs', () => {

@@ -300,6 +300,20 @@ describe('SettingsPage rendering', () => {
     expect(screen.getByRole('combobox', { name: 'Default model' })).toHaveValue('');
   });
 
+  test('locks every settings write while settings are not ready, busy or saving, even with a model chosen', () => {
+    const ready = { ...props, draft: { ...settings, model: llama.id }, settings: { ...settings, model: llama.id } };
+    const { rerender } = render(<SettingsPage {...ready} />);
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeEnabled();
+
+    for (const state of [{ settingsReady: false }, { busy: true }, { saving: true }]) {
+      rerender(<SettingsPage {...ready} {...state} />);
+      expect(screen.getByRole('button', { name: /Save settings|Saving/ })).toBeDisabled();
+    }
+    rerender(<SettingsPage {...ready} settingsReady={false} />);
+    expect(screen.getByRole('combobox', { name: 'Default model' })).toBeDisabled();
+    expect(screen.getByRole('spinbutton', { name: /Context limit/ })).toBeDisabled();
+  });
+
   test('announces selection errors as alerts and model list errors inline', () => {
     render(<SettingsPage {...props} selectionError="Model rejected." modelError="Ollama is not reachable." />);
 
