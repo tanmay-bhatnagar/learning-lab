@@ -213,3 +213,47 @@ def test_file_lookup_validates_the_id_and_stays_within_the_topic(root):
         store.file(second, "abc")
     with pytest.raises(InvalidInput):
         store.file(first, "../abc")
+
+
+@pytest.mark.parametrize("metadata", [[1], "topic", 7, True], ids=["list", "string", "number", "boolean"])
+def test_non_object_topic_metadata_is_corrupt_data_not_a_crash(root, metadata):
+    store = Store(root / "Learning", root / "settings.json")
+    topic = store.create("Corrupt")["id"]
+    write_json(root / "Learning" / topic / "topic.json", metadata)
+    with pytest.raises(CorruptData, match="topic.json"):
+        store.topic(topic)
+    with pytest.raises(CorruptData, match="topic.json"):
+        store.topics()
+
+
+def test_topic_listing_reports_metadata_without_a_name_as_corrupt_data(root):
+    store = Store(root / "Learning", root / "settings.json")
+    topic = store.create("Nameless")["id"]
+    write_json(root / "Learning" / topic / "topic.json", {"id": topic})
+    with pytest.raises(CorruptData, match="topic.json"):
+        store.topics()
+
+
+@pytest.mark.parametrize(
+    "records",
+    [{"id": "abc"}, "files", [1], [{"name": "a.pdf"}], [{"id": 7}]],
+    ids=["object", "string", "non-object-record", "record-without-id", "non-text-id"],
+)
+def test_malformed_file_records_are_corrupt_data_not_a_crash(root, records):
+    store = Store(root / "Learning", root / "settings.json")
+    topic = store.create("Files")["id"]
+    write_json(root / "Learning" / topic / "files.json", records)
+    with pytest.raises(CorruptData, match="files.json"):
+        store.files(topic)
+    with pytest.raises(CorruptData, match="files.json"):
+        store.file(topic, "abc")
+
+
+def test_storage_helpers_accept_the_string_paths_their_signatures_allow(root):
+    write_json(str(root / "data.json"), {"ok": True})
+    write_bytes(str(root / "data.bin"), b"bytes")
+    write_text(str(root / "data.md"), "text")
+    assert read_json(str(root / "data.json")) == {"ok": True}
+    assert read_json(str(root / "absent.json"), []) == []
+    assert read_bytes(str(root / "data.bin")) == b"bytes"
+    assert (root / "data.md").read_text() == "text"
