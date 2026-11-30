@@ -334,7 +334,7 @@ def _path_for_id(session: Session, path_id: str) -> dict[str, object]:
     for path in session.get("paths", []):
         if path.get("id") == path_id:
             return path
-    raise Conflict("The selected conversation path no longer exists.")
+    raise CorruptData("A saved chat operation references a missing conversation path.")
 
 
 def _is_uuid(value: str) -> bool:
