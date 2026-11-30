@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Iterator
 
 from lab.errors import Conflict, CorruptData, NotFound
-from lab.storage import Store, checked, read_json, valid_id, write_json
+from lab.storage import ID, Store, checked, read_json, valid_id, write_json
 
 PREREQUISITE_SCHEMA_VERSION = 1
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -308,7 +308,7 @@ def _validate_attempt(value: object, topic_id: str, file_id: str) -> dict[str, A
         or not isinstance(value["map_revision"], str)
         or not _SHA256.fullmatch(value["map_revision"])
         or not isinstance(value["section_id"], str)
-        or not valid_id(value["section_id"])
+        or not ID.fullmatch(value["section_id"])
         or len(value["section_id"]) > 100
         or not isinstance(value["status"], str)
         or value["status"] not in _ATTEMPT_STATUSES
@@ -356,7 +356,7 @@ def _validate_assessment(value: object, topic_id: str, file_id: str) -> dict[str
         or not isinstance(value["map_revision"], str)
         or not _SHA256.fullmatch(value["map_revision"])
         or not isinstance(value["section_id"], str)
-        or not valid_id(value["section_id"])
+        or not ID.fullmatch(value["section_id"])
         or not isinstance(value["cv_id"], str)
         or not _CV_ID.fullmatch(value["cv_id"])
         or not isinstance(value["cv_text_sha256"], str)
