@@ -475,17 +475,18 @@ async def check_current_inputs(
         (item for item in latest_profile["cvs"] if item["id"] == latest_profile["active_cv_id"]),
         None,
     )
-    latest_text = bundle.profile_store.read_extracted_text(bundle.selected_cv["id"])
-    latest_hash = hashlib.sha256(latest_text.encode("utf-8")).hexdigest()
+    changed = Conflict("The selected CV changed while prerequisites were generating; retry.")
     if (
         latest_cv is None
         or latest_cv["id"] != bundle.selected_cv["id"]
         or latest_cv["status"] != "ready"
         or latest_cv["revoked"]
         or latest_cv["extracted_sha256"] != provenance["cv_text_sha256"]
-        or latest_hash != provenance["cv_text_sha256"]
     ):
-        raise Conflict("The selected CV changed while prerequisites were generating; retry.")
+        raise changed
+    latest_text = bundle.profile_store.read_extracted_text(bundle.selected_cv["id"])
+    if hashlib.sha256(latest_text.encode("utf-8")).hexdigest() != provenance["cv_text_sha256"]:
+        raise changed
     return {}
 
 
