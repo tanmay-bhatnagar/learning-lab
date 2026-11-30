@@ -758,7 +758,7 @@ def test_busy_topic_refuses_summary_without_attempt_or_model_call(tmp_path):
         )
         assert _saved_section(client, topic)["latest_attempt"]["id"] == attempt_id
         with pytest.raises(Conflict, match="This topic is busy"):
-            await endpoint(topic, "paper-1", section_id, request)
+            await asyncio.wait_for(endpoint(topic, "paper-1", section_id, request), timeout=5)
         assert len(model.summary_requests) == 1
         model.release_generation.set()
         return await asyncio.wait_for(consumer, timeout=5)
