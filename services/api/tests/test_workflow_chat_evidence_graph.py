@@ -14,7 +14,7 @@ import pytest
 from lab.errors import Conflict
 from lab.chat_operations import accept_operation
 from lab.evidence_request import MAX_ACTION_BYTES, SourceImageReference, build_source_manifest
-from lab.evidence_result import PROVIDER_ERROR, consume_decision
+from lab.evidence_result import INVALID_ACTION_WARNING, PROVIDER_ERROR, consume_decision
 from lab.workflows.chat import CHAT_QUEUED_EVENT_TYPES, ChatTraceRecorder, build_chat_graphs
 import lab.workflows.chat_evidence as chat_evidence_module
 from lab.workflows.chat_evidence import OPTIN_EXECUTION_RECURSION_LIMIT, ChatOptInExecutionContext
@@ -268,16 +268,20 @@ def test_direct_validated_answer_uses_one_schema_call_and_emits_no_planning_json
     assert gateway.calls[0]["model"] == MODEL
     assert gateway.calls[0]["think"] is True
     assert gateway.calls[0]["response_schema"] is not None
-    assert all(action not in str(event) for event in ndjson_events)
-    assert all("private planner thought" not in str(event) for event in ndjson_events)
-    assert ndjson_events[0]["type"] == "evidence_status" and ndjson_events[0]["stage"] == "deciding"
-    assert [event["type"] for event in ndjson_events if event.get("type") == "token"] == ["token"]
+    assert ndjson_events == [
+        {"type": "evidence_status", "stage": "deciding"},
+        {"type": "evidence_status", "stage": "answering"},
+        {"type": "token", "text": "The supported result is 12 units."},
+    ]
     metadata = ctx.evidence_state
     plan = ctx.final_plan or ctx.initial_plan
     assert plan["citations"][0]["chunk_id"] == "initial-1"
-    assert ctx.observer.provider_context or ctx.observer.decision_context == {"used": 200, "estimated": False}
-    assert ctx.observer.provider_model or ctx.observer.decision_model == MODEL
-    assert ctx.observer.provider_context or ctx.observer.decision_context["used"] != plan["prompt_context"]["used"]
+    assert ctx.observer.decision_context == {"used": 200, "estimated": False}
+    assert ctx.observer.decision_model == MODEL
+    done = ctx.publication_outcome.terminal_events[-1]
+    assert done["type"] == "done" and done["model"] == MODEL
+    assert done["context"]["used"] == 200 != plan["prompt_context"]["used"]
+    assert metadata["outcome"] == "direct_answer"
     assert metadata["generation_count"] == 1
     assert metadata["lookup_count"] == 0
 
@@ -350,8 +354,16 @@ def test_search_closes_first_stream_scopes_lookup_and_supplies_validated_new_evi
     assert revalidated[-1] == ("initial-1", "follow-up-1")
     metadata = ctx.evidence_state
     plan = ctx.final_plan or ctx.initial_plan
-    assert ctx.observer.provider_context or ctx.observer.decision_context == {"used": 333, "estimated": False}
-    assert ctx.observer.provider_model or ctx.observer.decision_model == MODEL
+    assert ctx.observer.decision_context == {"used": 777, "estimated": False}
+    assert ctx.observer.provider_context == {"used": 333, "estimated": False}
+    assert ctx.observer.provider_model == MODEL
+    done = ctx.publication_outcome.terminal_events[-1]
+    assert done["type"] == "done" and done["model"] == MODEL and done["context"]["used"] == 333
+    assert [(event["type"], event.get("stage")) for event in ndjson_events if event["type"] == "evidence_status"] == [
+        ("evidence_status", "deciding"),
+        ("evidence_status", "searching"),
+        ("evidence_status", "answering"),
+    ]
     assert {citation["chunk_id"] for citation in plan["citations"]} == {"initial-1", "follow-up-1"}
     assert metadata["generation_count"] == 2
     assert metadata["lookup_count"] == 1
@@ -412,7 +424,13 @@ def test_empty_captured_indexed_scope_fails_before_provider_call():
     ctx, ndjson_events = _run(gateway, initial_chunks=[], selected_file_ids=())
 
     assert gateway.calls == []
-    assert ctx.observer.workflow_error is not None
+    assert ndjson_events == []
+    assert ctx.observer.workflow_error == (
+        "empty_indexed_scope",
+        "Select an indexed document before asking for additional evidence.",
+    )
+    assert ctx.evidence_state["outcome"] == "error"
+    assert ctx.evidence_state["generation_count"] == 0
 
 
 def test_search_is_allowed_with_empty_initial_manifest_and_explicit_indexed_scope():
@@ -434,9 +452,9 @@ def test_search_is_allowed_with_empty_initial_manifest_and_explicit_indexed_scop
 
 
 @pytest.mark.parametrize(
-    ("first_stream", "expected_calls"),
+    ("first_stream", "expected_calls", "error_code"),
     [
-        ([_token("not valid JSON"), _done()], 2),
+        ([_token("not valid JSON"), _done()], 2, None),
         (
             [
                 _token(
@@ -452,23 +470,31 @@ def test_search_is_allowed_with_empty_initial_manifest_and_explicit_indexed_scop
                 _done(),
             ],
             2,
+            None,
         ),
-        ([_token(_answer_action("partial"))], 1),
-        ([{"type": "error", "message": "provider unavailable"}], 1),
+        ([_token(_answer_action("partial"))], 1, "incomplete_decision"),
+        ([{"type": "error", "message": "provider unavailable"}], 1, "provider_failed"),
     ],
 )
-def test_first_stream_falls_back_only_after_completed_invalid_action(first_stream, expected_calls):
+def test_first_stream_falls_back_only_after_completed_invalid_action(first_stream, expected_calls, error_code):
     gateway = ScriptedGateway([first_stream, [_token("fallback answer"), _done()]])
     ctx, ndjson_events = _run(gateway, initial_chunks=[])
 
     assert len(gateway.calls) == expected_calls
-    if expected_calls == 1:
-        assert ctx.observer.workflow_error is not None
+    metadata = ctx.evidence_state
+    assert metadata["generation_count"] == expected_calls
+    assert metadata["lookup_count"] == 0
+    if error_code is not None:
+        assert _workflow_error_code(ctx) == error_code
+        assert metadata["outcome"] == "error"
+        assert metadata["warning"] is None
     else:
-        metadata = ctx.evidence_state
-        assert metadata["generation_count"] == 2
-        assert metadata.get("warning")
+        assert ctx.observer.workflow_error is None
+        assert (metadata["action"], metadata["outcome"]) == ("invalid", "invalid_action_fallback")
+        assert metadata["warning"] == INVALID_ACTION_WARNING
+        assert gateway.calls[1]["response_schema"] is None
         assert "private search text" not in str(metadata)
+        assert "private search text" not in str(ndjson_events)
 
 
 def test_invalid_action_fallback_reports_actual_final_retained_ids():
@@ -892,28 +918,27 @@ async def test_cancellation_during_final_stream_closes_it_and_releases_lock():
     assert not lock.locked()
 
 
-@pytest.mark.anyio
-async def test_stopping_at_deciding_stage_closes_the_created_gateway_iterator():
-    class OwnedStream:
-        closed = False
+class _BlockingOwnedStream:
+    """Provider stream object whose own aclose must be called; its iterator blocks after one token."""
 
-        def __aiter__(self):
-            async def events():
-                yield _token("unused")
-                yield _done()
+    def __init__(self, first_event):
+        self.first_event = first_event
+        self.started = asyncio.Event()
+        self.closed = False
 
-            return events()
+    def __aiter__(self):
+        async def events():
+            yield self.first_event
+            self.started.set()
+            await asyncio.Event().wait()
 
-        async def aclose(self):
-            OwnedStream.closed = True
+        return events()
 
-    class Gateway:
-        stream = OwnedStream()
+    async def aclose(self):
+        self.closed = True
 
-        def stream_chat(self, *_args, **_kwargs):
-            return self.stream
 
-    ctx, sink, build_final, revalidate = _build_context(Gateway(), initial_chunks=[])
+async def _stop_when_started(ctx, sink, build_final, revalidate, started: asyncio.Event):
     with _evidence_graph_patches(build_final, revalidate):
         run = GraphRun(
             graph=build_chat_graphs().optin_execution,
@@ -923,32 +948,78 @@ async def test_stopping_at_deciding_stage_closes_the_created_gateway_iterator():
             sink=sink,
         )
         task = asyncio.create_task(_collect_run(run))
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(started.wait(), timeout=1)
         await run.cancel_and_wait()
         await asyncio.wait({task}, timeout=1)
-    assert Gateway.stream.closed
+
+
+@pytest.mark.anyio
+async def test_stopping_at_deciding_stage_closes_the_created_gateway_iterator():
+    stream = _BlockingOwnedStream(_token("{"))
+
+    class Gateway:
+        calls = 0
+
+        def stream_chat(self, *_args, **_kwargs):
+            self.calls += 1
+            return stream
+
+    gateway = Gateway()
+    ctx, sink, build_final, revalidate = _build_context(gateway, initial_chunks=[])
+
+    await _stop_when_started(ctx, sink, build_final, revalidate, stream.started)
+
+    assert stream.closed
+    assert gateway.calls == 1
+    assert ctx.evidence_state["lookup_count"] == 0
 
 
 def test_initial_sources_are_not_reported_supplied_before_gateway_factory_returns():
     initial = _chunk("initial-1", "Prepared initial passage.")
-    gateway = ScriptedGateway([[_token(_answer_action("Supported answer.")), _done()]])
-    ctx, ndjson_events = _run(gateway, initial_chunks=[initial])
+    at_dispatch: list[list[str]] = []
+
+    class RecordingGateway(ScriptedGateway):
+        def stream_chat(self, *args, **kwargs):
+            at_dispatch.append(list(ctx.evidence_state["initial_chunk_ids"]))
+            return super().stream_chat(*args, **kwargs)
+
+    gateway = RecordingGateway([[_token(_answer_action("Supported answer.")), _done()]])
+    ctx, sink, build_final, revalidate = _build_context(gateway, initial_chunks=[initial])
+    with _evidence_graph_patches(build_final, revalidate):
+        asyncio.run(_run_graph(ctx, sink))
+
+    assert at_dispatch == [[]]
     assert ctx.evidence_state["initial_available_chunk_ids"] == ["initial-1"]
     assert ctx.evidence_state["initial_chunk_ids"] == ["initial-1"]
     assert ctx.evidence_state["final_chunk_ids"] == ["initial-1"]
-    assert len(gateway.calls) == 1
 
 
-def test_final_plan_event_follows_gateway_dispatch_and_counts_the_attempt():
+def test_final_sources_advance_only_after_final_gateway_dispatch_and_the_attempt_is_counted():
+    initial = _chunk("initial-1", "Initial passage.")
+    additional = _chunk("new-1", "Follow-up passage.")
     action = json.dumps({"action": "search_selected", "answer": "", "source_labels": [], "query": "details"})
-    gateway = ScriptedGateway([[_token(action), _done()], [_token("unused"), _done()]])
+    at_dispatch: list[tuple[int, list[str], list[str]]] = []
+
+    class RecordingGateway(ScriptedGateway):
+        def stream_chat(self, *args, **kwargs):
+            state = ctx.evidence_state
+            at_dispatch.append(
+                (state["generation_count"], list(state["final_chunk_ids"]), list(state["retained_new_chunk_ids"]))
+            )
+            return super().stream_chat(*args, **kwargs)
 
     async def lookup(_query: str, *, file_ids: tuple[str, ...]):
-        return {"hits": [], "mode": "none"}
+        return {"hits": [additional], "mode": "hybrid"}
 
-    ctx, _ = _run(gateway, initial_chunks=[], lookup=lookup)
+    gateway = RecordingGateway([[_token(action), _done()], [_token("Answer."), _done()]])
+    ctx, sink, build_final, revalidate = _build_context(gateway, initial_chunks=[initial], lookup=lookup)
+    with _evidence_graph_patches(build_final, revalidate):
+        asyncio.run(_run_graph(ctx, sink))
+
+    assert at_dispatch == [(1, [], []), (2, ["initial-1"], [])]
     assert ctx.evidence_state["generation_count"] == 2
-    assert len(gateway.calls) == 2
+    assert sorted(ctx.evidence_state["final_chunk_ids"]) == ["initial-1", "new-1"]
+    assert ctx.evidence_state["retained_new_chunk_ids"] == ["new-1"]
 
 
 @pytest.mark.anyio
@@ -989,19 +1060,7 @@ async def test_search_attempt_is_started_before_search_stage_and_cancelled_when_
 @pytest.mark.anyio
 async def test_stopping_at_final_plan_closes_the_dispatched_gateway_iterator():
     action = json.dumps({"action": "search_selected", "answer": "", "source_labels": [], "query": "details"})
-
-    class OwnedStream:
-        closed = False
-
-        def __aiter__(self):
-            async def events():
-                yield _token("unused")
-                yield _done()
-
-            return events()
-
-        async def aclose(self):
-            OwnedStream.closed = True
+    final_stream = _BlockingOwnedStream(_token("Partial final"))
 
     class Gateway:
         calls = 0
@@ -1015,22 +1074,16 @@ async def test_stopping_at_final_plan_closes_the_dispatched_gateway_iterator():
                     yield _done()
 
                 return first()
-            return OwnedStream()
+            return final_stream
 
     async def lookup(_query: str, *, file_ids: tuple[str, ...]):
         return {"hits": [], "mode": "none"}
 
-    ctx, sink, build_final, revalidate = _build_context(Gateway(), initial_chunks=[], lookup=lookup)
-    with _evidence_graph_patches(build_final, revalidate):
-        run = GraphRun(
-            graph=build_chat_graphs().optin_execution,
-            state={},
-            context=ctx,
-            recursion_limit=OPTIN_EXECUTION_RECURSION_LIMIT,
-            sink=sink,
-        )
-        task = asyncio.create_task(_collect_run(run))
-        await asyncio.sleep(0.1)
-        await run.cancel_and_wait()
-        await asyncio.wait({task}, timeout=1)
-    assert OwnedStream.closed
+    gateway = Gateway()
+    ctx, sink, build_final, revalidate = _build_context(gateway, initial_chunks=[], lookup=lookup)
+
+    await _stop_when_started(ctx, sink, build_final, revalidate, final_stream.started)
+
+    assert final_stream.closed
+    assert gateway.calls == 2
+    assert not ctx.observer.model_finished
