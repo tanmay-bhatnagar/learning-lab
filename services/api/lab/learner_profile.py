@@ -164,10 +164,11 @@ def validate_proficiency(value: object) -> dict[str, Any]:
         if not isinstance(candidate, dict):
             raise CorruptData("Invalid proficiency entry; restore a compatible backup.")
         entry = copy.deepcopy(candidate)
+        entry.setdefault("notes", "")
         entry_id = entry.get("id")
         concept = entry.get("concept")
         comfort = entry.get("comfort")
-        notes = entry.get("notes", "")
+        notes = entry["notes"]
         source_kind = entry.get("source_kind")
         if (
             not isinstance(entry_id, str)
