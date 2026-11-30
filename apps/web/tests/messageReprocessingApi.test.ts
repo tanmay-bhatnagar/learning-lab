@@ -108,6 +108,36 @@ describe('message reprocessing API contract', () => {
     );
   });
 
+  test('refuses a malformed request before sending it', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    for (const invalid of [
+      { ...request, target_message_id: 'not-a-uuid' },
+      { ...request, session_revision: 'short' },
+      { ...request, unexpected: true },
+    ]) {
+      await expect(
+        reprocessChat('/topics/topic-a/reprocess', invalid as typeof request, new AbortController().signal, vi.fn()),
+      ).rejects.toThrow(/^Invalid reprocess request/);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('an already-accepted JSON body must be a valid operation acknowledgement', async () => {
+    for (const body of [
+      { already_accepted: true, operation_id: operationId, status: 'unknown' },
+      { already_accepted: false, operation_id: operationId, status: 'running' },
+      { already_accepted: true, operation_id: 'not-a-uuid', status: 'running' },
+    ]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body)));
+      const onAccepted = vi.fn();
+      await expect(
+        reprocessChat('/topics/topic-a/reprocess', request, new AbortController().signal, vi.fn(), onAccepted),
+      ).rejects.toThrow(/^Invalid reprocess response/);
+      expect(onAccepted).not.toHaveBeenCalled();
+    }
+  });
+
   test('forwards normal NDJSON reprocessing events through the same typed stream contract', async () => {
     const events = [
       { type: 'thinking', text: 'Planning' },

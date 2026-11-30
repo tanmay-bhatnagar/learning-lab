@@ -470,3 +470,130 @@ test.each([undefined, 'interrupted'])(
     expect(received.some((event) => (event as { type: string }).type === 'done')).toBe(false);
   },
 );
+
+describe('prerequisite stream and saved-read identity guards', () => {
+  type Event = Record<string, unknown>;
+  const started = (): Event => ({
+    type: 'started',
+    attempt_id: attempt.id,
+    revision: sha,
+    section_id: attempt.section_id,
+    attempt: { ...attempt, status: 'generating', finished_at: null },
+  });
+  const done = (): Event => ({
+    type: 'done',
+    attempt_id: attempt.id,
+    assessment,
+    proficiency_revision: 9,
+    attempt,
+  });
+  const failed = (): Event => ({
+    type: 'error',
+    attempt_id: attempt.id,
+    message: 'failed',
+    attempt: { ...attempt, status: 'error', diagnostic: 'failed' },
+  });
+  const other = 'f'.repeat(64);
+  const withAttempt = (event: Event, change: Record<string, unknown>) => ({
+    ...event,
+    attempt: { ...(event.attempt as object), ...change },
+  });
+  const withAssessment = (event: Event, change: Record<string, unknown>) => ({
+    ...event,
+    assessment: { ...(event.assessment as object), ...change },
+  });
+  const run = (events: Event[]) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamResponse(events)));
+    return streamPrerequisites(
+      'topic-a',
+      'file-a',
+      'section-a',
+      { revision: sha, model: 'qwen-local' },
+      new AbortController().signal,
+      () => undefined,
+    );
+  };
+
+  test('the unmodified sequences are accepted', async () => {
+    await expect(run([started(), done()])).resolves.toBeUndefined();
+    await expect(run([started(), failed()])).resolves.toBeUndefined();
+  });
+
+  test.each<[string, Event[]]>([
+    ['a stream that does not begin with started', [done()]],
+    ['a started attempt with another id', [withAttempt(started(), { id: 'attempt-2' }), done()]],
+    [
+      'a started attempt that is not generating',
+      [withAttempt(started(), { status: 'completed', finished_at: attempt.finished_at }), done()],
+    ],
+    ['a started attempt for another map revision', [withAttempt(started(), { map_revision: other }), done()]],
+    ['a started attempt for another section', [withAttempt(started(), { section_id: 'section-b' }), done()]],
+    [
+      'a start for another requested revision',
+      [{ ...withAttempt(started(), { map_revision: other }), revision: other }],
+    ],
+    [
+      'a start for another requested section',
+      [{ ...withAttempt(started(), { section_id: 'section-b' }), section_id: 'section-b' }],
+    ],
+    ['a started attempt for another topic', [withAttempt(started(), { topic_id: 'topic-b' }), done()]],
+    ['a started attempt for another file', [withAttempt(started(), { file_id: 'file-b' }), done()]],
+  ])('rejects %s', async (_name, events) => {
+    await expect(run(events)).rejects.toThrow(
+      /did not start with an attempt|start does not match its attempt identity/,
+    );
+  });
+
+  test('rejects a later event for another attempt', async () => {
+    await expect(run([started(), { type: 'progress', attempt_id: 'attempt-2', phase: 'generating' }])).rejects.toThrow(
+      'Prerequisite stream changed attempt identity.',
+    );
+  });
+
+  test.each<[string, Event]>([
+    ['another attempt record', withAttempt(done(), { id: 'attempt-2' })],
+    ['an attempt from another model', withAttempt(done(), { provenance: { ...attempt.provenance, model: 'other' } })],
+    ['an attempt that is not completed', withAttempt(done(), { status: 'error' })],
+    ['an assessment for another attempt', withAssessment(done(), { attempt_id: 'attempt-2' })],
+    ['an assessment for another topic', withAssessment(done(), { topic_id: 'topic-b' })],
+    ['an assessment for another file', withAssessment(done(), { file_id: 'file-b' })],
+    ['an assessment for another map revision', withAssessment(done(), { map_revision: other })],
+    ['an assessment for another section', withAssessment(done(), { section_id: 'section-b' })],
+    ['an assessment finished at another time', withAssessment(done(), { finished_at: '2026-10-13T10:02:00Z' })],
+    ['an assessment for another CV', withAssessment(done(), { cv_id: 'd'.repeat(32) })],
+    ['an assessment for other CV text', withAssessment(done(), { cv_text_sha256: other })],
+    ['an assessment for other source text', withAssessment(done(), { source_sha256: other })],
+  ])('rejects a completion carrying %s', async (_name, terminal) => {
+    await expect(run([started(), terminal])).rejects.toThrow(
+      'Completed prerequisite event does not match its assessment attempt.',
+    );
+  });
+
+  test.each<[string, Event]>([
+    ['another attempt record', withAttempt(failed(), { id: 'attempt-2' })],
+    ['an attempt from another source', withAttempt(failed(), { provenance: { ...attempt.provenance, goal: 'Other' } })],
+    ['an attempt that reports completion', withAttempt(failed(), { status: 'completed' })],
+  ])('rejects a failure carrying %s', async (_name, terminal) => {
+    await expect(run([started(), terminal])).rejects.toThrow('Failed prerequisite event does not match its attempt.');
+  });
+
+  test.each([
+    ['a current map revision', { map_revision: sha }],
+    ['a selected CV', { selected_cv: { id: 'c'.repeat(32), original_name: 'Resume.pdf', extracted_sha256: sha } }],
+    [
+      'the full current state',
+      {
+        map_revision: sha,
+        selected_cv: { id: 'c'.repeat(32), original_name: 'Resume.pdf', extracted_sha256: sha },
+        assessments: [assessment],
+        attempts: [attempt],
+        current_assessment: assessment,
+      },
+    ],
+  ])('a saved-assessment read that returns %s is refused', async (_name, change) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ ...emptyState, ...change })));
+    await expect(readSavedPrerequisites('topic-a', 'file-a', 'assessment-1')).rejects.toThrow(
+      'Saved assessment retrieval returned current source eligibility. Reload and retry.',
+    );
+  });
+});
