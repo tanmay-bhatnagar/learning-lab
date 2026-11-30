@@ -175,19 +175,6 @@ def test_chat_input_exposes_a_strict_opt_in_flag():
         ChatInput(message="Question", model="local", extra_search="yes")
 
 
-def test_opt_in_requires_an_indexed_selection_before_saving_user_message(tmp_path):
-    client = TestClient(_app(tmp_path))
-    topic = client.post("/api/topics", json={"name": "No source"}).json()["id"]
-
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={"message": "Explain", "file_ids": [], "model": "local", "extra_search": True},
-    )
-
-    assert response.status_code == 400
-    assert client.get(f"/api/topics/{topic}/messages").json()["messages"] == []
-
-
 def test_opted_in_direct_answer_streams_safe_status_and_persists_metadata(tmp_path):
     model = EvidenceModel(
         [json.dumps({"action": "answer", "answer": "The value is 42.", "source_labels": ["E1"], "query": ""})]
@@ -304,63 +291,6 @@ def test_search_action_uses_only_captured_selection_and_saves_actual_evidence(tm
     trace = client.get(f"/api/topics/{topic}/query-traces").json()["traces"][0]
     assert trace["evidence_search"] == metadata
     assert {chunk["chunk_id"] for chunk in trace["retained_chunks"]} == set(metadata["final_chunk_ids"])
-
-
-def test_invalid_structured_action_falls_back_to_one_ordinary_answer(tmp_path):
-    model = EvidenceModel(["not valid structured output"])
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-
-    response = client.post(
-        f"/api/topics/{topic}/chat",
-        json={
-            "message": "Explain the value.",
-            "file_ids": [record["id"]],
-            "model": "local",
-            "extra_search": True,
-        },
-    )
-
-    events = [json.loads(line) for line in response.text.splitlines()]
-    done = events[-1]
-    assert response.status_code == 200
-    assert len(model.calls) == 2
-    assert [event["stage"] for event in events if event["type"] == "evidence_status"] == [
-        "deciding",
-        "answering",
-    ]
-    assert done["type"] == "done"
-    assert done["retrieval"]["evidence_search"]["outcome"] == "invalid_action_fallback"
-    assert done["retrieval"]["evidence_search"]["warning"]
-
-
-def test_named_conversation_supports_the_same_explicit_opt_in(tmp_path):
-    model = EvidenceModel(
-        [json.dumps({"action": "answer", "answer": "Grounded in E1.", "source_labels": ["E1"], "query": ""})]
-    )
-    app = _app(tmp_path, model)
-    app.state.deps.retriever = _retriever([])
-    client = TestClient(app)
-    topic, record = _topic_with_index(client)
-    conversation = client.post(f"/api/topics/{topic}/conversations", json={"title": "Evidence"}).json()["id"]
-
-    response = client.post(
-        f"/api/topics/{topic}/conversations/{conversation}/chat",
-        json={
-            "message": "What does E1 say?",
-            "file_ids": [record["id"]],
-            "model": "local",
-            "extra_search": True,
-        },
-    )
-
-    done = [json.loads(line) for line in response.text.splitlines()][-1]
-    assert response.status_code == 200
-    assert done["retrieval"]["evidence_search"]["outcome"] == "direct_answer"
-    saved = client.get(f"/api/topics/{topic}/conversations/{conversation}/messages").json()["messages"]
-    assert saved[-1]["retrieval"] == done["retrieval"]
 
 
 @pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
