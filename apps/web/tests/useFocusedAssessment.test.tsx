@@ -174,4 +174,24 @@ describe('useFocusedAssessment', () => {
 
     expect(vi.mocked(readSavedPrerequisites).mock.calls[0]?.[3]?.aborted).toBe(true);
   });
+
+  test('returning to a focus does not show the failure of its abandoned read', async () => {
+    const abandoned = deferred<PrerequisiteState>();
+    const otherFocus = { ...focus, assessment_id: 'assessment-b' };
+    vi.mocked(readSavedPrerequisites).mockReset();
+    vi.mocked(readSavedPrerequisites)
+      .mockImplementationOnce(() => abandoned.promise)
+      .mockResolvedValueOnce({ ...savedState, assessments: [{ ...assessment, assessment_id: 'assessment-b' }] })
+      .mockImplementationOnce((_topic, _file, _assessment, signal) => pendingUntilAborted(signal));
+    const { result, rerender } = renderHook(({ active }) => useFocusedAssessment('topic-a', active, null), {
+      initialProps: { active: focus },
+    });
+    rerender({ active: otherFocus });
+    await waitFor(() => expect(result.current.assessment?.assessment_id).toBe('assessment-b'));
+    await act(async () => abandoned.reject(new Error('Old history unreadable.')));
+
+    rerender({ active: focus });
+
+    expect(result.current).toMatchObject({ error: '', loading: true, assessment: null });
+  });
 });

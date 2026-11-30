@@ -421,4 +421,38 @@ describe('usePrerequisites', () => {
     expect(streamPrerequisites).toHaveBeenCalledOnce();
     expect(activityApi.begin).toHaveBeenCalledOnce();
   });
+
+  test('returning to a section does not show an error event from its abandoned generation', async () => {
+    const release = deferred<void>();
+    let emit!: Parameters<typeof streamPrerequisites>[5];
+    vi.mocked(streamPrerequisites).mockImplementation(async (_topic, _file, _section, _input, _signal, onEvent) => {
+      emit = onEvent;
+      await release.promise;
+    });
+    const sectionAReturn = deferred<PrerequisiteState>();
+    vi.mocked(readPrerequisites)
+      .mockResolvedValueOnce(state(null))
+      .mockResolvedValueOnce(state(null))
+      .mockImplementationOnce(() => sectionAReturn.promise);
+    const { result, rerender } = renderHook((props: Options) => usePrerequisites(props), { initialProps: options });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let generation!: Promise<void>;
+    act(() => {
+      generation = result.current.generate();
+    });
+    await waitFor(() => expect(streamPrerequisites).toHaveBeenCalledOnce());
+    rerender({ ...options, sectionId: 'section-b' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      emit({ type: 'error', attempt_id: completedAttempt.id, message: 'Abandoned generation failed.' });
+      release.resolve();
+      await generation;
+    });
+
+    rerender(options);
+
+    expect(result.current.error).toBe('');
+    expect(result.current.blockedReason).toBe('Loading saved prerequisite state…');
+    await act(async () => sectionAReturn.resolve(state(null)));
+  });
 });

@@ -251,4 +251,50 @@ describe('useLearnerContext', () => {
 
     expect(result.current.loading).toBe(false);
   });
+
+  test('unmount aborts an in-flight save and releases the activity', async () => {
+    vi.mocked(getLearnerContext).mockResolvedValue(apiState(1, false));
+    vi.mocked(updateLearnerContext).mockImplementation((_topic, _conversation, _input, signal) =>
+      pendingUntilAborted(signal),
+    );
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const { result, unmount } = renderHook(() =>
+      useLearnerContext({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.preference).not.toBeNull());
+    let saving!: Promise<void>;
+    act(() => {
+      saving = result.current.setIncludeCv(true);
+    });
+
+    unmount();
+    await saving;
+
+    expect(vi.mocked(updateLearnerContext).mock.calls[0]?.[3]?.aborted).toBe(true);
+    expect(activityApi.end).toHaveBeenCalledOnce();
+  });
+
+  test('its own in-flight guard sends one request even when the activity API admits both toggles', async () => {
+    const save = deferred<ReturnType<typeof apiState>>();
+    vi.mocked(getLearnerContext).mockResolvedValue(apiState(1, false));
+    vi.mocked(updateLearnerContext).mockImplementation(() => save.promise);
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const { result } = renderHook(() =>
+      useLearnerContext({ topicId: 'topic-a', conversationId: 'conversation-a', activity: 'idle', activityApi }),
+    );
+    await waitFor(() => expect(result.current.preference).not.toBeNull());
+
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.setIncludeCv(true);
+      void result.current.setIncludeCv(true);
+    });
+    await act(async () => {
+      save.resolve(apiState(2, true));
+      await first;
+    });
+
+    expect(updateLearnerContext).toHaveBeenCalledTimes(1);
+    expect(activityApi.begin).toHaveBeenCalledTimes(1);
+  });
 });

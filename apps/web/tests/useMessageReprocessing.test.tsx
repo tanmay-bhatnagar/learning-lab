@@ -518,3 +518,30 @@ describe('useMessageReprocessing outcomes', () => {
     expect(ledger.ends).toBe(1);
   });
 });
+
+describe('useMessageReprocessing request ownership', () => {
+  test('its own request guard refuses a same-tick second regeneration even when the activity API admits it', async () => {
+    const stream = ndjsonResponse();
+    const { calls } = stubFetch(() => stream.response);
+    const activityApi = { begin: vi.fn(() => true), end: vi.fn() };
+    const { result } = renderHook(() =>
+      useMessageReprocessing('topic-a', 'default', settings, [model], {}, 'idle', makeSession(), vi.fn(), activityApi),
+    );
+
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = result.current.generate(questionId, draft);
+      second = result.current.generate(questionId, draft);
+    });
+    await expect(second).resolves.toBe(false);
+    await act(async () => {
+      stream.send(makeDoneEvent());
+      stream.close();
+      await first;
+    });
+
+    expect(calls.filter(isReprocess)).toHaveLength(1);
+    expect(activityApi.begin).toHaveBeenCalledOnce();
+  });
+});
