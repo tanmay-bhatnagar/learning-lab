@@ -5,8 +5,29 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from lab.web.app import create_app
+from tests.fakes import UnavailableEmbedFakeModel
+from tests.test_retrieval_api import fake_structured_parser
 
 MIB = 1024 * 1024
+
+
+def _indexed_topic(tmp_path):
+    client = TestClient(
+        create_app(
+            tmp_path / "Learning",
+            tmp_path / "state/settings.json",
+            model_backend=UnavailableEmbedFakeModel(),
+            structured_parser=fake_structured_parser,
+        )
+    )
+    topic = client.post("/api/topics", json={"name": "Audit"}).json()["id"]
+    record = client.post(
+        f"/api/topics/{topic}/files",
+        files={"file": ("paper.pdf", b"%PDF-1.7\nexample", "application/pdf")},
+        data={"parser": "docling"},
+    ).json()
+    assert record["index_status"] == "ready"
+    return client, topic, record
 
 
 def _ready_cv(data: bytes, filename: str, parser: str):
@@ -36,3 +57,15 @@ def test_cv_upload_uses_configured_upload_limit_rather_than_generic_body_cap(tmp
     )
     assert response.status_code == 201, response.text
     assert response.json()["status"] == "ready"
+
+
+def test_retrieval_trace_for_selected_ready_file_fails_visibly_when_topic_index_is_missing(tmp_path):
+    client, topic, record = _indexed_topic(tmp_path)
+    (tmp_path / "Learning" / topic / "retrieval.sqlite").unlink()
+
+    response = client.post(
+        f"/api/topics/{topic}/retrieval/trace", json={"query": "calibration", "file_ids": [record["id"]]}
+    )
+
+    assert response.status_code == 409, response.text
+    assert "retrieval.sqlite" in response.json()["detail"]
