@@ -4,6 +4,7 @@ The app runs its production routes in an isolated temporary workspace with the b
 a synthetic structured parser, a synthetic CV parser and a scripted model gateway. No personal topic, Ollama
 or Docling model is used. The result is written to `backendCapture.json` beside this script and is read by
 `apps/web/tests/backendCapture.test.ts`, which validates every payload against the browser's zod schemas.
+The app's OpenAPI route table is written to `backendRoutes.json` for `apps/web/tests/routeParity.test.ts`.
 
 Run from the Code root after backend changes:
 
@@ -36,6 +37,7 @@ from journeys import (
     generation_body,
     new_request_id,
     ok,
+    build_app,
     running,
     selection,
     stream,
@@ -47,6 +49,7 @@ from journeys import (
 )
 
 OUTPUT = Path(__file__).with_name("backendCapture.json")
+ROUTES_OUTPUT = Path(__file__).with_name("backendRoutes.json")
 GOAL = "Understand instrument calibration."
 
 
@@ -451,6 +454,14 @@ def capture() -> dict[str, Any]:
     return payloads
 
 
+def routes() -> dict[str, list[str]]:
+    app = build_app(workspace(Path(tempfile.mkdtemp(prefix="ll-web-routes-")) / "ws"), ScriptedGateway())
+    return {
+        path: sorted(method.upper() for method in operations) for path, operations in app.openapi()["paths"].items()
+    }
+
+
 if __name__ == "__main__":
     OUTPUT.write_text(json.dumps(capture(), indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Wrote {OUTPUT.relative_to(ROOT)}")
+    ROUTES_OUTPUT.write_text(json.dumps(routes(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"Wrote {OUTPUT.relative_to(ROOT)} and {ROUTES_OUTPUT.relative_to(ROOT)}")
