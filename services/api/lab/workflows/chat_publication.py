@@ -406,7 +406,7 @@ async def commit_ordinary_publication(
         )
 
     terminal, status, stage, error, message = _ordinary_error_terminal(observer)
-    if not terminal_delivered and prepared is not None and prepared.complete and observer.outcome_kind == "completed":
+    if not terminal_delivered and observer.outcome_kind == "completed":
         status, stage, error, message = "cancelled", "generation", None, None
         terminal = []
 
