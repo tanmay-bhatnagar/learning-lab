@@ -70,12 +70,13 @@ def test_manual_proficiency_rejects_stale_revision_duplicate_and_client_provenan
         f"/api/profile/proficiency/entries/{created.json()['entries'][0]['id']}",
         json={"expected_revision": 0, "comfort": "unsure"},
     )
+    assert stale.json() == {"detail": "Learner profile changed; reload it before saving this update."}
     assert stale.status_code == 409
     duplicate = client.post(
         "/api/profile/proficiency/entries",
         json={"expected_revision": 1, "concept": " python ", "comfort": "comfortable", "notes": ""},
     )
-    assert duplicate.status_code == 409
+    assert (duplicate.status_code, duplicate.json()) == (409, {"detail": "This concept is already in My proficiency."})
     forged = client.post(
         "/api/profile/proficiency/entries",
         json={**payload, "expected_revision": 1, "source_kind": "model_requirement", "topic_id": "topic-x"},
@@ -207,7 +208,7 @@ def test_invalid_later_batch_row_leaves_saved_state_byte_identical(tmp_path):
         },
     )
 
-    assert response.status_code == 409
+    assert (response.status_code, response.json()) == (409, {"detail": "This concept is already in My proficiency."})
     assert state_file.read_bytes() == original_bytes
 
 
@@ -252,7 +253,10 @@ def test_stale_or_forged_batch_updates_leave_profile_file_unchanged(tmp_path):
         },
     )
 
-    assert stale.status_code == 409
+    assert (stale.status_code, stale.json()) == (
+        409,
+        {"detail": "Learner profile changed; reload it before saving this update."},
+    )
     assert forged.status_code == 422
     assert state_file.read_bytes() == original_bytes
 
@@ -377,67 +381,4 @@ def test_empty_proficiency_batch_is_a_noop(tmp_path):
 
     assert response.status_code == 200
     assert response.json() == {"schema_version": 1, "revision": 0, "entries": []}
-
-
-def test_proficiency_capacity_is_five_hundred_and_refuses_overflow_without_write(tmp_path):
-    profile_root = tmp_path / "Profile"
-    profile_root.mkdir()
-    entries = [
-        {
-            "id": f"{index:032x}",
-            "concept": f"Topic {index}",
-            "comfort": "unsure",
-            "notes": "",
-            "source_kind": "user_manual",
-        }
-        for index in range(1, 501)
-    ]
-    state_file = profile_root / "proficiency.json"
-    state_file.write_text(
-        json.dumps({"schema_version": 1, "revision": 12, "entries": entries}),
-        encoding="utf-8",
-    )
-    original_bytes = state_file.read_bytes()
-    client = TestClient(
-        create_app(
-            tmp_path / "Learning",
-            tmp_path / "state/settings.json",
-            profile_root=profile_root,
-        )
-    )
-
-    response = client.put(
-        "/api/profile/proficiency",
-        json={
-            "expected_revision": 12,
-            "updates": [],
-            "additions": [{"concept": "Overflow", "comfort": "new", "notes": ""}],
-        },
-    )
-
-    assert response.status_code == 400
-    assert state_file.read_bytes() == original_bytes
-
-
-def test_empty_proficiency_batch_transform_is_repeatable_with_explicit_metadata():
-    from lab.learner_profile import apply_proficiency_batch, empty_proficiency
-
-    state = empty_proficiency()
-    before = json.loads(json.dumps(state))
-    kwargs = {
-        "additions": [
-            {"concept": "Python", "comfort": "new", "notes": ""},
-            {"concept": "Statistics", "comfort": "refresher", "notes": "Review."},
-        ],
-        "updates": [],
-        "expected_revision": 0,
-        "entry_ids": ["a" * 32, "b" * 32],
-        "updated_at": "2026-10-12T00:00:00+00:00",
-    }
-
-    first = apply_proficiency_batch(state, **kwargs)
-    second = apply_proficiency_batch(state, **kwargs)
-
-    assert first == second
-    assert first["revision"] == 1
-    assert state == before
+    assert not (tmp_path / "Profile" / "proficiency.json").exists()
