@@ -154,7 +154,11 @@ def router(deps: AppDeps) -> APIRouter:
         record = deps.store.file(topic, file_id)
         if record.get("status") != "ready" or not record.get("docling_name"):
             raise Conflict("Structured Docling output is not available for this file.")
-        return read_json(deps.store.file_path(topic, record["docling_name"]))
+        missing = object()
+        document = read_json(deps.store.file_path(topic, record["docling_name"]), missing)
+        if document is missing:
+            raise NotFound("File not found.")
+        return document
 
     @routes.get("/api/topics/{topic}/files/{file_id}/chunks")
     def chunks(topic: str, file_id: str):
