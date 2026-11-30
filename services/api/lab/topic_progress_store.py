@@ -37,9 +37,10 @@ class TopicProgressStore:
             descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         except OSError as exc:
             raise Forbidden("Topic progress storage is unavailable or unsafe.") from exc
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            os.close(descriptor)
+            raise Forbidden("Topic progress lock must be a regular file.")
         with os.fdopen(descriptor, "r+b") as lock_file:
-            if not stat.S_ISREG(os.fstat(lock_file.fileno()).st_mode):
-                raise Forbidden("Topic progress lock must be a regular file.")
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
             try:
                 self.store.topic(topic_id)
