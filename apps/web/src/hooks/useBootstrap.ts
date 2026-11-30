@@ -18,39 +18,54 @@ export function useBootstrap() {
   const [settingsError, setSettingsError] = useState('');
   const modelRequest = useRef(0);
   const mounted = useRef(true);
+  const modelController = useRef<AbortController | null>(null);
+  const initializeController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       modelRequest.current += 1;
+      modelController.current?.abort();
+      initializeController.current?.abort();
     };
   }, []);
 
   const refreshModels = useCallback(async () => {
     const request = ++modelRequest.current;
+    modelController.current?.abort();
+    const controller = new AbortController();
+    modelController.current = controller;
     setModelError('');
     try {
-      const result = await api('/models', modelsResponseSchema);
+      const result = await api('/models', modelsResponseSchema, { signal: controller.signal });
       if (!mounted.current || request !== modelRequest.current) return;
       setModels(result.models);
       setModelError(result.error || '');
     } catch (e) {
       if (!mounted.current || request !== modelRequest.current) return;
       setModelError(errorText(e));
+    } finally {
+      if (modelController.current === controller) modelController.current = null;
     }
   }, []);
 
   const initialize = useCallback(async () => {
     const modelRequestId = ++modelRequest.current;
+    initializeController.current?.abort();
+    const controller = new AbortController();
+    initializeController.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setSettingsReady(false);
     setError('');
     const results = await Promise.allSettled([
-      api('/topics', topicsResponseSchema),
-      api('/models', modelsResponseSchema),
-      api('/settings', settingsSchema),
+      api('/topics', topicsResponseSchema, { signal }),
+      api('/models', modelsResponseSchema, { signal }),
+      api('/settings', settingsSchema, { signal }),
     ]);
+    if (signal.aborted) return;
+    initializeController.current = null;
     const [t, m, s] = results;
     if (t.status === 'fulfilled') {
       setTopics(t.value.topics);

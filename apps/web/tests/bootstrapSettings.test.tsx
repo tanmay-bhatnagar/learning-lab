@@ -36,7 +36,7 @@ describe('bootstrap settings', () => {
     expect(result.current.settings.context_limit).toBe(8192);
     expect(result.current.settingsReady).toBe(true);
     expect(api.mock.calls.filter(([path]) => path === '/settings')).toHaveLength(1);
-    expect(api.mock.calls.every(([, , init]) => init === undefined)).toBe(true);
+    expect(api.mock.calls.every(([, , init]) => init?.method === undefined)).toBe(true);
   });
 
   test('keeps settings GET failure visible until a successful retry', async () => {

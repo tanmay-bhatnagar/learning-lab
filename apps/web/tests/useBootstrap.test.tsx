@@ -244,7 +244,7 @@ describe('useBootstrap overlapping and abandoned requests', () => {
     expect(result.current.models).toEqual([testModel]);
   });
 
-  test.fails('BUG: unmount does not abort the outstanding bootstrap and model refresh requests', async () => {
+  test('unmount aborts the outstanding bootstrap and model refresh requests', async () => {
     const { calls } = serve({
       '/topics': (call) => pendingUntilAborted(call.signal),
       '/models': (call) => pendingUntilAborted(call.signal),
@@ -263,7 +263,7 @@ describe('useBootstrap overlapping and abandoned requests', () => {
     await refreshing;
   });
 
-  test.fails('BUG: an overlapping older initialize overwrites topics and settings from a newer one', async () => {
+  test('an overlapping older initialize cannot overwrite topics and settings from a newer one', async () => {
     const olderTopics = deferred<Response>();
     const olderSettings = deferred<Response>();
     let round = 0;
