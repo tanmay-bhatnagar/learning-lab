@@ -171,6 +171,30 @@ class MultimodalModelTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     await self.gateway.embed_texts(["one"], "nomic-embed-text", generation_lock=self.generation_lock)
 
+    async def test_embed_texts_rejects_non_finite_vector_values(self):
+        self.tags = [{"name": "nomic-embed-text"}]
+        for literal in (b"NaN", b"Infinity", b"-Infinity"):
+
+            def handle(request, literal=literal):
+                if request.url.path == "/api/tags":
+                    return httpx.Response(200, json={"models": self.tags})
+                if request.url.path == "/api/show":
+                    return httpx.Response(200, json=self.info)
+                return httpx.Response(200, content=b'{"embeddings":[[0.1,' + literal + b"]]}")
+
+            with (
+                self.subTest(literal=literal),
+                patch.object(
+                    OllamaGateway,
+                    "_client",
+                    lambda self, handle=handle: httpx.AsyncClient(
+                        base_url="http://test", transport=httpx.MockTransport(handle)
+                    ),
+                ),
+            ):
+                with self.assertRaises(ValueError):
+                    await self.gateway.embed_texts(["one"], "nomic-embed-text", generation_lock=self.generation_lock)
+
     async def test_embed_requests_are_serialized(self):
         self.tags = [{"name": "nomic-embed-text"}]
         self.embed_release.clear()
