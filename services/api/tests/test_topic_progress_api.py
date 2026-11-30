@@ -6,8 +6,10 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from lab.errors import Conflict
 from lab.storage import read_json
 from lab.web.app import create_app
+from lab.web.topic_progress import ProgressInput, router as progress_router
 
 
 class NoInferenceBackend:
@@ -99,25 +101,30 @@ def test_missing_and_archived_topics_return_not_found(tmp_path):
     assert app.state.deps.model_backend.calls == []
 
 
-def test_put_rejects_busy_topic_but_get_does_not_take_topic_lease(tmp_path):
-    app, client, _backend, topic_id = _client(tmp_path)
+@pytest.mark.anyio
+async def test_put_rejects_busy_topic_but_get_does_not_take_topic_lease(tmp_path):
+    app, _client_unused, _backend, topic_id = _client(tmp_path)
     lock = asyncio.Lock()
-    asyncio.run(lock.acquire())
+    await lock.acquire()
     app.state.deps.locks[topic_id] = lock
+    routes = {
+        (route.path, next(iter(route.methods))): route.endpoint for route in progress_router(app.state.deps).routes
+    }
+    read = routes[("/api/topics/{topic}/progress", "GET")]
+    save = routes[("/api/topics/{topic}/progress", "PUT")]
 
-    assert client.get(_url(topic_id)).status_code == 200
-    busy = client.put(_url(topic_id), json={"expected_revision": 0, "progress": "busy"})
-    assert busy.status_code == 409
-    assert "busy" in busy.json()["detail"]
-    assert client.get(_url(topic_id)).json()["revision"] == 0
+    assert read(topic_id)["revision"] == 0
+    with pytest.raises(Conflict, match="busy"):
+        await asyncio.wait_for(save(topic_id, ProgressInput(expected_revision=0, progress="busy")), timeout=1)
+    assert read(topic_id)["revision"] == 0
     assert not (app.state.deps.store.topic(topic_id) / "progress.md").exists()
 
     (app.state.deps.store.topic(topic_id) / "progress.md").write_text("external during chat", encoding="utf-8")
-    synchronized = client.get(_url(topic_id))
-    assert synchronized.status_code == 200
-    assert synchronized.json()["progress"] == "external during chat"
-    assert synchronized.json()["revision"] == 1
+    synchronized = read(topic_id)
+    assert synchronized["progress"] == "external during chat"
+    assert synchronized["revision"] == 1
     assert lock.locked()
+    lock.release()
 
 
 def test_markdown_read_io_failure_returns_safe_actionable_error(tmp_path, monkeypatch):

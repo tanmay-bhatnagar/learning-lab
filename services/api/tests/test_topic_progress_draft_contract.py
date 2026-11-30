@@ -9,7 +9,7 @@ import pytest
 from starlette.requests import Request
 
 from lab.errors import Conflict
-from lab.storage import Store
+from lab.storage import Store, write_json
 from lab.topic_progress_store import TopicProgressStore
 from lab.web.topic_progress import ProgressDraftInput, ProgressInput, router as progress_router
 from tests.test_topic_progress_draft import DraftModel, _app, _draft_url, _seed_messages
@@ -131,19 +131,29 @@ def test_draft_accepts_documented_wire_bounds(tmp_path, changes, status):
         assert "do not fit" in response.json()["detail"]
 
 
-def test_draft_refuses_a_busy_topic_without_reading_or_inference(tmp_path):
-    app, client, store, topic_id, model = _app(tmp_path)
+@pytest.mark.anyio
+async def test_draft_refuses_a_busy_topic_without_reading_or_inference(tmp_path):
+    app, _client, store, topic_id, model = _app(tmp_path)
     _seed_messages(store, topic_id)
     lock = asyncio.Lock()
-    asyncio.run(lock.acquire())
+    await lock.acquire()
     app.state.deps.locks[topic_id] = lock
+    endpoint = progress_router(app.state.deps).routes[-1].endpoint
 
-    response = client.post(_draft_url(topic_id), json=_body())
+    async def receive():
+        await asyncio.Event().wait()
 
-    assert response.status_code == 409
-    assert "busy" in response.json()["detail"]
+    request = Request(
+        {"type": "http", "method": "POST", "path": _draft_url(topic_id), "headers": [], "query_string": b""},
+        receive,
+    )
+    with pytest.raises(Conflict, match="busy"):
+        await asyncio.wait_for(endpoint(topic_id, ProgressDraftInput(**_body(think=None)), request), timeout=1)
+
     assert model.calls == []
     assert lock.locked()
+    assert not store.file_path(topic_id, ".topic-progress.lock").exists()
+    lock.release()
 
 
 def test_draft_scope_errors_for_topics_and_conversations(tmp_path):
@@ -382,6 +392,60 @@ def test_external_note_edit_after_admission_conflicts_before_inference(tmp_path,
 
     assert response.status_code == 409
     assert reads == 2
+    assert model.calls == []
+    _assert_idle(app, topic_id)
+
+
+def test_coherent_external_rewrite_at_the_same_revision_conflicts_before_inference(tmp_path, monkeypatch):
+    app, client, store, topic_id, model = _app(tmp_path)
+    _seed_messages(store, topic_id)
+    original_read = TopicProgressStore.read
+    reads = 0
+
+    def read_then_rewrite_both_files(self, topic):
+        nonlocal reads
+        reads += 1
+        record = original_read(self, topic)
+        if reads == 1:
+            store.file_path(topic, "progress.md").write_text("rewritten outside the app", encoding="utf-8")
+            write_json(
+                store.file_path(topic, "progress.json"),
+                {**record, "updated_at": "2026-10-20T12:00:00+00:00", "progress": "rewritten outside the app"},
+            )
+        return record
+
+    monkeypatch.setattr(TopicProgressStore, "read", read_then_rewrite_both_files)
+    response = client.post(_draft_url(topic_id), json=_body())
+
+    assert reads == 2
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Topic progress changed. Refresh it before requesting a draft."}
+    assert model.calls == []
+    _assert_idle(app, topic_id)
+
+
+def test_legacy_range_changed_between_planning_and_preflight_conflicts_before_inference(tmp_path, monkeypatch):
+    app, client, store, topic_id, model = _app(tmp_path)
+    _seed_messages(store, topic_id)
+    planned = store.session(topic_id)
+    changed = {"messages": [dict(message) for message in planned["messages"]]}
+    changed["messages"][3]["content"] = "Answer rewritten after planning."
+    original_session = store.session
+    reads = 0
+
+    def change_after_plan(topic, conversation_id="default"):
+        nonlocal reads
+        reads += 1
+        return original_session(topic, conversation_id) if reads == 1 else changed
+
+    monkeypatch.setattr(store, "session", change_after_plan)
+    response = client.post(_draft_url(topic_id), json=_body())
+
+    assert reads == 2
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "The selected conversation range changed. Refresh it before requesting a draft."
+    }
     assert model.calls == []
     _assert_idle(app, topic_id)
 
