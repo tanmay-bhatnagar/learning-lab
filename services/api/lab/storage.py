@@ -159,6 +159,13 @@ def _preserve_v1_before_upgrade(path: Path, original: bytes) -> None:
             ) from None
 
 
+def _topic_metadata(path: Path) -> dict[str, Any] | None:
+    metadata = read_json(path / "topic.json")
+    if metadata is not None and not isinstance(metadata, dict):
+        raise CorruptData("Invalid saved data in topic.json; restore a backup before retrying.")
+    return metadata
+
+
 class Store:
     def __init__(self, root: Path | str, settings: Path | str) -> None:
         self.root = checked(root)
@@ -169,7 +176,7 @@ class Store:
         path = checked(self.root / valid_id(topic))
         if not path.is_dir():
             raise NotFound("Topic not found.")
-        metadata = read_json(path / "topic.json")
+        metadata = _topic_metadata(path)
         if not metadata or metadata.get("archived"):
             raise NotFound("Topic not found.")
         return path
@@ -182,8 +189,10 @@ class Store:
         for path in self.root.iterdir():
             if path.is_symlink() or not path.is_dir() or not ID.fullmatch(path.name):
                 continue
-            metadata = read_json(path / "topic.json")
+            metadata = _topic_metadata(path)
             if metadata and not metadata.get("archived"):
+                if not isinstance(metadata.get("name"), str):
+                    raise CorruptData("Invalid saved data in topic.json; restore a backup before retrying.")
                 result.append({"id": path.name, "name": metadata["name"]})
         return sorted(result, key=lambda item: item["name"].casefold())
 
@@ -198,7 +207,12 @@ class Store:
         return data
 
     def files(self, topic: str) -> list[FileRecord]:
-        return read_json(self.topic(topic) / "files.json", [])
+        records = read_json(self.topic(topic) / "files.json", [])
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict) or not isinstance(record.get("id"), str) for record in records
+        ):
+            raise CorruptData("Invalid saved data in files.json; restore a backup before retrying.")
+        return records
 
     def file(self, topic: str, file_id: str) -> FileRecord:
         valid_id(file_id)

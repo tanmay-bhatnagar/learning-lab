@@ -215,7 +215,9 @@ def test_file_lookup_validates_the_id_and_stays_within_the_topic(root):
         store.file(first, "../abc")
 
 
-@pytest.mark.parametrize("metadata", [[1], "topic", 7, True], ids=["list", "string", "number", "boolean"])
+@pytest.mark.parametrize(
+    "metadata", [[], [1], "topic", 7, True], ids=["empty-list", "list", "string", "number", "boolean"]
+)
 def test_non_object_topic_metadata_is_corrupt_data_not_a_crash(root, metadata):
     store = Store(root / "Learning", root / "settings.json")
     topic = store.create("Corrupt")["id"]

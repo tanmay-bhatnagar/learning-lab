@@ -89,16 +89,7 @@ STORES: dict[str, Store] = {
     "Profile/CVs/{cv_name}": Store(OPAQUE_KINDS, visible=False, shared=True),
 }
 
-KNOWN_BUGS = {
-    ("Learning/{topic}/files.json", "wrong_type"): (
-        "BUG: a files.json holding a non-list JSON value lists as empty and makes upload fail with a plain-text 500 "
-        "instead of CorruptData"
-    ),
-    ("Learning/{topic}/topic.json", "wrong_type"): (
-        "BUG: a topic.json holding a non-object JSON value makes the topic silently disappear (404 and omitted from "
-        "the topic list) instead of failing visibly as CorruptData"
-    ),
-}
+KNOWN_BUGS: dict[tuple[str, str], str] = {}
 
 
 @dataclass(frozen=True)
