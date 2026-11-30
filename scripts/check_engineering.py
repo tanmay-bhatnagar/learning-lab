@@ -41,11 +41,19 @@ def framework_imports(source: str) -> list[int]:
 
 
 def environment_reads(source: str) -> list[int]:
-    """Line numbers reading process environment through `os`."""
+    """Line numbers reading process environment through `os` or an alias of it."""
+    tree = ast.parse(source)
+    modules = {"os"} | {
+        alias.asname
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "os" and alias.asname
+    }
     lines = []
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"environ", "getenv", "environb", "getenvb"}:
-            if isinstance(node.value, ast.Name) and node.value.id == "os":
+            if isinstance(node.value, ast.Name) and node.value.id in modules:
                 lines.append(node.lineno)
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
             if any(alias.name in {"environ", "getenv", "environb", "getenvb"} for alias in node.names):
@@ -62,18 +70,24 @@ def silent_catches(source: str) -> list[int]:
     ]
 
 
-def workflows_import_lab_web(source: str) -> list[int]:
-    """Line numbers where lab/workflows imports lab.web (including lazy imports)."""
+def imported_modules(node: ast.Import | ast.ImportFrom, package: str) -> list[str]:
+    """Absolute module names an import may bind, resolving relative imports against `package`."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    parts = package.split(".")
+    parts = parts[: len(parts) - node.level + 1] if node.level else []
+    base = ".".join([*parts, *([node.module] if node.module else [])])
+    return [base, *(f"{base}.{alias.name}" for alias in node.names)]
+
+
+def workflows_import_lab_web(source: str, package: str = "lab.workflows") -> list[int]:
+    """Line numbers where a module in `package` imports lab.web (including lazy and relative imports)."""
     lines: list[int] = []
-    tree = ast.parse(source)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "lab.web" or alias.name.startswith("lab.web."):
-                    lines.append(node.lineno)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            if node.module == "lab.web" or node.module.startswith("lab.web."):
-                lines.append(node.lineno)
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+            name == "lab.web" or name.startswith("lab.web.") for name in imported_modules(node, package)
+        ):
+            lines.append(node.lineno)
     return sorted(lines)
 
 
@@ -85,7 +99,9 @@ def structure_errors(root: Path) -> list[str]:
     for path in sorted((root / LAB).rglob("*.py")):
         relative = path.relative_to(root).as_posix()
         source = path.read_text()
-        if path.resolve().is_relative_to(workflows_root) and (web_lines := workflows_import_lab_web(source)):
+        package = ".".join(path.relative_to(root / LAB).parent.parts)
+        package = f"lab.{package}" if package else "lab"
+        if path.resolve().is_relative_to(workflows_root) and (web_lines := workflows_import_lab_web(source, package)):
             for lineno in web_lines:
                 workflow_web_errors.append(f"{relative}:{lineno}: lab/workflows must not import lab.web")
         if not relative.startswith(HTTP_LAYER) and (lines := framework_imports(source)):
