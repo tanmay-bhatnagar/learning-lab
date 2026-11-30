@@ -17,6 +17,7 @@ from lab.errors import DoesNotFit, InvalidInput
 SUMMARY_PROMPT_VERSION = "section-summary-v1"
 MAX_CONTEXT_LIMIT = 32768
 SOURCE_MARKER = re.compile(r"\[S[^\]\r\n]*(?:\]|$)")
+LINE_BOUNDED_SOURCE_MARKER = re.compile(r"\[S[^\]\r\n]*(?:\]|(?=[\r\n])|$)")
 SOURCE_LABEL = re.compile(r"S[1-9][0-9]*")
 
 
@@ -187,11 +188,24 @@ def build_section_summary_plan(
 
 
 def validate_source_markers(content: str, source_labels: list[str]) -> list[str]:
-    """Reject missing or unknown generated provenance markers; return distinct used labels in output order."""
+    """Reject missing or unknown generated provenance markers; return distinct used labels in output order.
+
+    Saved summaries and import snapshots are re-validated with this scan, so it stays unchanged for
+    previously completed text; new provider output uses `validate_generated_source_markers`.
+    """
+    return _validated_markers(content, source_labels, SOURCE_MARKER)
+
+
+def validate_generated_source_markers(content: str, source_labels: list[str]) -> list[str]:
+    """Validate new provider output, also treating a marker left open at a line break as a marker."""
+    return _validated_markers(content, source_labels, LINE_BOUNDED_SOURCE_MARKER)
+
+
+def _validated_markers(content: str, source_labels: list[str], pattern: re.Pattern[str]) -> list[str]:
     if not isinstance(content, str) or not content.strip():
         raise InvalidInput("The model returned an empty section summary.")
     labels = set(source_labels)
-    candidates = SOURCE_MARKER.findall(content)
+    candidates = pattern.findall(content)
     if not candidates:
         raise InvalidInput("The summary did not include source labels; retry to produce verifiable citations.")
     found: list[str] = []

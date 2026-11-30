@@ -11,7 +11,7 @@ from typing import Literal
 from lab.document_map_store import get_document_map
 from lab.document_map_summary_store import write_summary_attempt
 from lab.errors import Conflict, InvalidInput
-from lab.section_summary import SavedSummary, saved_source_metadata, validate_source_markers
+from lab.section_summary import SavedSummary, saved_source_metadata, validate_generated_source_markers
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ async def publish_summary_success(
     """Validate sources and map revision, then persist completed summary once."""
     labels = [str(source["label"]) for source in bundle.plan["sources"]]
     try:
-        validate_source_markers(observer.content, labels)
+        validate_generated_source_markers(observer.content, labels)
         latest = get_document_map(bundle.store, bundle.topic, bundle.file_id)
         if (
             latest["status"] != "ready"
