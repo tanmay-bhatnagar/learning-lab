@@ -686,7 +686,9 @@ async def test_running_draft_holds_the_topic_lease_against_saves_but_not_reads(t
     await asyncio.wait_for(model.entered.wait(), timeout=1)
 
     with pytest.raises(Conflict, match="busy"):
-        await save(topic_id, ProgressInput(expected_revision=0, progress="concurrent save"))
+        await asyncio.wait_for(
+            save(topic_id, ProgressInput(expected_revision=0, progress="concurrent save")), timeout=1
+        )
     assert read(topic_id)["revision"] == 0
     model.release.set()
     result = await asyncio.wait_for(draft_task, timeout=1)
@@ -694,7 +696,9 @@ async def test_running_draft_holds_the_topic_lease_against_saves_but_not_reads(t
     assert result["revision"] == 0
     assert not store.file_path(topic_id, "progress.md").exists()
     assert not app.state.deps.locks[topic_id].locked()
-    saved = await save(topic_id, ProgressInput(expected_revision=0, progress=result["progress"]))
+    saved = await asyncio.wait_for(
+        save(topic_id, ProgressInput(expected_revision=0, progress=result["progress"])), timeout=1
+    )
     assert saved["revision"] == 1
 
 

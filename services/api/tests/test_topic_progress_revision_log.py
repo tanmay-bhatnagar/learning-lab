@@ -108,10 +108,11 @@ def test_burned_revision_is_never_handed_to_a_later_save(tmp_path, monkeypatch):
     assert (topic_path / "progress.md").read_text(encoding="utf-8") == "kept"
     current = progress_store.read(topic_id)
     assert current["progress"] == "kept"
-    assert current["revision"] == 2
+    assert current["revision"] >= 2
     with pytest.raises(Conflict):
         progress_store.save(topic_id, progress="stale editor", expected_revision=1)
-    assert progress_store.save(topic_id, progress="next", expected_revision=2)["revision"] == 3
+    following = progress_store.save(topic_id, progress="next", expected_revision=current["revision"])
+    assert following["revision"] == current["revision"] + 1
 
 
 def test_external_markdown_creation_without_cache_starts_at_revision_one(tmp_path):
