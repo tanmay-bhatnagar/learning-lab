@@ -32,7 +32,7 @@ export type FakeApiOptions = {
   messages?: Record<string, Message[]>;
   files?: Record<string, LabFile[]>;
   topicGoals?: Record<string, string>;
-  settings?: Settings;
+  settings?: Partial<Settings>;
   models?: Model[];
   modelsError?: string;
   chatStatus?: number;
