@@ -38,8 +38,10 @@ test('app context default and maximum stay at 32768 regardless of model metadata
   const selected = modelSelection(saved, qwen);
   expect(saved).toEqual(savedSettings);
   expect(selected).toEqual({ ...savedSettings, model: qwen.id, context_limit: APP_CONTEXT_MAX });
-  expect(validateContext(APP_CONTEXT_MAX)).toBeUndefined();
-  for (const value of [1023, 32769, NaN, 2048.5]) expect(validateContext(value)).toBeTruthy();
+  for (const value of [1024, 8192, APP_CONTEXT_MAX]) expect(validateContext(value)).toBeUndefined();
+  for (const value of [1023, APP_CONTEXT_MAX + 1, NaN, 2048.5]) {
+    expect(validateContext(value)).toBe('Context size must be a whole number between 1,024 and 32,768.');
+  }
 });
 
 test('saved 8192 context remains an explicit setting during initialization', () => {
