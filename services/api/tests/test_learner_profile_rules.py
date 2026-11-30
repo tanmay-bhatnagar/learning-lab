@@ -124,6 +124,20 @@ def test_cv_filename_rejects_reserved_symbols_whitespace_edges_and_control_chara
     assert error.value.message == UNSAFE_NAME
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "BUG: validate_cv_filename promises to reject control characters but only checks code points below "
+        "U+0020; DEL and C1 controls pass. validate_profile reuses the rule for stored names, so tightening it "
+        "needs a stored-data compatibility decision."
+    ),
+)
+@pytest.mark.parametrize("filename", ["delete\x7f.pdf", "next-line\x85.pdf", "csi\x9b.pdf"])
+def test_cv_filename_rejects_del_and_c1_control_characters(filename):
+    with pytest.raises(InvalidInput):
+        validate_cv_filename(filename)
+
+
 @pytest.mark.parametrize("filename", [None, b"cv.pdf", 5, ["cv.pdf"]])
 def test_cv_filename_rejects_non_text_values_as_invalid_input(filename):
     with pytest.raises(InvalidInput) as error:
@@ -450,6 +464,20 @@ def test_manual_notes_reject_overlong_text_and_other_control_characters(notes):
     with pytest.raises(InvalidInput) as error:
         _add(empty_proficiency(), notes=notes)
     assert error.value.message == NOTES_RULE
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "BUG: concept and notes are documented as printable text, but only code points below U+0020 are "
+        "refused, so DEL and C1 controls are saved. validate_proficiency reuses the rule for stored rows, so "
+        "tightening it needs a stored-data compatibility decision."
+    ),
+)
+@pytest.mark.parametrize(("field", "value"), [("concept", "Delete\x7f"), ("notes", "next-line\x85")])
+def test_manual_text_rejects_del_and_c1_control_characters(field, value):
+    with pytest.raises(InvalidInput):
+        _add(empty_proficiency(), **{field: value})
 
 
 @pytest.mark.parametrize("comfort", [None, "pending", "Comfortable", ""])
