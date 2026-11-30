@@ -461,3 +461,373 @@ def test_legacy_session_is_not_rewritten_or_linked_by_message_order(tmp_path):
 
     assert response.json() == session
     assert path.read_bytes() == before
+
+
+_NOW = "2026-10-29T00:05:00+00:00"
+
+
+def _trace(app, topic, operation_id):
+    from lab.query_traces import get_trace
+
+    conversation = next(
+        record["id"] for record in app.state.deps.store.conversations(topic) if record["id"] != "default"
+    )
+    return get_trace(
+        trace_path(app.state.deps.store.topic(topic)),
+        topic_id=topic,
+        conversation_id=conversation,
+        operation_id=operation_id,
+    )
+
+
+def _finalized(app, topic, conversation, operation_id, status):
+    trace = _seed_trace(app, topic, conversation, operation_id)
+    final = finalize_record(
+        trace,
+        status=status,
+        now="2026-10-29T00:01:00Z",
+        stage="generation" if status != "completed" else "complete",
+        total_ms=5,
+        error=None if status == "completed" else {"stage": "generation", "code": "synthetic"},
+    )
+    assert finalize(trace_path(app.state.deps.store.topic(topic)), final)
+
+
+@pytest.mark.parametrize(
+    ("saved", "trace_status", "warning"),
+    [
+        ("completed", "completed", None),
+        ("completed", "error", "conflicting_trace"),
+        ("completed", "cancelled", "conflicting_trace"),
+        ("completed", "rejected", "conflicting_trace"),
+        ("incomplete", "cancelled", None),
+        ("incomplete", "error", None),
+        ("incomplete", "completed", "conflicting_trace"),
+        ("incomplete", "rejected", "conflicting_trace"),
+        ("interrupted", "error", None),
+        ("interrupted", "cancelled", None),
+        ("interrupted", "completed", "conflicting_trace"),
+        ("interrupted", "rejected", "conflicting_trace"),
+        ("completed", None, "missing_trace"),
+        ("interrupted", None, "missing_trace"),
+    ],
+)
+def test_terminal_trace_compatibility_sets_only_documented_warnings(tmp_path, saved, trace_status, warning):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    if trace_status is not None:
+        _finalized(app, topic, conversation, operation_id, trace_status)
+    messages = [
+        {"role": "user", "content": "Question", "file_ids": [], "chat_operation": _marker(operation_id, turn_id, saved)}
+    ]
+    if saved != "interrupted":
+        assistant = {"role": "assistant", "content": "Saved", "operation_id": operation_id, "turn_id": turn_id}
+        if saved == "incomplete":
+            assistant["incomplete"] = True
+        messages.append(assistant)
+    _save_session(app, topic, conversation, messages)
+    trace_before = _trace(app, topic, operation_id)
+
+    recovered = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+
+    marker = recovered["messages"][0]["chat_operation"]
+    assert marker["status"] == saved
+    assert marker.get("recovery_warning") == warning
+    assert recovered["messages"][1:] == messages[1:]
+    assert _trace(app, topic, operation_id) == trace_before
+    assert app.state.deps.store.session(topic, conversation) == recovered
+
+
+def test_completed_reconciled_trace_has_exact_recovered_fields(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "assistant", "content": "Older unlinked answer"},
+            {
+                "role": "user",
+                "content": "Question",
+                "file_ids": ["paper-a", "paper-b"],
+                "chat_operation": _marker(operation_id, turn_id),
+            },
+            {
+                "role": "assistant",
+                "content": "Saved answer",
+                "thinking": "Thought",
+                "model": "saved-model",
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+                "retrieval": {
+                    "mode": "keyword",
+                    "citations": [{"chunk_id": "c1", "file_id": "paper-a", "pages": [1, 2], "text": "excerpt"}],
+                },
+            },
+        ],
+    )
+
+    recovered = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+    trace = _trace(app, topic, operation_id)
+
+    assert recovered["messages"][1]["chat_operation"] == _marker(operation_id, turn_id, "completed")
+    assert recovered["messages"][0] == {"role": "assistant", "content": "Older unlinked answer"}
+    assert trace["status"] == "completed"
+    assert trace["stage"] == "complete"
+    assert trace["error"] is None
+    assert trace["reconciled"] is True
+    assert trace["recovered_at"] == trace["finished_at"] == _NOW
+    assert trace["user_saved"] is True and trace["assistant_saved"] is True
+    assert (trace["user_message_index"], trace["assistant_message_index"]) == (1, 2)
+    assert trace["output_chars"] == len("Saved answer")
+    assert trace["thinking_chars"] == len("Thought")
+    assert trace["recovered_model"] == "saved-model"
+    assert trace["retrieval_mode"] == "keyword"
+    assert trace["retrieval_warning"] is None
+    assert trace["recovered_citations"] == [{"chunk_id": "c1", "file_id": "paper-a", "pages": [1, 2]}]
+    assert trace["selected_file_ids"] == ["paper-a", "paper-b"]
+    assert trace["unavailable_fields"] == sorted(
+        {
+            "actual_model",
+            "context_used",
+            "embedding_model",
+            "final_context",
+            "first_output_ms",
+            "generation_ms",
+            "preflight_ms",
+            "prompt_budget",
+            "retained_chunks",
+            "retrieval_ms",
+            "retrieval_ranks",
+            "retrieval_top_k",
+            "retrieved_chunks",
+            "retrieval_warning",
+            "total_ms",
+        }
+    )
+    for field in ("retrieved_chunks", "retained_chunks", "prompt_budget", "context_used", "total_ms", "actual_model"):
+        assert trace[field] is None
+
+
+@pytest.mark.parametrize(
+    "citations",
+    [
+        [{"chunk_id": "", "file_id": "f", "pages": [1]}],
+        [{"chunk_id": "c", "file_id": "f", "pages": [0]}],
+        [{"chunk_id": "c", "file_id": "f", "pages": [True]}],
+        [{"chunk_id": "c", "file_id": None, "pages": [1]}],
+        ["citation"],
+        "citations",
+    ],
+)
+def test_unrecoverable_saved_citations_are_named_unavailable_not_guessed(tmp_path, citations):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [
+            {"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)},
+            {
+                "role": "assistant",
+                "content": "A",
+                "operation_id": operation_id,
+                "turn_id": turn_id,
+                "retrieval": {"mode": "mystery", "warning": None, "citations": citations},
+            },
+        ],
+    )
+
+    recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+    trace = _trace(app, topic, operation_id)
+
+    assert trace["recovered_citations"] is None
+    assert trace["retrieval_mode"] is None
+    assert trace["recovered_model"] is None
+    assert {"recovered_citations", "retrieval_mode", "recovered_model"} <= set(trace["unavailable_fields"])
+    assert "retrieval_warning" not in trace["unavailable_fields"]
+
+
+def test_running_operation_with_saved_incomplete_answer_reconciles_as_incomplete(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    partial = {
+        "role": "assistant",
+        "content": "Partial text",
+        "incomplete": True,
+        "operation_id": operation_id,
+        "turn_id": turn_id,
+    }
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)}, partial],
+    )
+
+    recovered = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+    trace = _trace(app, topic, operation_id)
+
+    assert recovered["messages"][0]["chat_operation"] == _marker(operation_id, turn_id, "incomplete")
+    assert recovered["messages"][1] == partial
+    assert trace["status"] == "error"
+    assert trace["error"]["code"] == "incomplete_saved"
+    assert trace["output_chars"] == len("Partial text")
+    assert trace["assistant_saved"] is True
+
+
+def test_trace_finalization_failure_warns_then_self_heals_on_a_later_read(tmp_path, monkeypatch):
+    import lab.chat_recovery as recovery
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)}],
+    )
+
+    def unavailable(path, record):
+        raise OSError("synthetic trace write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(recovery, "finalize", unavailable)
+        first = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+
+    assert first["messages"][0]["chat_operation"] == {
+        **_marker(operation_id, turn_id, "interrupted"),
+        "recovery_warning": "trace_unavailable",
+    }
+    assert app.state.deps.store.session(topic, conversation) == first
+    assert _trace(app, topic, operation_id)["status"] == "started"
+
+    second = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+
+    assert second["messages"][0]["chat_operation"] == _marker(operation_id, turn_id, "interrupted")
+    assert _trace(app, topic, operation_id)["status"] == "error"
+    assert len(second["messages"]) == 1
+
+
+def test_trace_owned_by_another_conversation_is_a_conflict_warning_not_a_repair(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, "default", operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)}],
+    )
+
+    recovered = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+
+    assert recovered["messages"][0]["chat_operation"] == {
+        **_marker(operation_id, turn_id, "interrupted"),
+        "recovery_warning": "conflicting_trace",
+    }
+    traces = TestClient(app).get(f"/api/topics/{topic}/query-traces", params={"conversation_id": "default"}).json()
+    assert traces["traces"][0]["status"] == "started"
+
+
+def test_repeated_recovery_of_a_finished_session_writes_nothing(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)}],
+    )
+    first = recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+    session_path = app.state.deps.store.topic(topic) / f"conversation_{conversation}.json"
+    before = session_path.read_bytes()
+    inode = session_path.stat().st_ino
+    trace_before = _trace(app, topic, operation_id)
+
+    for later in ("2026-10-30T00:00:00+00:00", "2026-10-31T00:00:00+00:00"):
+        assert recover_chat_session(app.state.deps.store, topic, conversation, now=later) == first
+
+    assert session_path.read_bytes() == before
+    assert session_path.stat().st_ino == inode
+    assert _trace(app, topic, operation_id) == trace_before
+
+
+def test_interrupted_regeneration_candidate_recovers_on_the_full_ledger_once(tmp_path):
+    from lab.chat_reprocessing import accept_reprocessing, canonical_view
+    from tests.conversation_support import legacy_session, reprocess_spec
+
+    app, topic, conversation = _app(tmp_path)
+    store = app.state.deps.store
+    operation_id = _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    session = legacy_session(2)
+    store.save_session(topic, session, conversation)
+    accepted = accept_reprocessing(session, reprocess_spec(session, 2), operation_id=operation_id, turn_id=_id())
+    store.save_session(topic, accepted, conversation)
+    client = TestClient(app)
+    url = f"/api/topics/{topic}/conversations/{conversation}/messages?include_versions=true"
+
+    first = client.get(url).json()
+    session_path = store.topic(topic) / f"conversation_{conversation}.json"
+    saved = session_path.read_bytes()
+    second = client.get(url).json()
+
+    assert first == second
+    assert session_path.read_bytes() == saved
+    assert first["active_path_id"] == canonical_view(session)["active_path_id"]
+    assert [message["content"] for message in first["messages"]] == [m["content"] for m in session["messages"]]
+    candidate = first["versions"][1]["alternatives"][-1]
+    assert candidate["status"] == "interrupted"
+    assert candidate["selected"] is False
+    ledger = store.session(topic, conversation)["messages"]
+    assert len(ledger) == 5
+    assert not any(message.get("operation_id") == operation_id for message in ledger)
+    trace = _trace(app, topic, operation_id)
+    assert trace["error"]["code"] == "interrupted"
+    assert trace["user_message_index"] == 4
+    assert trace["assistant_message_index"] is None
+    assert app.state.deps.model_backend.calls == []
+
+
+def test_corrupt_trace_storage_fails_before_marking_an_unanswered_turn_interrupted(tmp_path):
+    from lab.chat_recovery import recover_chat_session
+
+    app, topic, conversation = _app(tmp_path)
+    operation_id, turn_id = _id(), _id()
+    _seed_trace(app, topic, conversation, operation_id)
+    _save_session(
+        app,
+        topic,
+        conversation,
+        [{"role": "user", "content": "Q", "file_ids": [], "chat_operation": _marker(operation_id, turn_id)}],
+    )
+    topic_path = app.state.deps.store.topic(topic)
+    trace_path(topic_path).write_bytes(b"SQLite format 3\x00 but not really")
+    session_path = topic_path / f"conversation_{conversation}.json"
+    before = session_path.read_bytes()
+
+    with pytest.raises(CorruptData):
+        recover_chat_session(app.state.deps.store, topic, conversation, now=_NOW)
+
+    assert session_path.read_bytes() == before
