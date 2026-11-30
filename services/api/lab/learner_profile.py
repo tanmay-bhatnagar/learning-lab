@@ -13,6 +13,7 @@ from lab.errors import Conflict, CorruptData, InvalidInput, NotFound
 PROFILE_VERSION = 1
 PROFICIENCY_VERSION = 1
 MAX_PROFICIENCY_ENTRIES = 500
+MAX_FILENAME_UNITS = 255
 Comfort = Literal["comfortable", "refresher", "new", "unsure"]
 _CV_ID = re.compile(r"^[a-f0-9]{32}$")
 _REQUIREMENT_ID = re.compile(r"^req-[a-f0-9]{24}$")
@@ -39,6 +40,8 @@ def validate_cv_filename(filename: str) -> str:
     )
     if invalid:
         raise InvalidInput("Choose a valid filename without folders, control characters or reserved symbols.")
+    if len(filename.encode("utf-16-le")) // 2 > MAX_FILENAME_UNITS:
+        raise InvalidInput("Choose a shorter filename; it exceeds the operating system's filename length limit.")
     if filename.split(".", 1)[0].casefold() in _WINDOWS_RESERVED:
         raise InvalidInput("Choose a filename that is not reserved by the operating system.")
     return filename
