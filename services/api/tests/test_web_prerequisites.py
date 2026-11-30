@@ -489,6 +489,35 @@ def test_cv_change_during_generation_prevents_registration_and_publication(tmp_p
     assert profile_store.read_proficiency()["entries"] == []
 
 
+@pytest.mark.parametrize("change", ["select-other", "revoke"])
+def test_cv_change_during_generation_is_refused_with_the_stale_cv_reason(tmp_path, change):
+    model = PrerequisiteFakeModel()
+    client, topic, outline, model, cv = _prepared(tmp_path, model=model)
+    profile_store = client.app.state.deps.profile_store
+    other = profile_store.register_cv("Next CV.pdf", b"second original", "Changed background", {"status": "ready"})
+
+    def change_cv():
+        revision = profile_store.read_profile()["revision"]
+        if change == "revoke":
+            profile_store.revoke_cv(cv["id"], expected_revision=revision)
+        else:
+            profile_store.select_cv(other["id"], expected_revision=revision)
+
+    model.on_done = change_cv
+    section = outline["sections"][0]
+    events = _events(client.post(_generate_url(topic, section["id"]), json=_request(outline)))
+
+    message = "The selected CV changed while prerequisites were generating; retry."
+    assert events[-1]["type"] == "error"
+    assert events[-1]["message"] == message
+    assert events[-1]["attempt"]["status"] == "error"
+    assert events[-1]["attempt"]["diagnostic"] == message
+    state = client.get(f"/api/topics/{topic}/files/paper-1/prerequisites?section_id={section['id']}").json()
+    assert state["assessments"] == []
+    assert state["attempts"] == [events[-1]["attempt"]]
+    assert profile_store.read_proficiency()["entries"] == []
+
+
 def test_failed_retry_keeps_previous_completed_assessment_current(tmp_path):
     model = PrerequisiteFakeModel()
     client, topic, outline, model, _cv = _prepared(tmp_path, model=model)
