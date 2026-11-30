@@ -194,6 +194,22 @@ def test_malformed_source_markers_fail_without_publishing_summary(tmp_path):
     assert saved["last_summary"] is None
 
 
+def test_marker_left_open_at_a_line_break_fails_without_publishing_summary(tmp_path):
+    model = SummaryFakeModel("Unterminated [S0\nthen supported [S1].")
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+    section = outline["sections"][0]
+    response = client.post(
+        _summary_url(topic, outline["revision"], section["id"]),
+        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
+    )
+
+    events = _events(response)
+    assert events[-1]["type"] == "error"
+    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
+    assert saved["latest_attempt"]["status"] == "error"
+    assert saved["last_summary"] is None
+
+
 def test_failed_regeneration_preserves_previous_durable_summary(tmp_path):
     model = SummaryFakeModel()
     client, _, topic, outline, _ = _client(tmp_path, model=model)

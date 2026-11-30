@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import pytest
 from docling_core.types.doc import DoclingDocument
 
 from lab.document_map import build_document_map
 from lab.errors import DoesNotFit, InvalidInput
-from lab.section_summary import build_section_summary_plan, validate_source_markers
+from lab.section_summary import (
+    build_section_summary_plan,
+    validate_generated_source_markers,
+    validate_source_markers,
+)
 
 
 def _map():
@@ -80,12 +85,28 @@ def test_summary_citation_markers_must_be_present_and_belong_to_supplied_source_
         "A valid source plus zero [S1] [S0].",
         "A valid source plus malformed number [S1] [S01].",
         "A valid source plus nonnumeric marker [S1] [SX].",
-        "Unterminated zero [S0\nthen a valid source [S1].",
-        "Unterminated nonnumeric [SX\r\nthen a valid source [S1].",
-        "Unterminated unknown [S9\nthen a valid source [S1].",
     ):
         try:
             validate_source_markers(output, ["S1", "S2"])
         except InvalidInput:
             continue
         raise AssertionError("missing or unknown source markers must fail completion")
+
+
+UNTERMINATED_BEFORE_LINE_BREAK = (
+    "Unterminated zero [S0\nthen a valid source [S1].",
+    "Unterminated nonnumeric [SX\r\nthen a valid source [S1].",
+    "Unterminated unknown [S9\nthen a valid source [S1].",
+)
+
+
+def test_generated_summary_rejects_markers_left_open_at_a_line_break():
+    assert validate_generated_source_markers("Open at the end [S1\nthen closed [S2].", ["S1", "S2"]) == ["S1", "S2"]
+    for output in UNTERMINATED_BEFORE_LINE_BREAK:
+        with pytest.raises(InvalidInput):
+            validate_generated_source_markers(output, ["S1", "S2"])
+
+
+def test_saved_summary_marker_validation_keeps_accepting_previously_completed_text():
+    for output in UNTERMINATED_BEFORE_LINE_BREAK:
+        assert validate_source_markers(output, ["S1", "S2"]) == ["S1"]
