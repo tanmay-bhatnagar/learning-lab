@@ -154,63 +154,209 @@ def test_map_is_idempotent_preserves_saved_summary_and_stale_rebuild_keeps_histo
     assert rebuilt["history"][0]["sections"][0]["last_summary"]["content"] == "Saved result [S1]."
 
 
-def test_map_storage_rejects_corrupt_nested_data_and_unknown_versions(tmp_path):
+MALFORMED_MAP = "Saved document map is unsupported or malformed; rebuild it to continue."
+
+
+def _nested_children_not_list(record):
+    record["sections"][0]["children"] = "not-a-list"
+
+
+def _unknown_schema_version(record):
+    record["schema_version"] = 999
+
+
+def _other_file_identity(record):
+    record["file_id"] = "another-paper"
+
+
+def _repeated_direct_unit(record):
+    section = record["sections"][0]
+    section["direct_unit_ids"].append(section["direct_unit_ids"][0])
+
+
+def _orphaned_body_units(record):
+    record["sections"][0]["direct_unit_ids"] = []
+    record["sections"][0]["source_unit_ids"] = []
+
+
+def _false_coverage_counts(record):
+    record["coverage"]["included_units"] += 1
+    record["coverage"]["excluded_units"] -= 1
+
+
+@pytest.mark.parametrize(
+    ("mutate", "detail"),
+    [
+        (_nested_children_not_list, MALFORMED_MAP),
+        (_unknown_schema_version, MALFORMED_MAP),
+        (_other_file_identity, "Saved document map belongs to a different file."),
+        (_repeated_direct_unit, "Saved document map section repeats a direct source unit."),
+        (_orphaned_body_units, "Saved document map leaves body source units without a section owner."),
+        (_false_coverage_counts, MALFORMED_MAP),
+    ],
+)
+def test_corrupt_saved_map_fails_visibly_on_every_route_without_being_replaced(tmp_path, mutate, detail):
     client, store, topic, _, file_id = _client(tmp_path)
     base = f"/api/topics/{topic}/files/{file_id}/map"
     record = client.post(base).json()["map"]
+    section_id = record["sections"][0]["id"]
     path = store.file_path(topic, f"{file_id}.map.json")
+    corrupt = json.loads(json.dumps(record))
+    mutate(corrupt)
+    write_json(path, corrupt)
+    saved = path.read_bytes()
 
-    malformed = json.loads(json.dumps(record))
-    malformed["sections"][0]["children"] = "not-a-list"
-    write_json(path, malformed)
-    assert client.get(base).status_code == 500
-
-    unknown = json.loads(json.dumps(record))
-    unknown["schema_version"] = 999
-    write_json(path, unknown)
-    assert client.get(base).status_code == 500
-
-    wrong_file = json.loads(json.dumps(record))
-    wrong_file["file_id"] = "another-paper"
-    write_json(path, wrong_file)
-    assert client.get(base).status_code == 500
-
-    overlapping = json.loads(json.dumps(record))
-    unit_id = overlapping["sections"][0]["direct_unit_ids"][0]
-    overlapping["sections"][0]["direct_unit_ids"].append(unit_id)
-    write_json(path, overlapping)
-    assert client.get(base).status_code == 500
-
-    orphaned = json.loads(json.dumps(record))
-    orphaned["sections"][0]["direct_unit_ids"] = []
-    orphaned["sections"][0]["source_unit_ids"] = []
-    write_json(path, orphaned)
-    assert client.get(base).status_code == 500
-
-    false_counts = json.loads(json.dumps(record))
-    false_counts["coverage"]["included_units"] += 1
-    false_counts["coverage"]["excluded_units"] -= 1
-    write_json(path, false_counts)
-    assert client.get(base).status_code == 500
+    for response in (client.get(base), client.get(f"{base}/sections/{section_id}"), client.post(base)):
+        assert (response.status_code, response.json()) == (500, {"detail": detail})
+    assert path.read_bytes() == saved
 
 
-@pytest.mark.parametrize("parser,status", [("markitdown", "ready"), ("docling", "processing")])
-def test_map_requires_a_ready_docling_file(tmp_path, parser, status):
+@pytest.mark.parametrize(
+    ("changes", "detail"),
+    [
+        ({"parser": "markitdown"}, "A ready Docling structured artifact is required to build a document map."),
+        ({"docling_name": None}, "A ready Docling structured artifact is required to build a document map."),
+        ({"status": "processing"}, "Document conversion is not complete."),
+        ({"status": "error", "error": "Synthetic conversion failure."}, "Synthetic conversion failure."),
+    ],
+)
+def test_map_requires_a_ready_docling_file(tmp_path, changes, detail):
     client, store, topic, _, file_id = _client(tmp_path)
     records = store.files(topic)
-    records[0]["parser"] = parser
-    records[0]["status"] = status
+    records[0].update(changes)
     write_json(store.topic(topic) / "files.json", records)
 
-    response = client.post(f"/api/topics/{topic}/files/{file_id}/map")
-    assert response.status_code == 409
+    built = client.post(f"/api/topics/{topic}/files/{file_id}/map")
+    read = client.get(f"/api/topics/{topic}/files/{file_id}/map")
+
+    assert (built.status_code, built.json()) == (409, {"detail": detail})
+    assert (read.status_code, read.json()) == (409, {"detail": detail})
+    assert not store.file_path(topic, f"{file_id}.map.json").exists()
 
 
 def test_map_file_and_paths_remain_topic_scoped(tmp_path):
-    client, _, topic, other_topic, file_id = _client(tmp_path)
+    client, store, topic, other_topic, file_id = _client(tmp_path)
+    built = client.post(f"/api/topics/{topic}/files/{file_id}/map").json()["map"]
+    section_id = built["sections"][0]["id"]
+    missing = (404, {"detail": "Attachment not found in the selected topic."})
+    unsafe = (400, {"detail": "Invalid ID: use lowercase letters, digits, hyphens or underscores."})
+    unknown_section = (404, {"detail": "Section not found in the selected document map."})
+    cases = [
+        ("POST", f"/api/topics/{other_topic}/files/{file_id}/map", missing),
+        ("GET", f"/api/topics/{other_topic}/files/{file_id}/map", missing),
+        ("GET", f"/api/topics/{other_topic}/files/{file_id}/map/sections/{section_id}", missing),
+        ("GET", f"/api/topics/{topic}/files/Bad.ID/map", unsafe),
+        ("POST", f"/api/topics/{topic}/files/Bad.ID/map", unsafe),
+        ("GET", f"/api/topics/missing-topic/files/{file_id}/map", (404, {"detail": "Topic not found."})),
+        ("GET", f"/api/topics/{topic}/files/{file_id}/map/sections/section-unknown", unknown_section),
+        ("GET", f"/api/topics/{topic}/files/{file_id}/map/sections/Bad.ID", unknown_section),
+    ]
 
-    assert client.post(f"/api/topics/{other_topic}/files/{file_id}/map").status_code == 404
-    assert client.get(f"/api/topics/{topic}/files/../map").status_code in {400, 404}
+    for method, url, expected in cases:
+        response = client.request(method, url)
+        assert (response.status_code, response.json()) == expected, (method, url)
+    assert not (store.topic(other_topic) / f"{file_id}.map.json").exists()
+
+
+def test_section_read_before_build_conflicts_without_building(tmp_path):
+    client, store, topic, _, file_id = _client(tmp_path)
+
+    response = client.get(f"/api/topics/{topic}/files/{file_id}/map/sections/section-any")
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "Build the document outline before opening a section."},
+    )
+    assert not store.file_path(topic, f"{file_id}.map.json").exists()
+    assert client.app.state.deps.model_backend.calls == []
+
+
+def _abandoned_attempt(client, store, topic, file_id):
+    from lab.document_map_summary_store import write_summary_attempt
+
+    outline = client.post(f"/api/topics/{topic}/files/{file_id}/map").json()["map"]
+    section = outline["sections"][0]
+    plan = build_section_summary_plan(
+        outline,
+        section["id"],
+        runtime_policy="Synthetic runtime policy.",
+        model="fake",
+        context_limit=8192,
+        think=None,
+        attempt_id="abandoned-attempt",
+        started_at="2026-10-05T00:00:00+00:00",
+    )
+    write_summary_attempt(store, topic, file_id, plan["attempt"])
+    return outline, section["id"]
+
+
+def test_idle_section_read_recovers_an_abandoned_attempt_once(tmp_path):
+    client, store, topic, _, file_id = _client(tmp_path)
+    _, section_id = _abandoned_attempt(client, store, topic, file_id)
+    url = f"/api/topics/{topic}/files/{file_id}/map/sections/{section_id}"
+
+    first = client.get(url)
+    path = store.file_path(topic, f"{file_id}.map.json")
+    saved = (path.read_bytes(), path.stat().st_ino)
+    second = client.get(url)
+
+    attempt = first.json()["section"]["latest_attempt"]
+    assert (attempt["id"], attempt["status"]) == ("abandoned-attempt", "interrupted")
+    assert attempt["error"] == "Generation ended before completion. Retry the summary."
+    assert first.json()["section"]["last_summary"] is None
+    assert second.json() == first.json()
+    assert (path.read_bytes(), path.stat().st_ino) == saved
+    assert not client.app.state.deps.locks[topic].locked()
+    assert client.app.state.deps.model_backend.calls == []
+
+
+def test_live_attempt_is_not_relabeled_by_reads(tmp_path):
+    from lab.web.deps import ActiveSummary
+
+    client, store, topic, _, file_id = _client(tmp_path)
+    outline, section_id = _abandoned_attempt(client, store, topic, file_id)
+    client.app.state.deps.active_document_map_summaries["abandoned-attempt"] = ActiveSummary(
+        topic=topic, file_id=file_id, revision=outline["revision"], section_id=section_id
+    )
+    path = store.file_path(topic, f"{file_id}.map.json")
+    saved = path.read_bytes()
+
+    mapped = client.get(f"/api/topics/{topic}/files/{file_id}/map").json()["map"]
+    section = client.get(f"/api/topics/{topic}/files/{file_id}/map/sections/{section_id}").json()["section"]
+
+    assert mapped["sections"][0]["latest_attempt"]["status"] == "generating"
+    assert section["latest_attempt"]["status"] == "generating"
+    assert path.read_bytes() == saved
+
+
+def test_reads_on_a_busy_topic_return_promptly_without_recovery(tmp_path):
+    import asyncio
+
+    from lab.web import document_maps
+    from lab.web.locks import acquire_topic_lock
+
+    client, store, topic, _, file_id = _client(tmp_path)
+    _, section_id = _abandoned_attempt(client, store, topic, file_id)
+    deps = client.app.state.deps
+    endpoints = {route.name: route.endpoint for route in document_maps.router(deps).routes}
+    path = store.file_path(topic, f"{file_id}.map.json")
+    saved = path.read_bytes()
+
+    async def read_while_busy():
+        lease = await acquire_topic_lock(deps.locks, topic)
+        try:
+            mapped = await asyncio.wait_for(endpoints["read_map"](topic, file_id), timeout=5)
+            section = await asyncio.wait_for(endpoints["read_section"](topic, file_id, section_id), timeout=5)
+        finally:
+            lease.release()
+        return mapped, section
+
+    mapped, section = asyncio.run(read_while_busy())
+
+    assert mapped["map"]["sections"][0]["latest_attempt"]["status"] == "generating"
+    assert section["section"]["latest_attempt"]["status"] == "generating"
+    assert path.read_bytes() == saved
+    assert not deps.locks[topic].locked()
 
 
 def test_failed_atomic_map_write_does_not_replace_existing_record(tmp_path, monkeypatch):
