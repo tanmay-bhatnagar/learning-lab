@@ -174,6 +174,17 @@ describe.each(clients)('$name NDJSON framing', (client) => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  test('ignores records that follow the terminal event in the same network chunk', async () => {
+    const trailing = ['{"type":"token","text":"after terminal"}', '{"type":"error","message":"after terminal"}'];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => streamResponse([encode(`${[...lines(client.events), ...trailing].join('\n')}\n`)])),
+    );
+    const received: unknown[] = [];
+    await client.run(new AbortController().signal, (event) => received.push(event));
+    expect(received).toEqual(client.events);
+  });
+
   test('aborting mid-stream rejects with an AbortError after delivering earlier events', async () => {
     const controller = new AbortController();
     const first = encode(`${lines(client.events.slice(0, 1))[0]}\n`);
