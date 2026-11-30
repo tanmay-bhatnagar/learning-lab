@@ -268,6 +268,8 @@ describe('usePrerequisiteImport', () => {
       pending = result.current.addToMainChat();
     });
     rerender({ ...options, conversationId: 'conversation-b', conversationTitle: 'Other chat' });
+    expect(vi.mocked(importPrerequisites).mock.calls.at(-1)?.[3]?.aborted).toBe(true);
+    expect(result.current.importing).toBe(false);
     await act(async () => {
       resolveImport?.(importResult);
       await pending;
@@ -291,7 +293,7 @@ describe('usePrerequisiteImport', () => {
   test('ignores a late import completion after the hook unmounts', async () => {
     let resolveImport: ((value: PrerequisiteImportResponse) => void) | undefined;
     vi.mocked(importPrerequisites).mockImplementation(() => new Promise((resolve) => (resolveImport = resolve)));
-    const { options, onImported } = setup();
+    const { options, onImported, end } = setup();
     const { result, unmount } = renderHook(() => usePrerequisiteImport(options));
 
     let pending: Promise<void> | undefined;
@@ -299,11 +301,49 @@ describe('usePrerequisiteImport', () => {
       pending = result.current.addToMainChat();
     });
     unmount();
+    expect(vi.mocked(importPrerequisites).mock.calls.at(-1)?.[3]?.aborted).toBe(true);
     await act(async () => {
       resolveImport?.(importResult);
       await pending;
     });
 
     expect(onImported).not.toHaveBeenCalled();
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  test('a retry after a failure clears the error and reports the import', async () => {
+    vi.mocked(importPrerequisites)
+      .mockRejectedValueOnce(new Error('Local server unavailable.'))
+      .mockResolvedValueOnce(importResult);
+    const { options, end, onImported } = setup();
+    const { result } = renderHook(() => usePrerequisiteImport(options));
+
+    await act(async () => result.current.addToMainChat());
+    expect(result.current.error).toBe('Local server unavailable.');
+
+    await act(async () => result.current.addToMainChat());
+    expect(result.current).toMatchObject({ error: '', notice: 'Added to “Methods chat”.', importing: false });
+    expect(onImported).toHaveBeenCalledOnce();
+    expect(end).toHaveBeenCalledTimes(2);
+  });
+
+  test('a busy workspace or a refused activity starts no import', async () => {
+    vi.mocked(importPrerequisites).mockClear();
+    const { options, begin, end } = setup();
+    const { result, rerender } = renderHook((props) => usePrerequisiteImport(props), {
+      initialProps: { ...options, activity: 'sending' as Activity },
+    });
+
+    await act(async () => result.current.addToMainChat());
+    expect(begin).not.toHaveBeenCalled();
+
+    begin.mockReturnValue(false);
+    rerender({ ...options, activity: 'idle' as Activity });
+    await act(async () => result.current.addToMainChat());
+
+    expect(begin).toHaveBeenCalledOnce();
+    expect(importPrerequisites).not.toHaveBeenCalled();
+    expect(end).not.toHaveBeenCalled();
+    expect(result.current.importing).toBe(false);
   });
 });
