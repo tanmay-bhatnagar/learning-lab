@@ -24,7 +24,6 @@ def test_catalog_migration_persistence_and_topic_isolation(tmp_path):
     legacy.write_bytes(original)
     base = f"/api/topics/{first}/conversations"
     assert client.get(base).json() == {"conversations": [{"id": "default", "title": "Default"}]}
-    assert client.get(base).json()["conversations"][0]["id"] == "default"
     assert legacy.read_bytes() == original
     created = client.post(base, json={"title": "  New path  "}).json()
     assert created["title"] == "New path"
