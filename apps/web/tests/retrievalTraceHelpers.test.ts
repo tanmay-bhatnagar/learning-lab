@@ -4,9 +4,11 @@ import {
   chunkDisplayText,
   formatRank,
   formatTraceScore,
+  headingsLabel,
   indexedSelectedIds,
   isIndexedFile,
   modeLabel,
+  pagesLabel,
   resolveAssetId,
   traceRequest,
 } from '../src/retrievalTraceHelpers';
@@ -39,4 +41,16 @@ test('trace formatting exposes ranks, BM25, cosine, and mode labels', () => {
   expect(formatTraceScore({ rank: 1, score: 0.016393 }, 'fusion')).toBe('0.01639');
   expect(modeLabel('hybrid')).toBe('Hybrid (keyword + embeddings + RRF)');
   expect(chunkDisplayText({ contextualized_text: 'Heading\nBody' })).toBe('Heading\nBody');
+});
+
+test('page and heading labels cover missing, single and multiple values', () => {
+  expect([null, undefined, []].map((pages) => pagesLabel(pages))).toEqual(['No page', 'No page', 'No page']);
+  expect(pagesLabel([3])).toBe('Page 3');
+  expect(pagesLabel([3, 4])).toBe('Pages 3, 4');
+  expect([null, undefined, []].map((headings) => headingsLabel(headings))).toEqual([
+    'No heading',
+    'No heading',
+    'No heading',
+  ]);
+  expect(headingsLabel(['Results', 'Accuracy'])).toBe('Results › Accuracy');
 });
