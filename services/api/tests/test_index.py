@@ -229,6 +229,16 @@ def test_malformed_embedding_dimensions(index: TopicIndex) -> None:
         index.vector_search([1.0, 0.0, 0.0])
 
 
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_non_finite_vectors_are_rejected_at_the_index_boundary(index: TopicIndex, value: float) -> None:
+    with pytest.raises(IndexInputError):
+        index.replace_file("file-a", [_chunk("c1", "file-a", chunk_index=0, text="one", embedding=[1.0, value])])
+    assert index.get_chunks(file_ids=["file-a"]) == []
+    index.replace_file("file-a", [_chunk("c1", "file-a", chunk_index=0, text="one", embedding=[1.0, 0.0])])
+    with pytest.raises(IndexInputError):
+        index.vector_search([1.0, value])
+
+
 def test_remove_file(index: TopicIndex) -> None:
     index.replace_file("file-a", [_chunk("c1", "file-a", chunk_index=0, text="remove me")])
     assert index.remove_file("file-a") == 1
