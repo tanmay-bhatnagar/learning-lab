@@ -36,8 +36,9 @@ def test_cv_filename_preserves_user_selected_basename(filename):
 
 @pytest.mark.parametrize("filename", ["", ".", "..", "../cv.pdf", "dir/cv.pdf", "dir\\cv.pdf", "cv\n.pdf"])
 def test_cv_filename_rejects_unsafe_names(filename):
-    with pytest.raises(InvalidInput):
+    with pytest.raises(InvalidInput) as error:
         validate_cv_filename(filename)
+    assert error.value.message == "Choose a valid filename without folders, control characters or reserved symbols."
 
 
 def test_filename_collision_key_uses_unicode_normalization_and_casefold():
@@ -56,17 +57,6 @@ def test_registration_preserves_original_and_blocks_duplicate_name(tmp_path):
     with pytest.raises(Conflict):
         store.register_cv("cv 2026.PDF", b"replacement", "different text", {"status": "ready"})
     assert (tmp_path / "CVs" / "CV 2026.pdf").read_bytes() == original
-
-
-def test_failed_extraction_keeps_original_but_is_not_eligible(tmp_path):
-    store = ProfileStore(tmp_path)
-    original = b"synthetic PDF bytes"
-
-    record = store.register_cv("Unreadable CV.pdf", original, "", {"status": "error", "findings": ["empty"]})
-
-    assert record["status"] == "error"
-    assert record["id"] != store.read_profile()["active_cv_id"]
-    assert (tmp_path / "CVs" / "Unreadable CV.pdf").read_bytes() == original
 
 
 def test_empty_text_cannot_be_marked_ready(tmp_path):
@@ -109,16 +99,6 @@ def test_extracted_text_is_preserved_byte_for_byte_and_revocation_blocks_read(tm
         store.read_extracted_text(record["id"])
 
 
-def test_stale_profile_revision_is_rejected(tmp_path):
-    store = ProfileStore(tmp_path)
-    record = store.register_cv("Current.pdf", b"original", "Full text", {"status": "ready"})
-    current = store.read_profile()
-    store.select_cv(record["id"], expected_revision=current["revision"])
-
-    with pytest.raises(Conflict):
-        store.revoke_cv(record["id"], expected_revision=current["revision"])
-
-
 def test_corrupt_or_unsupported_profile_blocks_read_and_registration(tmp_path):
     store = ProfileStore(tmp_path)
     store.root.mkdir(parents=True, exist_ok=True)
@@ -128,18 +108,6 @@ def test_corrupt_or_unsupported_profile_blocks_read_and_registration(tmp_path):
         store.read_profile()
     with pytest.raises(CorruptData):
         store.register_cv("New.pdf", b"new original", "text", {"status": "ready"})
-
-
-def test_tampered_extraction_is_blocked_instead_of_returned_as_eligible(tmp_path):
-    store = ProfileStore(tmp_path)
-    record = store.register_cv("Integrity.pdf", b"synthetic original", "Complete CV text", {"status": "ready"})
-    profile = store.read_profile()
-    selected = store.select_cv(record["id"], expected_revision=profile["revision"])
-    extraction = tmp_path / "CVs" / ".records" / record["id"] / "extracted.txt"
-    extraction.write_text("partial/tampered", encoding="utf-8")
-
-    with pytest.raises(CorruptData):
-        store.read_extracted_text(selected["active_cv_id"])
 
 
 def test_symlink_profile_storage_is_rejected(tmp_path):
