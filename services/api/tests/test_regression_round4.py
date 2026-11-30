@@ -69,3 +69,16 @@ def test_retrieval_trace_for_selected_ready_file_fails_visibly_when_topic_index_
 
     assert response.status_code == 409, response.text
     assert "retrieval.sqlite" in response.json()["detail"]
+
+
+def test_parsed_route_reports_missing_structured_artifact_like_sibling_artifact_routes(tmp_path):
+    client, topic, record = _indexed_topic(tmp_path)
+    (tmp_path / "Learning" / topic / record["docling_name"]).unlink()
+    (tmp_path / "Learning" / topic / record["markdown_name"]).unlink()
+
+    parsed = client.get(f"/api/topics/{topic}/files/{record['id']}/parsed")
+    markdown = client.get(f"/api/topics/{topic}/files/{record['id']}/markdown")
+
+    assert markdown.status_code == 404
+    assert parsed.status_code == 404, parsed.text
+    assert parsed.json() == markdown.json()
