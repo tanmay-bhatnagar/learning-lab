@@ -184,7 +184,7 @@ describe('useUploads batches', () => {
 
   test('uploads one file at a time, in order, with the chosen parser, appending each result', async () => {
     const first = deferredValue<Response>();
-    const { calls } = stubFetch((call) =>
+    const { calls } = stubFetch(() =>
       calls.filter(isUpload).length === 1 ? first.promise : jsonResponse(labFile('file-two')),
     );
     const view = renderUploads();
