@@ -177,39 +177,6 @@ def test_oversized_full_policy_refuses_without_model_call_or_attempt(tmp_path):
     assert saved["latest_attempt"] is None
 
 
-def test_malformed_source_markers_fail_without_publishing_summary(tmp_path):
-    model = SummaryFakeModel("Supported [S1], fabricated [S0].")
-    client, _, topic, outline, _ = _client(tmp_path, model=model)
-    section = outline["sections"][0]
-    response = client.post(
-        _summary_url(topic, outline["revision"], section["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    assert events[-1]["attempt"]["status"] == "error"
-    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-    assert saved["latest_attempt"]["status"] == "error"
-    assert saved["last_summary"] is None
-
-
-def test_marker_left_open_at_a_line_break_fails_without_publishing_summary(tmp_path):
-    model = SummaryFakeModel("Unterminated [S0\nthen supported [S1].")
-    client, _, topic, outline, _ = _client(tmp_path, model=model)
-    section = outline["sections"][0]
-    response = client.post(
-        _summary_url(topic, outline["revision"], section["id"]),
-        json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-    )
-
-    events = _events(response)
-    assert events[-1]["type"] == "error"
-    saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-    assert saved["latest_attempt"]["status"] == "error"
-    assert saved["last_summary"] is None
-
-
 def test_failed_regeneration_preserves_previous_durable_summary(tmp_path):
     model = SummaryFakeModel()
     client, _, topic, outline, _ = _client(tmp_path, model=model)
@@ -225,24 +192,6 @@ def test_failed_regeneration_preserves_previous_durable_summary(tmp_path):
     saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
     assert saved["latest_attempt"]["status"] == "error"
     assert saved["last_summary"]["content"] == "A synthetic statement [S1]."
-
-
-def test_provider_error_and_premature_eof_are_terminal_failures(tmp_path):
-    for behavior in ("error", "eof"):
-        model = SummaryFakeModel(behavior=behavior)
-        client, _, topic, outline, _ = _client(tmp_path, model=model)
-        section = outline["sections"][0]
-        response = client.post(
-            _summary_url(topic, outline["revision"], section["id"]),
-            json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-        )
-
-        events = _events(response)
-        assert events[-1]["type"] == "error"
-        assert events[-1]["attempt"]["status"] == "error"
-        saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-        assert saved["latest_attempt"]["status"] == "error"
-        assert saved["last_summary"] is None
 
 
 def test_terminal_write_failure_never_emits_done_and_releases_topic(tmp_path, monkeypatch):
@@ -306,24 +255,10 @@ def test_stale_source_revision_refuses_summary_before_model_call(tmp_path):
     )
 
     assert response.status_code == 409
+    assert response.json() == {"detail": "Rebuild the document map before generating a summary."}
     assert model.summary_requests == []
     assert client.app.state.deps.active_document_map_summaries == {}
-
-
-def test_empty_or_missing_citations_never_publish_summary(tmp_path):
-    for output in ("", "A statement without a citation."):
-        model = SummaryFakeModel(output)
-        client, _, topic, outline, _ = _client(tmp_path, model=model)
-        response = client.post(
-            _summary_url(topic, outline["revision"], outline["sections"][0]["id"]),
-            json={"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None},
-        )
-
-        events = _events(response)
-        assert events[-1]["type"] == "error"
-        assert all(event["type"] != "done" for event in events)
-        saved = client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
-        assert saved["last_summary"] is None
+    assert not client.app.state.deps.locks[topic].locked()
 
 
 def test_disconnect_before_stream_starts_marks_cancelled_and_releases_topic(tmp_path):
@@ -478,7 +413,9 @@ def test_map_read_rejects_conflicting_completion_provenance(tmp_path, attempt_fi
     section["last_summary"][summary_field] = replacement
     write_json(store.file_path(topic, "paper-1.map.json"), record)
 
-    assert client.get(f"/api/topics/{topic}/files/paper-1/map").status_code == 500
+    response = client.get(f"/api/topics/{topic}/files/paper-1/map")
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Completed section-summary and attempt provenance disagree."}
 
 
 def test_attempt_preserves_requested_model_while_summary_records_actual_model(tmp_path):
@@ -494,3 +431,348 @@ def test_attempt_preserves_requested_model_while_summary_records_actual_model(tm
     assert section["latest_attempt"]["model"] == "qwen-alias"
     assert section["latest_attempt"]["actual_model"] == "qwen3.5:4b-q8_0"
     assert section["last_summary"]["model"] == "qwen3.5:4b-q8_0"
+
+
+class ScriptedSummaryModel(SummaryFakeModel):
+    """Replays provider events; an exception instance in the script is raised at that point."""
+
+    def __init__(self, script: list[object]):
+        super().__init__()
+        self.script = script
+
+    def stream_chat(self, messages, model, think, context_limit, context_metadata=None, *, generation_lock):
+        self.summary_requests.append(
+            {
+                "messages": messages,
+                "model": model,
+                "think": think,
+                "context_limit": context_limit,
+                "context_metadata": context_metadata,
+            }
+        )
+        script = list(self.script)
+
+        async def events():
+            async with generation_lock:
+                for event in script:
+                    if isinstance(event, BaseException):
+                        raise event
+                    yield event
+
+        return events()
+
+
+def _body(outline: dict[str, object], **overrides: object) -> dict[str, object]:
+    return {"revision": outline["revision"], "model": "fake", "context_limit": 8192, "think": None, **overrides}
+
+
+def _saved_section(client: TestClient, topic: str) -> dict[str, object]:
+    return client.get(f"/api/topics/{topic}/files/paper-1/map").json()["map"]["sections"][0]
+
+
+def _same_attempt(event_attempt: dict[str, object], saved_attempt: dict[str, object]) -> None:
+    from datetime import datetime
+
+    timestamps = ("started_at", "finished_at")
+    assert {k: v for k, v in event_attempt.items() if k not in timestamps} == {
+        k: v for k, v in saved_attempt.items() if k not in timestamps
+    }
+    for key in timestamps:
+        assert datetime.fromisoformat(event_attempt[key]) == datetime.fromisoformat(saved_attempt[key])
+
+
+def _assert_released(client: TestClient, topic: str) -> None:
+    deps = client.app.state.deps
+    assert not deps.locks[topic].locked()
+    assert not deps.model_generation_lock.locked()
+    assert deps.active_document_map_summaries == {}
+
+
+PRIVATE_PROVIDER_DETAIL = "PRIVATE PROVIDER DETAIL"
+STREAM_FAILURES = {
+    "provider_error": (
+        [{"type": "token", "text": "Partial [S1]."}, {"type": "error", "message": "synthetic provider failure"}],
+        "synthetic provider failure",
+    ),
+    "provider_error_without_message": (
+        [{"type": "token", "text": "Partial [S1]."}, {"type": "error", "message": ""}],
+        "The model could not complete this summary.",
+    ),
+    "premature_eof": ([{"type": "token", "text": "Partial [S1]."}], "The model stream ended before completion."),
+    "non_text_token": ([{"type": "token", "text": 5}], "The model stream returned malformed text."),
+    "unsupported_event": (
+        [{"type": "token", "text": "Partial [S1]."}, {"type": "tool_call"}],
+        "The model stream returned an unsupported event.",
+    ),
+    "provider_exception": (
+        [{"type": "token", "text": "Partial [S1]."}, RuntimeError(PRIVATE_PROVIDER_DETAIL)],
+        "The section summary could not be completed.",
+    ),
+    "thinking_only": (
+        [{"type": "thinking", "text": "Private reasoning [S1]."}, {"type": "done", "model": "fake"}],
+        "The model returned an empty section summary.",
+    ),
+    "whitespace_only": (
+        [{"type": "token", "text": "  \n "}, {"type": "done", "model": "fake"}],
+        "The model returned an empty section summary.",
+    ),
+    "no_label": (
+        [{"type": "token", "text": "A claim without a citation."}, {"type": "done", "model": "fake"}],
+        "The summary did not include source labels; retry to produce verifiable citations.",
+    ),
+    "zero_label": (
+        [{"type": "token", "text": "Supported [S1], fabricated [S0]."}, {"type": "done", "model": "fake"}],
+        "The summary contains a malformed source label; retry the summary.",
+    ),
+    "unknown_label": (
+        [{"type": "token", "text": "Cites a missing unit [S9]."}, {"type": "done", "model": "fake"}],
+        "The summary cited unknown source label [S9]; retry the summary.",
+    ),
+    "marker_open_at_line_break": (
+        [{"type": "token", "text": "Unterminated [S0\nthen supported [S1]."}, {"type": "done", "model": "fake"}],
+        "The summary contains a malformed source label; retry the summary.",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(STREAM_FAILURES))
+def test_every_stream_or_validation_failure_publishes_one_error_and_no_summary(tmp_path, case):
+    script, message = STREAM_FAILURES[case]
+    model = ScriptedSummaryModel(script)
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+    section = outline["sections"][0]
+
+    response = client.post(_summary_url(topic, outline["revision"], section["id"]), json=_body(outline))
+
+    assert response.status_code == 200
+    events = _events(response)
+    assert events[0]["type"] == "started"
+    assert [event["type"] for event in events[1:-1]] == [
+        item["type"] for item in script if isinstance(item, dict) and item["type"] in {"token", "thinking"}
+    ][: len(events) - 2]
+    terminal = events[-1]
+    assert terminal["type"] == "error"
+    assert terminal["message"] == message
+    assert {event["attempt_id"] for event in events} == {events[0]["attempt_id"]}
+    assert PRIVATE_PROVIDER_DETAIL not in response.text
+    saved = _saved_section(client, topic)
+    _same_attempt(terminal["attempt"], saved["latest_attempt"])
+    assert saved["latest_attempt"]["id"] == events[0]["attempt_id"]
+    assert saved["latest_attempt"]["status"] == "error"
+    assert saved["latest_attempt"]["error"] == message
+    expected_content = "".join(
+        item["text"]
+        for item in script
+        if isinstance(item, dict) and item["type"] == "token" and isinstance(item["text"], str)
+    )
+    assert saved["latest_attempt"]["content"] == expected_content
+    assert saved["last_summary"] is None
+    _assert_released(client, topic)
+
+
+def test_success_events_share_identity_and_match_the_saved_attempt_and_summary(tmp_path):
+    model = ScriptedSummaryModel(
+        [
+            {"type": "thinking", "text": "Private reasoning."},
+            {"type": "token", "text": "First claim [S2]. "},
+            {"type": "token", "text": "Second claim [S1][S2]."},
+            {"type": "done", "model": "provider-reported-model"},
+        ]
+    )
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+    section = outline["sections"][0]
+
+    events = _events(
+        client.post(_summary_url(topic, outline["revision"], section["id"]), json=_body(outline, think="high"))
+    )
+
+    started, thinking, first, second, done = events
+    assert [event["type"] for event in events] == ["started", "thinking", "token", "token", "done"]
+    assert {event["attempt_id"] for event in events} == {started["attempt_id"]}
+    assert started["revision"] == outline["revision"]
+    assert started["section_id"] == section["id"]
+    assert started["attempt"]["status"] == "generating"
+    assert started["attempt"]["think"] == "high"
+    assert thinking["text"] == "Private reasoning."
+    assert first["text"] + second["text"] == done["summary"]["content"]
+    assert "Private reasoning" not in done["summary"]["content"]
+    saved = _saved_section(client, topic)
+    _same_attempt(done["attempt"], saved["latest_attempt"])
+    assert done["summary"] == saved["last_summary"]
+    assert saved["last_summary"]["model"] == "provider-reported-model"
+    assert saved["latest_attempt"]["model"] == "fake"
+    assert [source["label"] for source in saved["last_summary"]["sources"]] == ["S1", "S2"]
+    assert [source["unit_id"] for source in saved["last_summary"]["sources"]] == section["source_unit_ids"]
+    assert model.summary_requests[0]["think"] == "high"
+    assert model.summary_requests[0]["context_limit"] == 8192
+    _assert_released(client, topic)
+
+
+def test_large_provider_text_streams_in_bounded_fragments_and_saves_exactly(tmp_path):
+    text = "é" * 9000 + " [S1]."
+    model = ScriptedSummaryModel([{"type": "token", "text": text}, {"type": "done"}])
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+
+    events = _events(
+        client.post(_summary_url(topic, outline["revision"], outline["sections"][0]["id"]), json=_body(outline))
+    )
+
+    tokens = [event["text"] for event in events if event["type"] == "token"]
+    assert len(tokens) > 1
+    assert all(len(fragment.encode("utf-8")) <= 8192 for fragment in tokens)
+    assert "".join(tokens) == text
+    saved = _saved_section(client, topic)
+    assert saved["last_summary"]["content"] == text
+    assert saved["last_summary"]["model"] == "fake"
+
+
+def test_successful_regeneration_replaces_the_summary_with_a_new_identity(tmp_path):
+    model = SummaryFakeModel()
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+    url = _summary_url(topic, outline["revision"], outline["sections"][0]["id"])
+    first = _events(client.post(url, json=_body(outline)))[-1]["summary"]
+    model.output = "Regenerated claim [S2]."
+
+    second = _events(client.post(url, json=_body(outline)))[-1]["summary"]
+
+    assert second["id"] != first["id"]
+    saved = _saved_section(client, topic)
+    assert saved["last_summary"] == second
+    assert saved["latest_attempt"]["id"] == second["id"]
+    assert len(model.summary_requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("overrides", "status"),
+    [
+        ({"think": "extreme"}, 422),
+        ({"context_limit": 1023}, 422),
+        ({"context_limit": 32769}, 422),
+        ({"revision": "not-a-revision"}, 422),
+        ({"model": ""}, 422),
+    ],
+)
+def test_invalid_summary_request_bodies_are_rejected_before_any_attempt(tmp_path, overrides, status):
+    client, _, topic, outline, model = _client(tmp_path)
+
+    response = client.post(
+        _summary_url(topic, outline["revision"], outline["sections"][0]["id"]), json=_body(outline, **overrides)
+    )
+
+    assert response.status_code == status
+    assert model.summary_requests == []
+    assert _saved_section(client, topic)["latest_attempt"] is None
+    _assert_released(client, topic)
+
+
+def test_summary_admission_refusals_save_no_attempt_and_release_the_topic(tmp_path):
+    client, store, topic, outline, model = _client(tmp_path)
+    section_id = outline["sections"][0]["id"]
+    url = _summary_url(topic, outline["revision"], section_id)
+
+    other_revision = client.post(url, json=_body(outline, revision="0" * 64))
+    unknown_section = client.post(_summary_url(topic, outline["revision"], "section-unknown"), json=_body(outline))
+    store.file_path(topic, "paper-1.map.json").unlink()
+    not_built = client.post(url, json=_body(outline))
+
+    assert (other_revision.status_code, other_revision.json()) == (
+        409,
+        {"detail": "The selected document map revision changed. Reload it before generating a summary."},
+    )
+    assert (unknown_section.status_code, unknown_section.json()) == (
+        400,
+        {"detail": "Section is not present in the current document map."},
+    )
+    assert (not_built.status_code, not_built.json()) == (
+        409,
+        {"detail": "Rebuild the document map before generating a summary."},
+    )
+    assert model.summary_requests == []
+    _assert_released(client, topic)
+
+
+def test_section_without_included_text_refuses_summary(tmp_path):
+    client, store, topic, _, model = _client(tmp_path)
+    document = DoclingDocument(name="Synthetic empty heading")
+    document.add_heading("")
+    write_json(store.file_path(topic, "paper.docling.json"), document.export_to_dict())
+    outline = client.post(f"/api/topics/{topic}/files/paper-1/map").json()["map"]
+
+    response = client.post(_summary_url(topic, outline["revision"], outline["sections"][0]["id"]), json=_body(outline))
+
+    assert (response.status_code, response.json()) == (
+        400,
+        {"detail": "This section has no included extracted source text to summarize."},
+    )
+    assert model.summary_requests == []
+    assert _saved_section(client, topic)["latest_attempt"] is None
+
+
+def test_nested_section_summary_supplies_descendants_once_in_document_order(tmp_path):
+    client, store, topic, _, _ = _client(tmp_path)
+    document = DoclingDocument(name="Synthetic nested summary paper")
+    parent = document.add_heading("Methods", level=1)
+    document.add_text(label="text", text="Parent introduction.", parent=parent)
+    child = document.add_heading("Training", level=2, parent=parent)
+    document.add_text(label="text", text="Child procedure.", parent=child)
+    document.add_text(label="text", text="Parent conclusion.", parent=parent)
+    write_json(store.file_path(topic, "paper.docling.json"), document.export_to_dict())
+    outline = client.post(f"/api/topics/{topic}/files/paper-1/map").json()["map"]
+    model = ScriptedSummaryModel([{"type": "token", "text": "Summary [S1]."}, {"type": "done"}])
+    client.app.state.deps.model_backend = model
+
+    client.post(_summary_url(topic, outline["revision"], outline["sections"][0]["id"]), json=_body(outline))
+
+    user = model.summary_requests[0]["messages"][1]["content"]
+    texts = ["Methods", "Parent introduction.", "Training", "Child procedure.", "Parent conclusion."]
+    positions = [user.index(f"\n{text}") for text in texts]
+    assert positions == sorted(positions)
+    assert all(user.count(f"\n{text}") == 1 for text in texts)
+    assert [f"[S{index}]" in user for index in range(1, 6)] == [True] * 5
+    assert "[S6]" not in user
+
+
+def test_busy_topic_refuses_summary_without_attempt_or_model_call(tmp_path):
+    from lab.web.document_map_summaries import router
+    from lab.web.schemas import SectionSummaryInput
+
+    model = BlockingSummaryModel()
+    client, _, topic, outline, _ = _client(tmp_path, model=model)
+    deps = client.app.state.deps
+    endpoint = router(deps).routes[0].endpoint
+    section_id = outline["sections"][0]["id"]
+    request = SectionSummaryInput(revision=outline["revision"], model="fake", context_limit=8192)
+
+    async def scenario():
+        from lab.errors import Conflict
+
+        first = await endpoint(topic, "paper-1", section_id, request)
+        consumer = asyncio.create_task(_drain(first))
+        await asyncio.wait_for(model.entered_generation.wait(), timeout=5)
+        [(attempt_id, active)] = deps.active_document_map_summaries.items()
+        assert (active.topic, active.file_id, active.revision, active.section_id) == (
+            topic,
+            "paper-1",
+            outline["revision"],
+            section_id,
+        )
+        assert _saved_section(client, topic)["latest_attempt"]["id"] == attempt_id
+        with pytest.raises(Conflict, match="This topic is busy"):
+            await endpoint(topic, "paper-1", section_id, request)
+        assert len(model.summary_requests) == 1
+        model.release_generation.set()
+        return await asyncio.wait_for(consumer, timeout=5)
+
+    lines = asyncio.run(scenario())
+
+    assert json.loads(lines[-1])["type"] == "done"
+    assert _saved_section(client, topic)["last_summary"]["content"] == "Partial finding [S1]."
+    _assert_released(client, topic)
+
+
+async def _drain(response) -> list[str]:
+    lines = []
+    async for chunk in response.body_iterator:
+        lines.extend(line for line in (chunk if isinstance(chunk, str) else chunk.decode()).splitlines() if line)
+    await response.on_close()
+    return lines
