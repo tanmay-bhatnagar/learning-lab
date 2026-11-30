@@ -266,7 +266,8 @@ class OllamaGateway:
     async def _tags(self, client: httpx.AsyncClient) -> list[dict]:
         response = await client.get("/api/tags")
         response.raise_for_status()
-        tags = response.json()["models"]
+        body = response.json()
+        tags = body.get("models") if isinstance(body, dict) else None
         if not isinstance(tags, list) or any(not isinstance(tag, dict) for tag in tags):
             raise ValueError("Invalid Ollama model list")
         return tags
