@@ -427,3 +427,28 @@ def test_disconnect_mid_summary_keeps_the_previous_summary_and_frees_the_topic(p
 
     asyncio.run(run())
     assert gateway.closed_streams == len(gateway.requests)
+
+
+def test_late_summary_publication_error_keeps_attempt_identity_and_releases_topic(prepared, monkeypatch):
+    from lab.workflows import summary_publication
+
+    original = summary_publication.write_summary_attempt
+
+    def save_then_lose_acknowledgement(store, topic, file_id, attempt, **kwargs):
+        result = original(store, topic, file_id, attempt, **kwargs)
+        if attempt["status"] == "completed":
+            raise OSError("synthetic acknowledgement failure")
+        return result
+
+    monkeypatch.setattr(summary_publication, "write_summary_attempt", save_then_lose_acknowledgement)
+    gateway = ScriptedGateway()
+    with running(prepared.ws, gateway) as client:
+        status, events = stream(client, _summary_path(prepared), generation_body(prepared.revision))
+        assert status == 200
+        terminal = [event for event in events if event["type"] in {"done", "error"}]
+        assert len(terminal) == 1 and terminal[0]["type"] == "error"
+        assert terminal[0]["attempt_id"] == events[0]["attempt_id"]
+        assert "synthetic acknowledgement" not in terminal[0]["message"]
+        assert not client.app.state.deps.locks[prepared.topic].locked()
+        assert client.get("/api/health").status_code == 200
+    assert gateway.closed_streams == len(gateway.requests) == 1
