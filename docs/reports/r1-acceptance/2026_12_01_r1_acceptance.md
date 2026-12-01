@@ -39,10 +39,52 @@ Raw evidence belongs under ignored `.local/verification/reports/r1-acceptance/` 
 
 ## Bug ledger
 
-Discovery is active. Each confirmed issue will have an ID, severity, trigger, expected/actual behavior, evidence, owner, repair batch/checkpoints and restart result. Keep observations, uncertain concerns, known expected test failures and confirmed defects distinct. Nonfatal reports accumulate until the round is complete; a fatal blocker is explicitly labeled before immediate intervention.
+Round1 discovery is complete with no fatal blocker. The batch below is authorized for repair; application repairs begin after red regression checkpoints. Discovery was active. Each confirmed issue will have an ID, severity, trigger, expected/actual behavior, evidence, owner, repair batch/checkpoints and restart result. Keep observations, uncertain concerns, known expected test failures and confirmed defects distinct. Nonfatal reports accumulate until the round is complete; a fatal blocker is explicitly labeled before immediate intervention.
 
 ## Check/push policy
 
 Baseline source is unchanged since final native-tool verification:3488backend tests+31subtests,898frontend passes, existing skips/xfails recorded in that feature's notes. This is prior evidence, not a fresh acceptance result. Re-run relevant regressions per repair and the required full/static/build gates for completed batches. Inspect staged diffs and all outgoing commits for generated/private/unrelated material.
 
 `git fetch origin` found no divergence and31local commits ahead of origin/dev at start; current native-tool/docs history is already in small checkpoints. User now explicitly authorizes normal remote pushes of completed batches. No force push or main merge/release. After each green milestone push `dev`, restart the isolated app, record actual retest outcomes and gather the next batch. Exact acceptance commands, commit hashes, push acknowledgements and limitations will be appended as evidence arrives.
+
+
+## Round1 findings and decisions
+
+Separate raw role reports remain ignored: `backend/2026_12_01_backend_round1.md` (Reviewer3), `frontend/round1-frontend-review.md` (Reviewer4), and `round1-api-handoff.md` (Tester6), all under `.local/verification/reports/r1-acceptance/`. This committed note consolidates their findings and the coordinator's Chrome journey; it is not a second independent experiment. Original runtime artifacts remain in `.local/verification/20261201-220805-eb938de9/`.
+
+| ID | Severity | Trigger / observed defect | Repair owner / group |
+| --- | --- | --- | --- |
+| R1-01 | P2 | Coherent restored progress pair reuses revision high-water; stale writer succeeds | Coder7 / backend state |
+| R1-02 | P2 | One valid final proficiency batch reuses a renamed label or swaps labels; intermediate validation rejects it | Coder7 / backend state |
+| R1-03 | P2 | Late mount profile GET overwrites successful CV upload | Coder8 / profile recovery |
+| R1-04 | P2 | Saved manual addition with lost acknowledgement duplicates after Reload | Coder8 / profile recovery |
+| R1-05 | P2 | Conflict Reload retains untouched stale proficiency fields and retry overwrites concurrent changes | Coder8 / profile recovery |
+| R1-06 | P2 | Generate summary enabled without model; click silently does nothing | Coder9 / UI controls |
+| R1-07 | P2 | Modal focus remains on or escapes to background | Coder9 / UI controls |
+| R1-08/09 | P3 | Escape does not close idle new-topic/file-preview dialogs | Coder9 / UI controls |
+| R1-10/11/12 | P3 | Inspect omits filename; current workspace/topic lack accessible state | Coder9 / UI controls |
+| R1-13 | P3 | New topic/goal/conversation labels accept forbidden control characters | Coordinator / input boundaries |
+| R1-14 | P3 | New CV/proficiency fields accept control characters; strict writes must preserve legacy readers | Coder7 / backend state |
+| R1-15 | P3 | Extra-search failed trace reports generic generation rather than actual last stage | Coordinator / diagnostics |
+| R1-16 | P3 | Tokenizer parity script reports ok when provider counts unavailable | Coordinator / diagnostics |
+| R1-17 | P3 | After stopped regeneration successfully refreshes history, notice still says Checking | Coordinator / UI status |
+
+Backend probes and frontend actual-hook deferred-response tests reproduce these defects. Coordinator additionally reproduced R1-02, R1-07/09 and R1-17 in Chrome. Existing expected failures are outstanding defects, not passing acceptance cases. Earlier bug-audit scope deferrals are superseded by this explicit acceptance repair authorization; legacy read compatibility still applies.
+
+### Decision path before repairs
+
+**State integrity (Reviewer3, Coder7).** The durable progress revision log must make a restored file distinguishable from previously served content. Assign a revision above the log high-water, rather than reuse it; reserve before publishing. For proficiency, validate the complete final batch rather than additions-first or updates-first: both sequential orders reject some valid label swaps. Preserve IDs, provenance, CAS and a single atomic saved revision. Tightening new-write controls must not make existing saved learner records unreadable; use strict write validation separated from compatible reads. Red tests and existing production-boundary probes establish the failure; implementation and restart validation remain pending. Reconsider if an existing stored format requires an explicit migration rather than compatible reads.
+
+**Profile recovery (Reviewer4, Coder8).** Cancel/invalidate stale reads rather than block upload until a mount read finishes. Preserve field-level edits across reload rather than overlay whole stale rows: the latter silently changes fields the learner did not touch. Reconcile an ambiguous saved manual addition only with exact validated fields and manual provenance; fuzzy label matching can merge unrelated records. Explicit unresolved recovery is preferable to guessed identity. This introduces reconciliation logic but keeps normal overlap usable. Tests must prove lost acknowledgement and concurrent changes, not just successful saves. Root will exercise the actual panel after restart.
+
+**UI controls (Reviewer4, Coder9).** A small shared modal lifecycle hook fits the existing effects/components boundary; a native-dialog migration changes more markup/browser behavior. Whichever implementation is selected must prove focus entry/trap/restore and idle Escape without cancelling an active create unexpectedly. Summary no-model failure must be actionable; enabling a no-op is misleading. Semantics should identify selected items and file destinations without new product features. Exact hook implementation and real keyboard behavior remain pending.
+
+**Diagnostics/status (Coordinator).** Use already-recorded workflow stage for failed traces, distinguish unavailable/partial/mismatched parity from verified equality, and change the Stop notice after confirmed canonical refresh. These are bounded truthful-state corrections, not a new recovery mechanism. Keep failed-refresh guidance and private planner boundaries. Existing xfails and actual stopped-version journey provide sufficient evidence; no external version claim needs new research.
+
+### Round1 runtime coverage and model observations
+
+Tester6 used actual Docling, MarkItDown, AnyDoc and `qwen3.5:4b-q8_0`; coordinator used Chrome against the same isolated server. Passed: topic/goal/settings and conversation persistence/isolation; exact original PDF SHA-256 preservation; duplicate CV filename refusal and renamed upload; shared CV reuse with per-conversation full extracted-text inclusion on/off; explicit prerequisites and per-requirement answers/manual skill; grounded two-page 100−20=80 answer/citations; honest missing-latency answer; direct and one-lookup native extra-search branches; invalid PDF/context-overflow/no-selected-search refusal without appending a turn; map/section summary generation and Stop retaining prior result; immutable main-chat import; generation Stop and saved version selection without inference; editable progress Markdown/JSON synchronization and explicit draft/save/reload. Whole-process restart is deliberately pending the repaired push. Injected transport/fault/legacy cases rely on targeted test evidence rather than claims of real process crash simulation.
+
+The original two-page synthetic PDF remained SHA-256 `de83ba9df4c6c3bf052abfb263063d02ae6b1ea4133f556d522f117399b8331a`. No personal learning data was used. The actual file-picker tool refused local-file access; upload used the production HTTP endpoint, then browser controls drove the resulting ready file. This is not proof of native chooser interaction.
+
+**R1-Q1/Q2 model quality:** six of eight API replies and two coordinator learning replies did not follow the one-question teaching convention consistently; one continuation suggested unsupported external operations. Full runtime policy was actually included, and no tool/access leak occurred. Correct citations and arithmetic do not establish general semantic correctness. Coordinator will evaluate a bounded chat-prompt reinforcement respecting user opt-out, without extra model calls, output rewriting, grades or quiz mode; prompt regression tests can verify dispatch only, and actual-model retests must report residual variability honestly. This does not authorize a structural model/streaming redesign merely to force compliance.
