@@ -1,6 +1,6 @@
 # R1 current state
 
-Completion status reconciled with the ordered roadmap on 1 December 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
+Completion status reconciled with the ordered roadmap on 2 December 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
 
 ## Built
 
@@ -20,7 +20,7 @@ Completion status reconciled with the ordered roadmap on 1 December 2026; histor
 - Native selected-document retrieval: same-model Ollama tool exchange, explicit graph authorization, preselected JSON compatibility and protected context/source packing. [Study path](../../docs/retrieval_tools.md).
 - General message regeneration: edited question copies and document selection, preserved answer versions/continuations in the same chat, no-inference selection, guarded imports/progress and explicit fresh attempts. [Module study path](../../docs/message_reprocessing.md).
 
-## R1 still to build
+## R1 scope and remaining work
 
 Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8 is complete; graphs are request-scoped with no checkpointer or interrupts; native selected-document tools are implemented.
 
@@ -28,9 +28,11 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | --- | --- |
 | 7–8 | Native selected-document retrieval tools and validation implemented; per-message consent enforced. Durable interrupt approvals for a concrete broader operation remain separate. |
 | 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume is deferred until a concrete need arises. |
-| 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
+| 11–12 | Scoped synthetic acceptance and repair/restart rounds complete; model-output consistency remains limited. Compaction deferred for a later comparison of approaches. |
 
 **1December scope decision:** checkpoint resume is deferred, not an R1 completion requirement. Existing Regenerate handles fresh answers after interruption. Next recommended work is full R1 acceptance and fixes for observed gaps; broader interrupt approvals await a concrete operation requiring them. [Decision and preserved plan](../../docs/reports/workflow-resume/2026_12_01_workflow_resume_discussion.md#final-scope-decision--deferred-1-december-2026).
+
+**2 December acceptance update:** the scoped functional demonstration and observed-defect repairs are complete, superseding the prior recommendation to begin acceptance. Final checks passed 3,525 backend tests+31 subtests/2 skips,928 frontend tests, static/style/type/build gates and two preserved-data restart passes with actual Docling/Ollama/Chrome flows. There are no remaining confirmed software findings from this audit scope; single-question/model-policy consistency and Chrome embedded PDF keyboard behavior remain known limits. No main release, durable resume or compaction was added. [Consolidated decisions, bugs, checkpoints and verification limits](../../docs/reports/r1-acceptance/2026_12_01_r1_acceptance.md).
 
 Final implementation split confirmed on29October: **points1–3 (request identity, backend ownership and saved-state reconciliation) form restart recovery; point4 is deferred into general message reprocessing immediately afterward**. Recovery displays saved results/interruption without new Retry/Ask again/Regenerate controls or automatic model calls. Existing normal sending/generation remains available. That separately implemented feature (completed30October, see below) covers fresh answers for any selected prior question with added/removed context documents, including completed or interrupted attempts; active generation stops first. Exact editing/history-branch behavior belongs to its design. Unsaved editor/candidate recovery, periodic token snapshots and durable saved-step graph resume are outside this recovery increment. Compaction remains deferred.
 
