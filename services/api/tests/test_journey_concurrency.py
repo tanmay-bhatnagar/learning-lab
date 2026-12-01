@@ -381,3 +381,42 @@ def test_lifespan_shutdown_cancels_a_held_reply_and_releases_resources(prepared)
         saved = versions(client, p.topic)["messages"]
         assert saved[-2]["content"] == "Shutdown?"
         assert saved[-1]["incomplete"] is True
+
+
+def test_concurrent_reprocess_replay_never_dispatches_a_second_generation(prepared):
+    p = prepared
+    gateway = ScriptedGateway(faults={"chat": "hold"})
+
+    async def run():
+        async with async_client(build_app(p.ws, gateway)) as client:
+            before = await _view(client, p.topic)
+            body = {
+                "request_id": new_request_id(),
+                "target_message_id": before["messages"][0]["id"],
+                **selection(before),
+                "question": "One accepted revision?",
+                "file_ids": [],
+                "model": MODEL,
+                "context_limit": CONTEXT_LIMIT,
+                "extra_search": False,
+            }
+            url = f"/api/topics/{p.topic}/reprocess"
+            first = asyncio.create_task(client.post(url, json=body))
+            await wait_for(gateway.started)
+            try:
+                overlaps = await asyncio.gather(*(client.post(url, json=body) for _ in range(3)))
+                assert [(response.status_code, response.json()) for response in overlaps] == [(409, BUSY)] * 3
+                assert len(gateway.requests) == 1
+            finally:
+                gateway.release.set()
+            assert _done(await asyncio.wait_for(first, timeout=5))
+            after = await _view(client, p.topic)
+            replays = await asyncio.gather(*(client.post(url, json=body) for _ in range(3)))
+            assert all(response.status_code == 200 for response in replays)
+            assert all(response.json()["already_accepted"] for response in replays)
+            assert {response.json()["status"] for response in replays} == {"completed"}
+            assert len({response.json()["operation_id"] for response in replays}) == 1
+            assert len(gateway.requests) == 1
+            assert await _view(client, p.topic) == after
+
+    asyncio.run(run())
