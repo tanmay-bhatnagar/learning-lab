@@ -25,3 +25,13 @@ Full-suite, mutation/determinism and final integration gates remain in progress.
 - Docling duplicate explicit-path case replaced by environment-canary default-path behavior (red `cb709d4`, green `8b2fef3`,17pass). Source-text scanning was rejected as brittle; actual emitted pipeline options establish the boundary.
 
 Raw journey baseline/mutation/recheck logs and scripts remain ignored under `.local/verification/reports/test-overhaul/`; historical M15 timeout is retained, not counted as assertion proof. All first-pass backend tests completed without hang (3398pass,1failure,15xfail,2skip,24subtests); one stale pre-repair test was collected before settings correction. Frontend896pass/5expected failures and build pass. Final stable-tree backend/static gates still pending. No actual model/network/browser verification is required for the authorized network-free test overhaul; fixtures drive production app/workflow paths.
+
+## Independent review and later gates
+
+Sol Medium reviewer inspected test-only changes and named deletion replacements; no product changes or lost regression coverage found. It identified a cross-phase replay-ID assertion gap, fixed in `4855d8e`, and missing report indexing, fixed in `6c25720`. Suggested parser isolation is implemented in `6d92402`. Launcher readiness now has event/clock-controlled success, early exit and deadline coverage (`83ba375`).
+
+One confirmed review defect mattered: the parity strict xfail initially masked an AttributeError before running the script (`eb40301`). Repair `58d2083` patches the actual local-import dependencies and injects HTTP ConnectError so the real count collector executes. With `--runxfail`, the failure is now precisely `assert 'ok' != 'ok'`, not setup; normal embedding suite10pass/1skip/1xfail. `raises=AssertionError` limits the expected failure. This illustrates why strict xfail alone is insufficient evidence of the intended bug; failure location must be verified.
+
+Journey tests now114pass in normal and reversed file order, and each of the six files passes alone (10/54/4/7/22/17). Raw `journey-determinism.log` records outputs. H7/H8/H12 reruns now assertion-kill all three targeted historical reversions. Each has113passing cases alongside the one intended failure; no hang. All coordinator-owned disposable mutation worktrees were removed.
+
+Final static gates pass: engineering, global Ruff, stricter tooling subset, Python formatting, frontend ESLint and Prettier. Frontend896pass/5expected failures and production build pass (existing bundle warnings). Final backend rerun on updated test tree remains in progress. No remote publication performed.
