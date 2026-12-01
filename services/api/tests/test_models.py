@@ -112,6 +112,89 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
                 self.info = info
                 self.assertEqual((await self.gateway.list_models())["models"][0]["thinking"], expected)
 
+    async def test_tool_capability_is_reported_and_checked_for_the_selected_model(self):
+        self.info["capabilities"].append("tools")
+        self.assertTrue(await self.gateway.supports_tools("qwen3.5:4b-q8_0"))
+        self.assertTrue((await self.gateway.list_models())["models"][0]["tools"])
+        self.assertEqual(
+            [body["model"] for path, body in self.requests if path == "/api/show"],
+            ["qwen3.5:4b-q8_0", "qwen3.5:4b-q8_0"],
+        )
+
+    async def test_missing_tool_capability_is_unsupported_without_name_guessing(self):
+        self.info["capabilities"] = ["completion"]
+        self.tags = [{"name": "qwen3.5-tools:4b"}]
+        self.assertFalse(await self.gateway.supports_tools("qwen3.5-tools:4b"))
+        self.assertFalse((await self.gateway.list_models())["models"][0]["tools"])
+
+    async def test_native_tools_request_emits_completed_tool_call_and_keeps_input_immutable(self):
+        tool_spec = {
+            "type": "function",
+            "function": {
+                "name": "search_selected_documents",
+                "parameters": {"type": "object", "properties": {"query": {"type": "string"}}},
+            },
+        }
+        self.info["capabilities"].append("tools")
+        self.parts = [
+            b'{"message":{"content":"I should search.","tool_calls":[{"function":{"index":0,"name":"search_selected_documents","arguments":{"query":"topic"}}}]},"done":false}\n',
+            b'{"done":true,"prompt_eval_count":10,"eval_count":2}\n',
+        ]
+        original = copy.deepcopy(tool_spec)
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                [{"role": "user", "content": "Find it."}],
+                "qwen3.5:4b-q8_0",
+                False,
+                generation_lock=self.generation_lock,
+                tools=[tool_spec],
+            )
+        ]
+        payload = next(body for path, body in self.requests if path == "/api/chat")
+        self.assertEqual(payload["tools"], [tool_spec])
+        self.assertNotIn("format", payload)
+        self.assertEqual(payload["options"]["temperature"], 0)
+        self.assertEqual(
+            events,
+            [
+                {"type": "token", "text": "I should search."},
+                {
+                    "type": "tool_calls",
+                    "calls": [{"function": {"index": 0, "name": "search_selected_documents", "arguments": {"query": "topic"}}}],
+                },
+                {
+                    "type": "done",
+                    "context": {"used": 12, "limit": 32768, "estimated": False, "truncated_messages": 0},
+                    "model": "qwen3.5:4b-q8_0",
+                },
+            ],
+        )
+        self.assertEqual(tool_spec, original)
+
+    async def test_tools_and_structured_response_schema_cannot_be_combined(self):
+        self.info["capabilities"].append("tools")
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                [{"role": "user", "content": "Choose."}],
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                response_schema={"type": "object"},
+                tools=[{"type": "function"}],
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertNotIn("/api/chat", [path for path, _ in self.requests])
+
+    async def test_unsolicited_tool_call_is_not_silently_discarded(self):
+        self.parts = [
+            b'{"message":{"tool_calls":[{"function":{"name":"unexpected","arguments":{}}}]},"done":true}\n'
+        ]
+        events = await self.collect()
+        self.assertEqual(events[-2]["type"], "tool_calls")
+        self.assertEqual(events[-1]["type"], "done")
+
     async def test_split_ndjson_thinking_content_actual_usage_and_options(self):
         events = await self.collect()
         self.assertEqual(
