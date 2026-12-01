@@ -479,10 +479,30 @@ def test_proficiency_reads_legacy_control_text_without_rewriting_it():
     assert validate_proficiency(legacy) == legacy
 
 
+def test_manual_update_can_change_comfort_on_a_legacy_control_concept():
+    legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy note"), revision=4)
+    saved = update_manual_proficiency(
+        legacy,
+        f"{1:032x}",
+        updates={"comfort": "comfortable"},
+        expected_revision=4,
+        updated_at=LATER,
+    )
+    assert saved["entries"][0]["concept"] == "Legacy\x7f concept"
+    assert saved["entries"][0]["comfort"] == "comfortable"
+
+
 def test_batch_can_update_legacy_control_row_without_rewriting_unchanged_text():
     legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"), revision=4)
     saved = _batch(legacy, updates=[{"id": f"{1:032x}", "comfort": "comfortable"}])
     assert saved["entries"][0]["concept"] == "Legacy\x7f concept"
+    assert saved["entries"][0]["notes"] == "Legacy\x85 note"
+    assert saved["entries"][0]["comfort"] == "comfortable"
+
+
+def test_batch_can_update_model_comfort_with_legacy_unchanged_note():
+    legacy = _state(_model(1, "Legacy requirement", notes="Legacy\x85 note"), revision=4)
+    saved = _batch(legacy, updates=[{"id": f"{1:032x}", "comfort": "comfortable"}])
     assert saved["entries"][0]["notes"] == "Legacy\x85 note"
     assert saved["entries"][0]["comfort"] == "comfortable"
 
