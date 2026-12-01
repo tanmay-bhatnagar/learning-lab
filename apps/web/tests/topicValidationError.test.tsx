@@ -11,7 +11,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test('shows a learner-safe validation message in the new-topic modal and banner', async () => {
+test('shows a readable validation message in the new-topic modal and banner', async () => {
   const fake = installFakeApi();
   const topicName = 'Bad\u007fTopic';
   const validationMessage = 'Topic name must contain printable text.';
@@ -22,7 +22,7 @@ test('shows a learner-safe validation message in the new-topic modal and banner'
         loc: ['body', 'name'],
         msg: `Value error, ${validationMessage}`,
         input: topicName,
-        ctx: { error: validationMessage },
+        ctx: { error: {} },
       },
     ],
   };

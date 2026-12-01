@@ -1,20 +1,13 @@
 import { z } from 'zod';
 import { formatParseError, parsePayload, streamEventSchema, type StreamEvent } from './types';
 
-type FastApiValidationError = { type: string; loc: unknown[]; msg: string };
-
-function isFastApiValidationError(value: unknown): value is FastApiValidationError {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'type' in value &&
-    typeof value.type === 'string' &&
-    'loc' in value &&
-    Array.isArray(value.loc) &&
-    'msg' in value &&
-    typeof value.msg === 'string'
-  );
-}
+const validationIssueSchema = z.object({
+  type: z.string(),
+  loc: z.array(z.union([z.string(), z.number().int()])),
+  msg: z.string(),
+});
+const validationDetailSchema = z.array(validationIssueSchema).min(1);
+type FastApiValidationError = z.infer<typeof validationIssueSchema>;
 
 function validationMessage(error: FastApiValidationError): string {
   if (error.msg === 'Field required') {
@@ -25,11 +18,19 @@ function validationMessage(error: FastApiValidationError): string {
 
 export function parseErrorDetail(body: unknown, fallback: string): string {
   if (typeof body === 'object' && body !== null && 'detail' in body) {
-    const detail = (body as { detail?: unknown }).detail;
+    const detail = body.detail;
     if (typeof detail === 'string') return detail;
     if (Array.isArray(detail)) {
-      if (detail.length === 0 || !detail.every(isFastApiValidationError)) return fallback;
-      const messages = [...new Set(detail.map(validationMessage).filter((message) => message.length > 0))];
+      const parsed = validationDetailSchema.safeParse(detail);
+      if (!parsed.success) return fallback;
+      const messages = [
+        ...new Set(
+          parsed.data
+            .map(validationMessage)
+            .map((message) => message.trim())
+            .filter(Boolean),
+        ),
+      ];
       return messages.length > 0 ? messages.join(' ') : fallback;
     }
     if (detail !== undefined) return JSON.stringify(detail);

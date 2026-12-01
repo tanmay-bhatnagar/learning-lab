@@ -41,7 +41,7 @@ describe('api client', () => {
             loc: ['body', 'name'],
             msg: `Value error, ${validationMessage}`,
             input: invalidTopic,
-              ctx: { error: {} },
+            ctx: { error: {} },
           },
         ],
       },
@@ -58,6 +58,30 @@ describe('api client', () => {
     expect(parseErrorDetail({}, 'fallback')).toBe('fallback');
     expect(parseErrorDetail(null, 'fallback')).toBe('fallback');
     expect(parseErrorDetail('plain text', 'fallback')).toBe('fallback');
+  });
+
+  test.each([
+    [[], 'fallback'],
+    [[{ type: 'value_error', loc: [{}], msg: 'Untrusted issue' }], 'fallback'],
+    [[{ type: 'value_error', loc: ['body', 'name'], msg: 'Bad name.' }, { unknown: true }], 'fallback'],
+    [[{ type: 'value_error', loc: ['body', 'name'], msg: '   ' }], 'fallback'],
+    [[{ type: 'value_error', loc: ['body', 'name'], msg: '' }], 'fallback'],
+    [
+      [
+        { type: 'value_error', loc: ['body', 'name'], msg: 'Value error, Bad name.' },
+        { type: 'value_error', loc: ['body', 'name'], msg: 'Bad name.' },
+      ],
+      'Bad name.',
+    ],
+    [
+      [
+        { type: 'value_error', loc: ['body', 'name'], msg: 'Bad name.' },
+        { type: 'value_error', loc: ['body', 'model'], msg: 'Choose a model.' },
+      ],
+      'Bad name. Choose a model.',
+    ],
+  ])('handles validation issue coverage without dumping unknown fields (%#)', (detail, expected) => {
+    expect(parseErrorDetail({ detail }, 'fallback')).toBe(expected);
   });
 
   test('readErrorDetail falls back to the status message when the error body is not JSON', async () => {
