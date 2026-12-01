@@ -88,3 +88,11 @@ def test_legacy_messages_remain_valid_and_are_not_migrated():
     before = deepcopy(session)
     assert validated_prerequisite_imports(session, "default") == []
     assert session == before
+
+
+def test_import_timestamp_cannot_precede_completed_assessment():
+    message = _message()
+    message["prerequisite_import"]["imported_at"] = "2026-10-12T23:59:00+00:00"
+
+    with pytest.raises(CorruptData, match="immutable identity or content"):
+        validated_prerequisite_imports({"messages": [message]}, "default")
