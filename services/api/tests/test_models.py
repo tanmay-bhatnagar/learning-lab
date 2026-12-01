@@ -208,6 +208,59 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("context limit", events[-1]["message"])
         self.assertNotIn("/api/chat", [path for path, _ in self.requests])
 
+    async def test_native_exchange_messages_are_rechecked_against_context_limit(self):
+        self.info["capabilities"].append("tools")
+        context_limit = 256
+        messages = [
+            {"role": "user", "content": "Question"},
+            {"role": "assistant", "content": "x" * 500, "tool_calls": [{"function": {"name": "search"}}]},
+            {"role": "tool", "tool_name": "search", "content": "result"},
+        ]
+        metadata = {"used": 1, "limit": context_limit, "estimated": True, "truncated_messages": 0}
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                messages,
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                context_limit=context_limit,
+                context_metadata=metadata,
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("context limit", events[-1]["message"])
+        self.assertNotIn("/api/chat", [path for path, _ in self.requests])
+
+    async def test_native_tool_definitions_are_counted_without_precomputed_metadata(self):
+        self.info["capabilities"].append("tools")
+        tool_spec = {"type": "function", "function": {"name": "x", "parameters": {"description": "x" * 500}}}
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                [{"role": "user", "content": "short"}],
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                context_limit=256,
+                tools=[tool_spec],
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("context limit", events[-1]["message"])
+        self.assertNotIn("/api/chat", [path for path, _ in self.requests])
+
+    async def test_empty_native_tool_calls_array_is_ordinary_no_call_completion(self):
+        self.parts = [b'{"message":{"content":"answer","tool_calls":[]},"done":true}\n']
+        events = await self.collect()
+        self.assertEqual([event["type"] for event in events], ["token", "done"])
+
+    async def test_native_tool_call_response_is_bounded(self):
+        self.parts = [
+            (json.dumps({"message": {"content": "x" * (80 * 1024), "tool_calls": []}, "done": True}) + "\n").encode()
+        ]
+        events = await self.collect()
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertNotIn("done", [event["type"] for event in events])
+
     async def test_tools_and_structured_response_schema_cannot_be_combined(self):
         self.info["capabilities"].append("tools")
         events = [
