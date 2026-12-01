@@ -383,6 +383,39 @@ def test_upload_routes_accept_their_configured_limit_and_reject_beyond_it(seeded
         assert _error_shape(rejected) is None
 
 
+HOSTILE_FILENAMES = (
+    "a" * 300 + ".pdf",
+    "é" * 200 + ".pdf",
+    "../escape.pdf",
+    "dir/inner.pdf",
+    "..\\escape.pdf",
+    ".pdf",
+    "x\x00.pdf",
+    "CON.pdf",
+    " .pdf",
+    "\u202etxt.pdf",
+)
+
+
+def test_upload_routes_answer_hostile_filenames_without_500_or_escaping_their_folder(seeded):
+    client, ws, ids = seeded
+    outside = _outside_snapshot(ws)
+    failures = []
+    for method, path in [(method, path) for (method, path), route in ROUTES.items() if route.upload]:
+        for name in HOSTILE_FILENAMES:
+            data = synthetic_pdf("hostile") if path.endswith("/files") else b"%PDF-1.7\nhostile cv\n"
+            response = client.request(method, _fill(path, ids), files={"file": (name, data, "application/pdf")})
+            if response.status_code >= 500 or (response.status_code >= 400 and _error_shape(response)):
+                failures.append((path, name[:20], response.status_code, response.text[:120]))
+            elif response.status_code == 201:
+                stored = response.json()["original_name"]
+                if "/" in stored or "\\" in stored or stored in {".", ".."} or "\x00" in stored:
+                    failures.append((path, name[:20], "unsafe stored name", stored))
+    assert not failures, "\n".join(map(repr, failures))
+    assert _outside_snapshot(ws) == outside
+    assert not list(ws.base.rglob("escape.pdf")), "a traversal name never becomes a stored file"
+
+
 def test_foreign_browser_origins_are_refused_on_every_route(seeded):
     client, _, ids = seeded
     failures = []

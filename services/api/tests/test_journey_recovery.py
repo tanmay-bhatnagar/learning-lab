@@ -338,6 +338,38 @@ def test_a_failed_progress_draft_saves_nothing_and_releases_the_topic(prepared, 
         assert ok(saved)["revision"] == 1
 
 
+class NonFiniteEmbeddings(ScriptedGateway):
+    async def embed_texts(self, texts, model, *, generation_lock):
+        async with generation_lock:
+            self.embed_calls += 1
+            return [[float("nan")] + [float("inf")] * 15 for _ in texts]
+
+
+def test_non_finite_embeddings_never_reach_the_index_and_chat_falls_back_to_the_document_text(tmp_path):
+    ws = workspace(tmp_path / "degraded", "Synthetic recovery policy.")
+    gateway = NonFiniteEmbeddings()
+    with running(ws, gateway) as client:
+        topic = create_topic(client, "Degraded")
+        record = upload_pdf(client, topic)
+        assert (record["status"], record["index_status"]) == ("ready", "error")
+        assert gateway.embed_calls >= 1
+        assert "calibration constant" in client.get(f"/api/topics/{topic}/files/{record['id']}/markdown").text
+
+        trace = client.post(
+            f"/api/topics/{topic}/retrieval/trace", json={"query": "calibration constant", "file_ids": [record["id"]]}
+        )
+        assert trace.status_code == 409 and trace.json() == {"detail": "paper.pdf is not indexed."}
+
+        status, events = stream(
+            client, f"/api/topics/{topic}/chat", chat_body("What is the constant?", file_ids=[record["id"]])
+        )
+        assert (status, events[-1]["type"]) == (200, "done")
+        assert "The calibration constant is exactly 42." in str(gateway.requests[-1].messages)
+
+    with running(ws, ScriptedGateway()) as client:
+        assert client.get(f"/api/topics/{topic}/files").json()["files"][0]["index_status"] == "error"
+
+
 def test_disconnect_mid_reply_keeps_partial_text_cancels_the_trace_and_frees_the_topic(prepared):
     p = prepared
     gateway = ScriptedGateway(faults={"chat": "hold"})
