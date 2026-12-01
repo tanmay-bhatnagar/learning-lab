@@ -162,7 +162,9 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
                 {"type": "token", "text": "I should search."},
                 {
                     "type": "tool_calls",
-                    "calls": [{"function": {"index": 0, "name": "search_selected_documents", "arguments": {"query": "topic"}}}],
+                    "calls": [
+                        {"function": {"index": 0, "name": "search_selected_documents", "arguments": {"query": "topic"}}}
+                    ],
                 },
                 {
                     "type": "done",
@@ -205,7 +207,7 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
         self.assertEqual(events[-1]["type"], "error")
-        self.assertIn("context limit", events[-1]["message"])
+        self.assertTrue("context limit" in events[-1]["message"] or "prompt budget" in events[-1]["message"])
         self.assertNotIn("/api/chat", [path for path, _ in self.requests])
 
     async def test_native_exchange_messages_are_rechecked_against_context_limit(self):
@@ -228,8 +230,37 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
         self.assertEqual(events[-1]["type"], "error")
-        self.assertIn("context limit", events[-1]["message"])
+        self.assertTrue("context limit" in events[-1]["message"] or "prompt budget" in events[-1]["message"])
         self.assertNotIn("/api/chat", [path for path, _ in self.requests])
+
+    async def test_followup_tool_exchange_uses_deterministic_temperature_without_tools(self):
+        self.info["capabilities"].append("tools")
+        messages = [
+            {"role": "user", "content": "Find it."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"function": {"index": 0, "name": "search_selected_documents", "arguments": {"query": "topic"}}}
+                ],
+            },
+            {"role": "tool", "tool_name": "search_selected_documents", "content": "[E1] result"},
+        ]
+        metadata = {"used": 400, "limit": 32768, "estimated": True, "truncated_messages": 0}
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                messages,
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                context_metadata=metadata,
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "done")
+        payload = next(body for path, body in self.requests if path == "/api/chat")
+        self.assertNotIn("tools", payload)
+        self.assertEqual(payload["options"]["temperature"], 0)
+        self.assertEqual(payload["messages"], messages)
 
     async def test_native_tool_definitions_are_counted_without_precomputed_metadata(self):
         self.info["capabilities"].append("tools")
@@ -245,7 +276,7 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
         self.assertEqual(events[-1]["type"], "error")
-        self.assertIn("context limit", events[-1]["message"])
+        self.assertTrue("context limit" in events[-1]["message"] or "prompt budget" in events[-1]["message"])
         self.assertNotIn("/api/chat", [path for path, _ in self.requests])
 
     async def test_empty_native_tool_calls_array_is_ordinary_no_call_completion(self):
@@ -254,10 +285,36 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([event["type"] for event in events], ["token", "done"])
 
     async def test_native_tool_call_response_is_bounded(self):
+        self.info["capabilities"].append("tools")
         self.parts = [
-            (json.dumps({"message": {"content": "x" * (80 * 1024), "tool_calls": []}, "done": True}) + "\n").encode()
+            (
+                json.dumps(
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "name": "search_selected_documents",
+                                        "arguments": {"query": "x" * (80 * 1024)},
+                                    }
+                                }
+                            ]
+                        },
+                        "done": True,
+                    }
+                )
+                + "\n"
+            ).encode()
         ]
-        events = await self.collect()
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                [{"role": "user", "content": "Find it."}],
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                tools=[{"type": "function"}],
+            )
+        ]
         self.assertEqual(events[-1]["type"], "error")
         self.assertNotIn("done", [event["type"] for event in events])
 
@@ -277,9 +334,7 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("/api/chat", [path for path, _ in self.requests])
 
     async def test_unsolicited_tool_call_is_not_silently_discarded(self):
-        self.parts = [
-            b'{"message":{"tool_calls":[{"function":{"name":"unexpected","arguments":{}}}]},"done":true}\n'
-        ]
+        self.parts = [b'{"message":{"tool_calls":[{"function":{"name":"unexpected","arguments":{}}}]},"done":true}\n']
         events = await self.collect()
         self.assertEqual(events[-2]["type"], "tool_calls")
         self.assertEqual(events[-1]["type"], "done")

@@ -15,8 +15,10 @@ from lab.contracts import CloseableAsyncStream
 from lab.context import (
     DEFAULT_CONTEXT_LIMIT,
     estimate_messages,
+    estimate_request,
     estimate_tokens,
     prepare_context,
+    prepare_context_details,
     response_token_reserve,
 )
 from lab.errors import (
@@ -27,6 +29,7 @@ from lab.errors import (
 )
 
 _DEFAULT_OLLAMA_URL = "http://localhost:11434"
+_MAX_NATIVE_RESPONSE_BYTES = 80 * 1024
 
 
 def display_name(model: str, details: dict) -> str:
@@ -160,21 +163,37 @@ class OllamaGateway:
             if response_schema is not None and tools is not None:
                 raise ValueError("Native tools cannot be combined with a structured response schema")
             if tools is not None and (
-                not isinstance(tools, list)
-                or not tools
-                or any(not isinstance(tool, dict) for tool in tools)
+                not isinstance(tools, list) or not tools or any(not isinstance(tool, dict) for tool in tools)
             ):
                 raise ValueError("Native tools must be a non-empty list of function definitions")
+            native_exchange = tools is not None or any(
+                message.get("tool_calls") or message.get("role") == "tool" for message in messages
+            )
+            schema_overhead = estimate_request([], tools) - estimate_messages([]) if tools is not None else 0
+            protected_tool_indices = {
+                index
+                for index, message in enumerate(messages)
+                if message.get("tool_calls") or message.get("role") == "tool"
+            }
             if context_metadata is not None:
                 reserve = response_token_reserve(context_limit)
-                used = context_metadata.get("used", estimate_messages(messages))
-                if tools is not None:
-                    used = max(used, estimate_messages(messages) + estimate_tokens(json.dumps(tools, ensure_ascii=False)))
+                used = context_metadata.get("used", estimate_request(messages, tools))
+                if native_exchange:
+                    used = max(used, estimate_request(messages, tools))
                 if used > context_limit - reserve:
                     raise ValueError("Prompt exceeds configured context limit")
                 prompt = messages
                 context = dict(context_metadata)
+                if native_exchange:
+                    context["used"] = used
                 prediction = reserve
+            elif native_exchange:
+                prompt, context, prediction, _ = prepare_context_details(
+                    messages,
+                    context_limit,
+                    protected_indices=protected_tool_indices,
+                    overhead_tokens=schema_overhead,
+                )
             else:
                 prompt, context, prediction = prepare_context(messages, context_limit)
             async with generation_lock:
@@ -194,7 +213,7 @@ class OllamaGateway:
                     if self._is_remote(model, info):
                         raise RemoteModelRejected("Remote/cloud models are not supported; select a local model")
                     capabilities = info.get("capabilities")
-                    if tools is not None and not (isinstance(capabilities, list) and "tools" in capabilities):
+                    if native_exchange and not (isinstance(capabilities, list) and "tools" in capabilities):
                         raise ValueError("The selected local model does not support native tools")
                     if self._messages_have_images(prompt) and not self._vision(info):
                         raise ValueError(
@@ -248,13 +267,18 @@ class OllamaGateway:
                                     raise ValueError("Invalid Ollama stream text")
                                 if text:
                                     generated += estimate_tokens(text)
+                                    if native_exchange and generated > _MAX_NATIVE_RESPONSE_BYTES:
+                                        raise ValueError("Native tool response exceeded its byte limit")
                                     yield {"type": kind, "text": text}
                             calls = message.get("tool_calls")
                             if calls is not None:
-                                if not isinstance(calls, list) or not calls or any(not isinstance(call, dict) for call in calls):
+                                if not isinstance(calls, list) or any(not isinstance(call, dict) for call in calls):
                                     raise ValueError("Invalid Ollama tool-call event")
-                                generated += estimate_tokens(json.dumps(calls, ensure_ascii=False))
-                                yield {"type": "tool_calls", "calls": deepcopy(calls)}
+                                if calls:
+                                    generated += estimate_tokens(json.dumps(calls, ensure_ascii=False))
+                                    if generated > _MAX_NATIVE_RESPONSE_BYTES:
+                                        raise ValueError("Native tool response exceeded its byte limit")
+                                    yield {"type": "tool_calls", "calls": deepcopy(calls)}
                             if chunk.get("done") is True:
                                 if chunk.get("done_reason") == "length":
                                     yield {
