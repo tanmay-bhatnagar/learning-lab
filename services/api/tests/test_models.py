@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import httpx
 from lab.context import prepare_context
+from lab.errors import ModelMetadataUnavailable
 from lab.models import OllamaGateway
 
 
@@ -127,6 +128,19 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         self.tags = [{"name": "qwen3.5-tools:4b"}]
         self.assertFalse(await self.gateway.supports_tools("qwen3.5-tools:4b"))
         self.assertFalse((await self.gateway.list_models())["models"][0]["tools"])
+
+    async def test_tool_capability_metadata_failures_are_safe_domain_errors(self):
+        for configure in [
+            lambda: setattr(self, "status", 503),
+            lambda: setattr(self, "tags", {"malformed": True}),
+        ]:
+            with self.subTest(configure=configure):
+                self.status = 200
+                self.tags = [{"name": "qwen3.5:4b-q8_0"}]
+                configure()
+                with self.assertRaises(ModelMetadataUnavailable) as caught:
+                    await self.gateway.supports_tools("qwen3.5:4b-q8_0")
+                self.assertEqual(str(caught.exception), "Model metadata unavailable; cannot verify native-tool support")
 
     async def test_native_tools_request_emits_completed_tool_call_and_keeps_input_immutable(self):
         tool_spec = {
