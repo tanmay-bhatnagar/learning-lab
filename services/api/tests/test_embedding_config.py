@@ -236,7 +236,9 @@ def test_chunk_tokenizer_counts_embedding_special_tokens_at_boundary(monkeypatch
     )
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: parity script reports status ok after all Ollama counts fail")
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError, reason="BUG: parity script reports status ok after all Ollama counts fail"
+)
 def test_tokenizer_parity_marks_unavailable_ollama_as_degraded(monkeypatch, tmp_path, capsys):
     import importlib.util
     import json
@@ -248,12 +250,15 @@ def test_tokenizer_parity_marks_unavailable_ollama_as_degraded(monkeypatch, tmp_
     spec = importlib.util.spec_from_file_location("tokenizer_parity", script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    monkeypatch.setattr(module, "tokenizer_path", lambda _model: tmp_path)
-    monkeypatch.setattr(module, "count_embedding_tokens", lambda _text, _model: 2)
+    import httpx
+    from lab import embedding_config
 
-    async def unavailable_counts(_base_url, _model, texts):
-        return [None] * len(texts)
+    monkeypatch.setattr(embedding_config, "tokenizer_path", lambda _model: tmp_path)
+    monkeypatch.setattr(embedding_config, "count_embedding_tokens", lambda _text, _model: 2)
 
-    monkeypatch.setattr(module, "_ollama_counts", unavailable_counts)
+    async def unavailable_remote(_client, *_args, **_kwargs):
+        raise httpx.ConnectError("Synthetic unavailable Ollama")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", unavailable_remote)
     module.main()
     assert json.loads(capsys.readouterr().out)["status"] != "ok"
