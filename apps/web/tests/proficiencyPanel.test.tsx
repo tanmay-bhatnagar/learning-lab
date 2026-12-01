@@ -126,6 +126,30 @@ describe('My proficiency panel', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Your edits are kept');
   });
 
+  test('forgets a converged edit before a later reload introduces newer remote values', async () => {
+    const user = userEvent.setup();
+    const entry = {
+      id: 'manual-basic-python',
+      concept: 'Basic Python',
+      comfort: 'new' as const,
+      note: 'Old note',
+      kind: 'manual' as const,
+    };
+    const view = render(<MyProficiencyPanel {...baseProps} entries={[entry]} />);
+
+    const notes = screen.getByRole('textbox', { name: 'Notes for Basic Python' });
+    await user.clear(notes);
+    await user.type(notes, 'My local note');
+    view.rerender(<MyProficiencyPanel {...baseProps} entries={[{ ...entry, note: 'My local note' }]} />);
+    expect(screen.getByRole('textbox', { name: 'Notes for Basic Python' })).toHaveValue('My local note');
+
+    view.rerender(
+      <MyProficiencyPanel {...baseProps} entries={[{ ...entry, comfort: 'comfortable', note: 'Later remote note' }]} />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Your comfort with Basic Python' })).toHaveValue('comfortable');
+    expect(screen.getByRole('textbox', { name: 'Notes for Basic Python' })).toHaveValue('Later remote note');
+  });
+
   test('asks independently about every model requirement and keeps its recommendation distinct from self-report', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

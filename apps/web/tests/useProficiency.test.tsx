@@ -178,6 +178,71 @@ describe('useProficiency', () => {
     });
   });
 
+  test('reconciles a lost-ack addition against the trimmed concept and notes saved by the server', async () => {
+    const savedEntry: ProficiencyState['entries'][number] = {
+      id: manualId,
+      concept: 'Synthetic skill',
+      comfort: 'new',
+      notes: 'Learner note',
+      source_kind: 'user_manual',
+      updated_at: '2026-12-01T00:00:00Z',
+    };
+    let persisted = false;
+    vi.spyOn(profileApi, 'getProfile').mockResolvedValue(emptyProfile);
+    vi.spyOn(profileApi, 'getProficiency').mockImplementation(async () => ({
+      schema_version: 1,
+      revision: persisted ? 1 : 0,
+      entries: persisted ? [savedEntry] : [],
+    }));
+    const save = vi.spyOn(profileApi, 'saveProficiencyBatch').mockImplementation(async () => {
+      persisted = true;
+      throw new Error('Connection lost after saving');
+    });
+    function Harness() {
+      const state = useProficiency('docling');
+      return (
+        <MyProficiencyPanel
+          requirements={[]}
+          entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
+          cvs={[]}
+          selectedCvId=""
+          activeConversationId=""
+          includeCv={false}
+          busy={false}
+          saving={false}
+          error={state.proficiencyError ?? ''}
+          notice=""
+          preferencesAvailable={false}
+          refreshing={false}
+          onSave={state.saveProficiency}
+          onRefresh={state.refreshProficiency}
+          onUploadCv={state.uploadCv}
+          onSelectCv={() => undefined}
+          onRevokeCv={() => undefined}
+          onIncludeCvChange={() => undefined}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Harness />);
+    await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(1));
+    await user.type(screen.getByRole('textbox', { name: 'Add a skill or concept' }), 'Synthetic skill');
+    await user.click(screen.getByRole('button', { name: 'Add skill' }));
+    await user.type(screen.getByRole('textbox', { name: 'Skill or concept Synthetic skill' }), ' ');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Your comfort with Synthetic skill/ }), 'new');
+    await user.type(screen.getByRole('textbox', { name: /Notes for Synthetic skill/ }), ' Learner note ');
+    await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost after saving');
+    expect(save.mock.calls[0]?.[0].additions).toEqual([
+      { concept: 'Synthetic skill', comfort: 'new', notes: ' Learner note ' },
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Reload proficiency' }));
+    await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getAllByRole('group', { name: 'Synthetic skill' })).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Discard unsaved draft' })).not.toBeInTheDocument();
+  });
+
   test('rebases only edited proficiency fields after a conflict reload', async () => {
     const oldEntry: ProficiencyState['entries'][number] = {
       id: manualId,
