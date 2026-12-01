@@ -52,7 +52,7 @@ export function FileRow({ file, selected, busy, topicReady, onToggle, onInspect 
         ))}
         {file.error && <p className="field-error">{file.error}</p>}
       </div>
-      <button className="secondary" onClick={onInspect}>
+      <button className="secondary" aria-label={`Inspect ${file.name}`} onClick={onInspect}>
         Inspect <ChevronRight size={14} />
       </button>
     </div>

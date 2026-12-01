@@ -63,6 +63,7 @@ export function Sidebar({
           <button
             key={t.id}
             className={`topic-item ${topic === t.id ? 'selected' : ''}`}
+            aria-current={topic === t.id ? 'page' : undefined}
             disabled={busy}
             onClick={() => onSelectTopic(t.id)}
           >

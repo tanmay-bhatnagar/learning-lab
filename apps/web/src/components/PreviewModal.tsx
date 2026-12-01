@@ -2,6 +2,7 @@ import { ExternalLink, FileText, LoaderCircle, X } from 'lucide-react';
 import { fileOriginalPath } from '../api/urls';
 import type { LabFile } from '../api/types';
 import { RichText } from './RichText';
+import { useModalLifecycle } from '../hooks/useModalLifecycle';
 
 type Props = {
   topic: string;
@@ -15,9 +16,18 @@ type Props = {
 };
 
 export function PreviewModal({ topic, file, tab, markdown, loading, error, onTab, onClose }: Props) {
+  const dialogRef = useModalLifecycle({ onEscape: onClose, initialFocus: '[aria-label="Close preview"]' });
+
   return (
     <div className="modal-backdrop">
-      <section className="preview-modal" role="dialog" aria-modal="true" aria-label={`Inspect ${file.name}`}>
+      <section
+        ref={dialogRef}
+        className="preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Inspect ${file.name}`}
+        tabIndex={-1}
+      >
         <div className="preview-header">
           <FileText size={20} />
           <strong>{file.name}</strong>

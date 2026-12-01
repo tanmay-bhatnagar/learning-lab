@@ -36,7 +36,7 @@ describe('FileRow', () => {
 
     expect(screen.getByText('docling · ready · hybrid index · 3 pages · 0 visuals')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Include paper.pdf in chat' }));
-    await user.click(screen.getByRole('button', { name: 'Inspect' }));
+    await user.click(screen.getByRole('button', { name: 'Inspect paper.pdf' }));
     expect(props.onToggle).toHaveBeenCalledWith(true);
     expect(props.onInspect).toHaveBeenCalledTimes(1);
   });
@@ -126,7 +126,7 @@ describe('FilesPanel', () => {
     expect(screen.getByText('1 selected for your next message')).toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Include a.pdf in chat' }));
-    await user.click(screen.getAllByRole('button', { name: 'Inspect' })[1]);
+    await user.click(screen.getAllByRole('button', { name: /Inspect b\.pdf/ })[0]);
     await user.selectOptions(screen.getByRole('combobox', { name: 'PDF parser' }), 'markitdown');
     await user.click(screen.getByRole('button', { name: /Drop PDFs here or click to browse/ }));
     await user.click(screen.getByRole('button', { name: 'Return to conversation →' }));

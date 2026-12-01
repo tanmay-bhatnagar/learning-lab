@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import type { MessageRetrieval } from '../src/api/types';
 import { App } from '../src/App';
 import { MessageSources } from '../src/citations';
@@ -52,7 +52,7 @@ describe('accessible names', () => {
     await user.click(within(topicDialog).getByRole('button', { name: 'Close' }));
 
     await user.click(screen.getByRole('button', { name: /Attached files/ }));
-    await user.click((await screen.findAllByRole('button', { name: 'Inspect' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: 'Inspect paper-a.pdf' }))[0]);
     const preview = await screen.findByRole('dialog', { name: 'Inspect paper-a.pdf' });
     expect(preview).toHaveAttribute('aria-modal', 'true');
     await user.click(within(preview).getByRole('button', { name: 'Close preview' }));
@@ -71,7 +71,7 @@ describe('documented accessibility gaps', () => {
   test('Escape closes the file preview dialog', async () => {
     const user = await renderReady();
     await user.click(screen.getByRole('button', { name: /Attached files/ }));
-    await user.click((await screen.findAllByRole('button', { name: 'Inspect' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: 'Inspect paper-a.pdf' }))[0]);
     await screen.findByRole('dialog', { name: 'Inspect paper-a.pdf' });
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -107,12 +107,16 @@ describe('documented accessibility gaps', () => {
     const dialog = screen.getByRole('dialog', { name: 'Make room for a new topic' });
     const name = within(dialog).getByRole('textbox', { name: 'Topic name' });
     const create = within(dialog).getByRole('button', { name: 'Create topic' });
+    const close = within(dialog).getByRole('button', { name: 'Close' });
 
     expect(name).toHaveFocus();
+    await user.type(name, 'Synthetic topic');
     await user.tab();
     expect(create).toHaveFocus();
     await user.tab();
-    expect(name).toHaveFocus();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(create).toHaveFocus();
     await user.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -129,7 +133,10 @@ describe('documented accessibility gaps', () => {
 
     expect(close).toHaveFocus();
     await user.tab();
-    expect(within(dialog).getByRole('button', { name: 'Parsed Markdown' })).toHaveFocus();
+    const parsed = within(dialog).getByRole('button', { name: 'Parsed Markdown' });
+    expect(parsed).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
     await user.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

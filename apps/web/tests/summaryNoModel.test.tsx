@@ -41,9 +41,8 @@ test('summary generation is refused with actionable guidance when no model is av
   await user.click((await screen.findAllByRole('button', { name: 'Select section' }))[0]);
 
   const generate = await screen.findByRole('button', { name: 'Generate summary' });
-  expect(generate).toBeDisabled();
-  expect(screen.getByRole('alert')).toHaveTextContent(/choose a model in settings/i);
   const before = calls.length;
   await user.click(generate);
   expect(calls).toHaveLength(before);
+  expect(screen.getByRole('alert')).toHaveTextContent(/choose an available model in settings/i);
 });

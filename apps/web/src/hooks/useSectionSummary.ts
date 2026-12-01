@@ -41,6 +41,7 @@ type Props = {
 
 type Generation = { controller: AbortController; scope: string; task: Promise<void> };
 type Import = { controller: AbortController; scope: string; selectionKey: string };
+const modelUnavailableMessage = 'Choose an available model in Settings before generating a summary.';
 
 function selectionKey(selection: MessageVersioning | undefined): string {
   return selection ? `${selection.active_path_id}:${selection.session_revision}` : '';
@@ -138,6 +139,12 @@ export function useSectionSummary({
   ]);
 
   useEffect(() => {
+    if (model) {
+      setView((previous) => (previous?.error === modelUnavailableMessage ? { ...previous, error: '' } : previous));
+    }
+  }, [model]);
+
+  useEffect(() => {
     const target = `${topic}:${fileId}:${sectionId}`;
     if (!map || !sectionId || lastScrollTarget.current === target) return;
     lastScrollTarget.current = target;
@@ -162,11 +169,22 @@ export function useSectionSummary({
   );
 
   const generate = useCallback(async () => {
-    if (!topic || !fileId || !map || map.revision !== activeIdentity.revision || !section || !model) return;
+    if (!topic || !fileId || !map || map.revision !== activeIdentity.revision || !section) return;
+    const requestIdentity = { topic, fileId, revision: map.revision, sectionId: section.id };
+    if (!model) {
+      setView((previous) =>
+        previous?.topic === topic &&
+        previous.fileId === fileId &&
+        previous.revision === map.revision &&
+        previous.sectionId === section.id
+          ? { ...previous, error: modelUnavailableMessage }
+          : { ...sectionSummaryState(requestIdentity, section), error: modelUnavailableMessage },
+      );
+      return;
+    }
     if (generation.current || activity !== 'idle' || !activityApi.begin('generateSummary')) return;
     const requestController = new AbortController();
     const requestScope = scopeKey;
-    const requestIdentity = { topic, fileId, revision: map.revision, sectionId: section.id };
     setActiveScope(requestScope);
     setNotice('');
     setView((previous) =>

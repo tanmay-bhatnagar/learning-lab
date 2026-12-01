@@ -1,4 +1,5 @@
 import { BookOpen, LoaderCircle, Plus, X } from 'lucide-react';
+import { useModalLifecycle } from '../hooks/useModalLifecycle';
 
 type Props = {
   name: string;
@@ -10,9 +11,22 @@ type Props = {
 };
 
 export function NewTopicModal({ name, creating, error, onChange, onClose, onSubmit }: Props) {
+  const dialogRef = useModalLifecycle({
+    onEscape: onClose,
+    canClose: !creating,
+    initialFocus: 'input',
+  });
+
   return (
     <div className="modal-backdrop">
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="topic-title">
+      <section
+        ref={dialogRef}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="topic-title"
+        tabIndex={-1}
+      >
         <button className="icon-button modal-close" aria-label="Close" disabled={creating} onClick={onClose}>
           <X size={19} />
         </button>
@@ -25,7 +39,6 @@ export function NewTopicModal({ name, creating, error, onChange, onClose, onSubm
           <label className="field">
             Topic name
             <input
-              autoFocus
               required
               maxLength={120}
               placeholder="e.g. Understanding neural networks"
