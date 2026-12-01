@@ -309,6 +309,9 @@ def test_provider_faults_end_the_stream_visibly_save_the_documented_record_and_r
         if kind != "chat":
             assert events[-1]["attempt_id"] == events[0]["attempt_id"]
 
+        assert not client.app.state.deps.locks[prepared.topic].locked(), (
+            "failed reply must release its lease before reads"
+        )
         observed = outcome(client, prepared)
         want = tuple(prepared.summary if part == "<previous>" else part for part in expected[fault])
         assert observed == want
