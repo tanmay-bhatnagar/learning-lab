@@ -1,5 +1,7 @@
 # Workflow resume — design for discussion
 
+**Deferred by Tanmay on1December2026.** Preserved for future reference; no implementation/retry allowance was approved. See the [final scope decision](2026_12_01_workflow_resume_discussion.md#final-scope-decision--deferred-1-december-2026).
+
 Date: 1 December 2026. Baseline `e8c1902`. **Proposed, not implementation approval.** Separate design record from research. Sol Medium design agent read full root/skill policy and delivered the scope, Stop/history and bounded-retry recommendations below. Its turn hit usage limits before a final report. The coordinator completed this draft using those actual findings and the [saved research](2026_12_01_workflow_resume_research.md). Detailed contracts below are coordinator proposals, not independently completed agent design review.
 
 ## Learner behavior and the benefit

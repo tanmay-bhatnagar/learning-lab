@@ -1,6 +1,6 @@
 # Workflow resume — discussion and decision path
 
-1 December 2026. Coordinator synthesis for Tanmay; **discussion draft, no implementation yet**. Baseline `e8c1902`. Separate [research](2026_12_01_workflow_resume_research.md) and [design](2026_12_01_workflow_resume_design.md) records preserve actual partial agent findings and clearly marked coordinator completion. Both agents exhausted usage before final reports; no claim of completed independent design/research review. No application changes, installations, real inference or remote push in this task.
+1 December 2026. Coordinator synthesis for Tanmay; **deferred by Tanmay after discussion; no implementation**. Baseline `e8c1902`. Separate [research](2026_12_01_workflow_resume_research.md) and [design](2026_12_01_workflow_resume_design.md) records preserve actual partial agent findings and clearly marked coordinator completion. Both agents exhausted usage before final reports; no claim of completed independent design/research review. No application changes, installations, real inference or remote push in this task.
 
 ## What was learned
 
@@ -45,3 +45,14 @@ Eight meaningful slices: characterize agreed behavior; real saver/codec spike; p
 Research probe script/results remain ignored under `.local/verification/reports/workflow-resume/2026_12_01_checkpoint_probes.py` and `.json`. No live parser/model/topic data was used. Coordinator inspected them, checked installed versions and current official framework/PyPI metadata. The probes do not establish SQLite persistence, crash recovery, production serialization, image replay or UI correctness. Documentation engineering/link/diff checks validate these saved notes, not a working resume feature.
 
 Research checkpoint `68bb26a`; design checkpoint `66669bd`. This synthesis preserves attribution and actual alternatives rather than reconstructing unrecorded decisions. Complete independent agent reports remain outstanding after usage reset; user discussion can proceed from the verified findings without treating the proposals as approved.
+
+
+## Final scope decision — deferred, 1 December 2026
+
+Tanmay chose to defer checkpointing as a good-to-have until a concrete need arises. This supersedes the proposed implementation sequence and pending scope/retry choices above; they are preserved as history, not approved work. Existing Regenerate provides the desired fresh answer after interruption. No Resume button, saver dependency, staged-output store, extra generation allowance or new Stop endpoint will be implemented for this increment.
+
+Decision evidence: our short workflows already have saved-state recovery and explicit fresh attempts. Checkpoint reuse would save some completed search/decision work, but needs extra storage, freshness checks, lifecycle controls and reconciliation. The user does not currently need that optimization. LangGraph remains the workflow orchestrator; a durable saver is not required merely to use it.
+
+Revisit when a real longer/costly workflow makes repeated completed work material, or the user explicitly chooses to study checkpointing. That future owner must revalidate dependencies and unresolved crash/budget contracts rather than treat this draft as implementation-ready. No claims of completed disk persistence or independent agent final reports are added.
+
+The next recommended current-scope work is full R1 acceptance: validate existing user flows together and repair observed gaps. Broader interrupt approvals still need a concrete operation requiring them; compaction remains separately deferred. Neither constitutes an automatic authorization to implement another feature. This decision changes documentation/roadmap only; app behavior is unchanged.

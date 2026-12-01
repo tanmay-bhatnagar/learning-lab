@@ -1,5 +1,7 @@
 # Workflow resume — research findings
 
+**Deferred by Tanmay on1December2026.** Preserved for future reference; no implementation/retry allowance was approved. See the [final scope decision](2026_12_01_workflow_resume_discussion.md#final-scope-decision--deferred-1-december-2026).
+
 Date: 1 December 2026. Baseline: `e8c1902`, clean at start. **Planning only.** Separate research record, preserving research-agent findings and coordinator supplementation. Research ran as configured Sol High and acknowledged full root/skill policy. The agent hit a usage limit before returning a final report; its complete independent report/review is outstanding. This is a coordinator-completed record of findings actually delivered, not an invented final agent report.
 
 ## Question and existing behavior

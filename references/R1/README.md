@@ -27,8 +27,10 @@ Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8
 | Order | Work |
 | --- | --- |
 | 7–8 | Native selected-document retrieval tools and validation implemented; per-message consent enforced. Durable interrupt approvals for a concrete broader operation remain separate. |
-| 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume remains pending. |
+| 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume is deferred until a concrete need arises. |
 | 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
+
+**1December scope decision:** checkpoint resume is deferred, not an R1 completion requirement. Existing Regenerate handles fresh answers after interruption. Next recommended work is full R1 acceptance and fixes for observed gaps; broader interrupt approvals await a concrete operation requiring them. [Decision and preserved plan](../../docs/reports/workflow-resume/2026_12_01_workflow_resume_discussion.md#final-scope-decision--deferred-1-december-2026).
 
 Final implementation split confirmed on29October: **points1–3 (request identity, backend ownership and saved-state reconciliation) form restart recovery; point4 is deferred into general message reprocessing immediately afterward**. Recovery displays saved results/interruption without new Retry/Ask again/Regenerate controls or automatic model calls. Existing normal sending/generation remains available. That separately implemented feature (completed30October, see below) covers fresh answers for any selected prior question with added/removed context documents, including completed or interrupted attempts; active generation stops first. Exact editing/history-branch behavior belongs to its design. Unsaved editor/candidate recovery, periodic token snapshots and durable saved-step graph resume are outside this recovery increment. Compaction remains deferred.
 
