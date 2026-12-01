@@ -296,9 +296,9 @@ class Store:
     def _conversation_title(title: str) -> str:
         if (
             not isinstance(title, str)
+            or any(not char.isprintable() for char in title)
             or not (title := title.strip())
             or len(title) > 120
-            or any(not char.isprintable() for char in title)
         ):
             raise InvalidInput("Conversation title must be 1–120 printable characters.")
         return title
