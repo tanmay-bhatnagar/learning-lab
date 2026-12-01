@@ -89,6 +89,7 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
                         "display_name": "Qwen 3.5 · 4B · 8-bit",
                         "max_context_length": 32768,
                         "vision": False,
+                        "tools": False,
                     }
                 ]
             },
@@ -171,6 +172,41 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(tool_spec, original)
+
+    async def test_native_tool_request_rechecks_capability_before_chat(self):
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                [{"role": "user", "content": "Choose."}],
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                tools=[{"type": "function"}],
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("does not support native tools", events[-1]["message"])
+        self.assertNotIn("/api/chat", [path for path, _ in self.requests])
+
+    async def test_native_tool_context_overhead_is_included_in_preflight(self):
+        tool_spec = {"type": "function", "function": {"name": "x", "parameters": {"type": "object"}}}
+        self.info["capabilities"].append("tools")
+        context_limit = 256
+        messages = [{"role": "user", "content": "short"}]
+        metadata = {"used": 1, "limit": context_limit, "estimated": True, "truncated_messages": 0}
+        events = [
+            event
+            async for event in self.gateway.stream_chat(
+                messages,
+                "qwen3.5:4b-q8_0",
+                generation_lock=self.generation_lock,
+                context_limit=context_limit,
+                context_metadata=metadata,
+                tools=[tool_spec] * 2,
+            )
+        ]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("context limit", events[-1]["message"])
+        self.assertNotIn("/api/chat", [path for path, _ in self.requests])
 
     async def test_tools_and_structured_response_schema_cannot_be_combined(self):
         self.info["capabilities"].append("tools")

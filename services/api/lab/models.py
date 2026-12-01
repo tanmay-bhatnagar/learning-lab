@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 import json
 import math
 import re
@@ -90,11 +91,18 @@ class OllamaGateway:
                             "parameter_size": details.get("parameter_size", ""),
                             "thinking": self._thinking(name, info),
                             "vision": self._vision(info),
+                            "tools": self._supports_tools(info),
                         }
                     )
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             result["error"] = f"Ollama unavailable: {exc}"
         return result
+
+    async def supports_tools(self, model: str) -> bool:
+        """Report native-tool support from the selected installed model's metadata."""
+        async with self._client() as client:
+            _, info = await self._resolve_local_model(client, model)
+        return self._supports_tools(info)
 
     async def embed_texts(
         self,
@@ -146,11 +154,22 @@ class OllamaGateway:
         *,
         generation_lock: asyncio.Lock,
         response_schema: dict | None = None,
+        tools: list[dict] | None = None,
     ) -> CloseableAsyncStream:
         try:
+            if response_schema is not None and tools is not None:
+                raise ValueError("Native tools cannot be combined with a structured response schema")
+            if tools is not None and (
+                not isinstance(tools, list)
+                or not tools
+                or any(not isinstance(tool, dict) for tool in tools)
+            ):
+                raise ValueError("Native tools must be a non-empty list of function definitions")
             if context_metadata is not None:
                 reserve = response_token_reserve(context_limit)
                 used = context_metadata.get("used", estimate_messages(messages))
+                if tools is not None:
+                    used = max(used, estimate_messages(messages) + estimate_tokens(json.dumps(tools, ensure_ascii=False)))
                 if used > context_limit - reserve:
                     raise ValueError("Prompt exceeds configured context limit")
                 prompt = messages
@@ -174,6 +193,9 @@ class OllamaGateway:
                         ) from exc
                     if self._is_remote(model, info):
                         raise RemoteModelRejected("Remote/cloud models are not supported; select a local model")
+                    capabilities = info.get("capabilities")
+                    if tools is not None and not (isinstance(capabilities, list) and "tools" in capabilities):
+                        raise ValueError("The selected local model does not support native tools")
                     if self._messages_have_images(prompt) and not self._vision(info):
                         raise ValueError(
                             "This model does not support vision; remove images or select a vision-capable model"
@@ -192,6 +214,11 @@ class OllamaGateway:
                     }
                     if response_schema is not None:
                         payload["format"] = response_schema
+                        payload["options"]["temperature"] = 0
+                    if tools is not None:
+                        payload["tools"] = deepcopy(tools)
+                        payload["options"]["temperature"] = 0
+                    if tools is None and any(message.get("tool_calls") for message in prompt):
                         payload["options"]["temperature"] = 0
                     if thinking["type"] == "toggle" and type(think) is bool:
                         payload["think"] = think
@@ -222,6 +249,12 @@ class OllamaGateway:
                                 if text:
                                     generated += estimate_tokens(text)
                                     yield {"type": kind, "text": text}
+                            calls = message.get("tool_calls")
+                            if calls is not None:
+                                if not isinstance(calls, list) or not calls or any(not isinstance(call, dict) for call in calls):
+                                    raise ValueError("Invalid Ollama tool-call event")
+                                generated += estimate_tokens(json.dumps(calls, ensure_ascii=False))
+                                yield {"type": "tool_calls", "calls": deepcopy(calls)}
                             if chunk.get("done") is True:
                                 if chunk.get("done_reason") == "length":
                                     yield {
@@ -308,6 +341,10 @@ class OllamaGateway:
 
     def _vision(self, info: dict) -> bool:
         return "vision" in info.get("capabilities", [])
+
+    def _supports_tools(self, info: dict) -> bool:
+        capabilities = info.get("capabilities")
+        return isinstance(capabilities, list) and "tools" in capabilities
 
     def _messages_have_images(self, messages: list[dict]) -> bool:
         return any(self._message_images(message) for message in messages)

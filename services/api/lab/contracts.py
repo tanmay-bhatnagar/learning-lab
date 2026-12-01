@@ -203,6 +203,8 @@ class TopicSettings(Protocol):
 class ModelGateway(Protocol):
     async def list_models(self) -> dict[str, object]: ...
 
+    async def supports_tools(self, model: str) -> bool: ...
+
     async def embed_texts(
         self,
         texts: list[str],
@@ -221,6 +223,7 @@ class ModelGateway(Protocol):
         *,
         generation_lock: asyncio.Lock,
         response_schema: dict | None = None,
+        tools: list[dict] | None = None,
     ) -> CloseableAsyncStream: ...
 
 
