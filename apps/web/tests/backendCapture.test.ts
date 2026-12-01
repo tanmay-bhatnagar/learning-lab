@@ -174,7 +174,12 @@ describe('captured backend payloads parse with the browser schemas', () => {
     expect(status).toBeGreaterThanOrEqual(400);
     respondWith(name);
     const { detail } = payload as { detail: unknown };
-    const expected = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    const expected =
+      name === 'topic.create.validation.error'
+        ? 'Name is required.'
+        : typeof detail === 'string'
+          ? detail
+          : JSON.stringify(detail);
     await expect(api('/any', settingsSchema)).rejects.toThrow(expected);
   });
 

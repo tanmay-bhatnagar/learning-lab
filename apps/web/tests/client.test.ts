@@ -14,10 +14,46 @@ const ndjson = (text: string, status = 200) =>
   );
 
 describe('api client', () => {
-  test('parseErrorDetail stringifies structured FastAPI detail arrays', () => {
+  test('turns FastAPI validation arrays into learner messages without exposing debug fields', () => {
     expect(parseErrorDetail({ detail: 'Topic missing' }, 'fallback')).toBe('Topic missing');
-    expect(parseErrorDetail({ detail: [{ msg: 'bad field' }] }, 'fallback')).toBe(
-      JSON.stringify([{ msg: 'bad field' }]),
+    expect(
+      parseErrorDetail(
+        {
+          detail: [
+            {
+              type: 'missing',
+              loc: ['body', 'name'],
+              msg: 'Field required',
+              input: {},
+            },
+          ],
+        },
+        'fallback',
+      ),
+    ).toBe('Name is required.');
+    const invalidTopic = 'Bad\u007fTopic';
+    const validationMessage = 'Topic name must contain printable text.';
+    const message = parseErrorDetail(
+      {
+        detail: [
+          {
+            type: 'value_error',
+            loc: ['body', 'name'],
+            msg: `Value error, ${validationMessage}`,
+            input: invalidTopic,
+            ctx: { error: validationMessage },
+          },
+        ],
+      },
+      'fallback',
+    );
+    expect(message).toBe(validationMessage);
+    expect(message).not.toContain(invalidTopic);
+    expect(message).not.toContain('input');
+    expect(message).not.toContain('ctx');
+    expect(parseErrorDetail({ detail: [{ unknown: 'debug data' }] }, 'fallback')).toBe('fallback');
+    expect(parseErrorDetail({ detail: { error: 'legacy structured error' } }, 'fallback')).toBe(
+      JSON.stringify({ error: 'legacy structured error' }),
     );
     expect(parseErrorDetail({}, 'fallback')).toBe('fallback');
     expect(parseErrorDetail(null, 'fallback')).toBe('fallback');
