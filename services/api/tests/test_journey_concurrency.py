@@ -350,3 +350,34 @@ def test_parallel_cv_uploads_with_one_filename_never_overwrite_each_other(prepar
         assert len(cvs) == 1
         stored = (p.ws.profile / "CVs" / cvs[0]["original_name"]).read_bytes()
         assert stored == b"%PDF-1.7\n" + bodies[winner], "losers never overwrite the accepted CV"
+
+
+def test_lifespan_shutdown_cancels_a_held_reply_and_releases_resources(prepared):
+    p = prepared
+    gateway = ScriptedGateway(faults={"chat": "hold"})
+    app = build_app(p.ws, gateway)
+
+    async def run():
+        manager = async_client(app)
+        client = await manager.__aenter__()
+        reply = asyncio.create_task(client.post(f"/api/topics/{p.topic}/chat", json=chat_body("Shutdown?")))
+        try:
+            await wait_for(gateway.started)
+            await asyncio.wait_for(manager.__aexit__(None, None, None), timeout=5)
+            response = await asyncio.wait_for(reply, timeout=5)
+            assert response.status_code == 200
+            assert not app.state.deps.locks[p.topic].locked()
+            assert not app.state.deps.model_generation_lock.locked()
+            assert not app.state.deps.active_runs._runs
+            assert gateway.closed_streams == 1
+        finally:
+            gateway.release.set()
+            if not reply.done():
+                reply.cancel()
+                await asyncio.gather(reply, return_exceptions=True)
+
+    asyncio.run(run())
+    with running(p.ws, ScriptedGateway()) as client:
+        saved = versions(client, p.topic)["messages"]
+        assert saved[-2]["content"] == "Shutdown?"
+        assert saved[-1]["incomplete"] is True
