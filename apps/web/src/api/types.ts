@@ -290,6 +290,7 @@ export const modelSchema = z.looseObject({
   quantization: z.string().nullish(),
   parameter_size: z.string().nullish(),
   vision: z.boolean().nullish(),
+  tools: z.boolean().nullish(),
   thinking: z.looseObject({
     type: thinkingTypeSchema,
     levels: z.array(z.string()).nullish(),

@@ -2,7 +2,7 @@ import directCapture from './fixtures/evidenceSearch/direct.json';
 import invalidCapture from './fixtures/evidenceSearch/invalid.json';
 import searchCapture from './fixtures/evidenceSearch/search.json';
 import { describe, expect, test } from 'vitest';
-import { messagesResponseSchema, streamEventSchema } from '../src/api/types';
+import { messagesResponseSchema, modelsResponseSchema, streamEventSchema } from '../src/api/types';
 
 const captures = [directCapture, searchCapture, invalidCapture];
 
@@ -110,6 +110,13 @@ describe('captured optional evidence-search wire contract', () => {
     retrieval.tool_transport = 'native';
     retrieval.inline_source_labels = [1];
     expect(messagesResponseSchema.safeParse(saved).success).toBe(false);
+  });
+
+  test('model tool capability is optional for legacy records and strictly boolean', () => {
+    const model = { id: 'local', name: 'local', thinking: { type: 'none' } };
+    expect(modelsResponseSchema.parse({ models: [model] }).models[0]).toEqual(model);
+    expect(modelsResponseSchema.parse({ models: [{ ...model, tools: true }] }).models[0].tools).toBe(true);
+    expect(modelsResponseSchema.safeParse({ models: [{ ...model, tools: 'yes' }] }).success).toBe(false);
   });
 
   test('public evidence status accepts only documented stages and safe warning text', () => {
