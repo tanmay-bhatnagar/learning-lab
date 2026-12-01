@@ -173,6 +173,34 @@ CANARIES = {
 }
 
 
+def test_retrieval_warning_never_exposes_backend_warning_text():
+    canary = "CANARY-QUERY-PRIVATE-7c1d"
+    record = query_traces.started_record(
+        topic_id="topic",
+        conversation_id="conversation",
+        message_chars=len(canary),
+        model="fake",
+        think=None,
+        context_limit=4096,
+        embedding_model=None,
+        retrieval_top_k=None,
+        now="2026-12-01T00:00:00+00:00",
+        trace_id="trace",
+    )
+
+    traced = query_traces.retrieval_fields(
+        record,
+        selected_file_ids=[],
+        search_result={"hits": [], "mode": "keyword", "warning": canary},
+        retained_ids=set(),
+        citations=[],
+        retrieval_ms=0.0,
+    )
+
+    assert traced["retrieval_warning"] == "degraded"
+    assert canary not in json.dumps(traced)
+
+
 def test_traces_never_store_question_prompt_answer_thinking_evidence_or_error_text(tmp_path, monkeypatch):
     policy = tmp_path / "policy.md"
     policy.write_text(f"Synthetic runtime policy {CANARIES['policy']}.", encoding="utf-8")
