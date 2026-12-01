@@ -234,3 +234,26 @@ def test_chunk_tokenizer_counts_embedding_special_tokens_at_boundary(monkeypatch
         <= complete - 1
         for chunk in chunks
     )
+
+
+@pytest.mark.xfail(strict=True, reason="BUG: parity script reports status ok after all Ollama counts fail")
+def test_tokenizer_parity_marks_unavailable_ollama_as_degraded(monkeypatch, tmp_path, capsys):
+    import importlib.util
+    import json
+
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[3] / "scripts/check_embedding_tokenizer_parity.py"
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    spec = importlib.util.spec_from_file_location("tokenizer_parity", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "tokenizer_path", lambda _model: tmp_path)
+    monkeypatch.setattr(module, "count_embedding_tokens", lambda _text, _model: 2)
+
+    async def unavailable_counts(_base_url, _model, texts):
+        return [None] * len(texts)
+
+    monkeypatch.setattr(module, "_ollama_counts", unavailable_counts)
+    module.main()
+    assert json.loads(capsys.readouterr().out)["status"] != "ok"
