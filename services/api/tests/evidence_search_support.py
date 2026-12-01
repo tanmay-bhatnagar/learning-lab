@@ -127,6 +127,9 @@ class ScriptedGateway:
         self.calls: list[GatewayCall] = []
         self.embed_calls = 0
 
+    async def supports_tools(self, model):
+        return False
+
     async def list_models(self) -> dict[str, object]:
         return {"models": [{"id": MODEL, "vision": self.vision}]}
 

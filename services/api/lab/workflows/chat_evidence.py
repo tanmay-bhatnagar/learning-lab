@@ -411,14 +411,8 @@ async def invalid_prepare_node(_state: ChatOptInState, runtime: Runtime[ChatOptI
     return {"stage": "invalid_prepare"}
 
 
-async def lookup_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutionContext]) -> ChatOptInState:
+async def authorize_lookup_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutionContext]) -> ChatOptInState:
     ctx = runtime.context
-    try:
-        revalidate_supplied_snapshot(ctx, ctx.initial_retained, supplied_images=ctx.initial_images)
-    except (Conflict, InvalidInput):
-        ctx.evidence_state["outcome"] = "error"
-        ctx.observer.set_workflow_error("snapshot_changed", INVALID_OUTPUT)
-        return {"route": "error", "stage": "lookup"}
     try:
         authorize_selected_search(
             ctx.evidence_scope,
@@ -428,6 +422,21 @@ async def lookup_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutio
     except InvalidInput:
         ctx.evidence_state["outcome"] = "error"
         ctx.observer.set_workflow_error("tool_not_authorized", LOOKUP_ERROR)
+        return {"route": "error", "stage": "authorize_lookup"}
+    return {"stage": "authorize_lookup"}
+
+
+async def route_after_authorization(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutionContext]) -> str:
+    return "prepare_publication" if runtime.context.observer.workflow_error is not None else "lookup"
+
+
+async def lookup_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutionContext]) -> ChatOptInState:
+    ctx = runtime.context
+    try:
+        revalidate_supplied_snapshot(ctx, ctx.initial_retained, supplied_images=ctx.initial_images)
+    except (Conflict, InvalidInput):
+        ctx.evidence_state["outcome"] = "error"
+        ctx.observer.set_workflow_error("snapshot_changed", INVALID_OUTPUT)
         return {"route": "error", "stage": "lookup"}
     ctx.evidence_state["lookup_count"] = 1
     query = ctx.observer.search_query or ""
@@ -636,6 +645,7 @@ def build_optin_execution_graph() -> CompiledStateGraph[ChatOptInState, ChatOptI
     builder.add_node("decision", decision_node)
     builder.add_node("direct_answer", direct_answer_node)
     builder.add_node("invalid_prepare", invalid_prepare_node)
+    builder.add_node("authorize_lookup", authorize_lookup_node)
     builder.add_node("lookup", lookup_node)
     builder.add_node("merge_final_plan", merge_final_plan_node)
     builder.add_node("stream_final_answer", stream_final_answer_node)
@@ -652,9 +662,14 @@ def build_optin_execution_graph() -> CompiledStateGraph[ChatOptInState, ChatOptI
         {
             "direct": "direct_answer",
             "invalid": "invalid_prepare",
-            "search": "lookup",
+            "search": "authorize_lookup",
             "error": "prepare_publication",
         },
+    )
+    builder.add_conditional_edges(
+        "authorize_lookup",
+        route_after_authorization,
+        {"lookup": "lookup", "prepare_publication": "prepare_publication"},
     )
     builder.add_edge("direct_answer", "prepare_publication")
     builder.add_conditional_edges(

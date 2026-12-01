@@ -12,10 +12,11 @@ from lab.web.middleware import FinalizedStreamingResponse
 from tests.test_evidence_chat import _app, _chat_scope, _retriever, _topic_with_index
 
 
+@pytest.mark.parametrize("native", [False, True])
 @pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
 @pytest.mark.parametrize("http_middleware", [True, False])
 def test_disconnect_during_silent_initial_provider_cancels_and_saves_empty_incomplete_turn(
-    tmp_path, spec_version, http_middleware
+    tmp_path, spec_version, http_middleware, native
 ):
     entered = asyncio.Event()
     closed = asyncio.Event()
@@ -25,7 +26,7 @@ def test_disconnect_during_silent_initial_provider_cancels_and_saves_empty_incom
             self.calls = []
 
         async def supports_tools(self, model):
-            return False
+            return native
 
         async def list_models(self):
             return {"models": [{"id": "local", "vision": False}]}
@@ -44,6 +45,7 @@ def test_disconnect_during_silent_initial_provider_cancels_and_saves_empty_incom
             *,
             generation_lock,
             response_schema=None,
+            tools=None,
         ):
             self.calls.append(messages)
 
