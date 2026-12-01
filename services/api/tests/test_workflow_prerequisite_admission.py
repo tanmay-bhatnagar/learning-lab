@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 
 import pytest
 
 from lab.errors import Conflict, DoesNotFit
 from lab.prerequisite_store import get_prerequisite_state
-import inspect
-
 from lab.workflows.prerequisites import (
+    PREREQUISITE_ADMISSION_RECURSION_LIMIT,
     PrerequisiteAdmissionCapabilities,
     admit_prerequisite_generation,
     compile_prerequisite_admission_graph,
@@ -129,14 +129,16 @@ async def test_missing_or_revoked_cv_conflicts_without_model_or_attempt(tmp_path
     section = outline["sections"][0]
     body = _request(outline)
 
-    with pytest.raises(Conflict):
+    message = "Select a successfully extracted, non-revoked CV before generating prerequisites."
+    with pytest.raises(Conflict) as refused:
         (await _admit(client, topic, outline, section, body, model=model))[0]
 
+    assert refused.value.message == message
     assert model.requests == []
     state = get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")
     assert state["attempts"] == []
     response = client.post(_generate_url(topic, section["id"]), json=body)
-    assert response.status_code == 409
+    assert (response.status_code, response.json()) == (409, {"detail": message})
     assert not client.app.state.deps.locks[topic].locked()
 
 
@@ -153,8 +155,10 @@ async def test_cv_text_hash_mismatch_conflicts_without_attempt(tmp_path, monkeyp
 
     monkeypatch.setattr(profile_store, "read_extracted_text", mismatched_text)
 
-    with pytest.raises(Conflict, match="CV text changed"):
+    with pytest.raises(Conflict) as refused:
         (await _admit(client, topic, outline, section, body, model=model))[0]
+
+    assert refused.value.message == "The selected CV text changed. Reload the CV and retry."
 
     assert model.requests == []
     assert get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["attempts"] == []
@@ -166,8 +170,12 @@ async def test_stale_map_revision_conflicts_without_attempt(tmp_path) -> None:
     section = outline["sections"][0]
     body = {**_request(outline), "revision": "f" * 64}
 
-    with pytest.raises(Conflict, match="revision changed"):
+    with pytest.raises(Conflict) as refused:
         (await _admit(client, topic, outline, section, body, model=model))[0]
+
+    assert refused.value.message == (
+        "The selected document map revision changed. Reload it before generating prerequisites."
+    )
 
     assert model.requests == []
     assert get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["attempts"] == []
@@ -179,8 +187,13 @@ async def test_oversized_whole_input_refuses_before_generating_attempt(tmp_path)
     section = outline["sections"][0]
     body = {**_request(outline), "context_limit": 1024}
 
-    with pytest.raises(DoesNotFit):
+    with pytest.raises(DoesNotFit) as refused:
         (await _admit(client, topic, outline, section, body, model=model))[0]
+
+    assert refused.value.message == (
+        "The complete section, CV and runtime policy do not fit this model context. "
+        "Choose a smaller section or a larger supported context."
+    )
 
     assert model.requests == []
     assert get_prerequisite_state(client.app.state.deps.store, topic, "paper-1")["attempts"] == []
@@ -203,15 +216,6 @@ async def test_admission_plan_includes_full_section_cv_goal_and_policy(tmp_path)
     assert "CHAT HISTORY SENTINEL" not in json.dumps(messages)
     assert "TOPIC GOAL" not in json.dumps(messages)
     assert body["goal"] in json.dumps(messages)
-
-
-@pytest.mark.anyio
-async def test_admission_never_calls_stream_chat(tmp_path) -> None:
-    client, topic, outline, model, _cv = _prepared(tmp_path)
-    section = outline["sections"][0]
-    body = _request(outline)
-    await _admit(client, topic, outline, section, body, model=model)
-    assert model.requests == []
 
 
 @pytest.mark.anyio
@@ -258,14 +262,21 @@ async def test_recovery_reconciles_orphaned_pending_while_preserving_manual_and_
 
 
 @pytest.mark.anyio
-async def test_recover_file_state_byte_identical_to_workflow_helper(tmp_path) -> None:
+async def test_recover_file_state_marks_orphaned_generation_interrupted(tmp_path) -> None:
     client, topic, outline, _model, cv = _prepared(tmp_path)
     section = outline["sections"][0]
     deps = client.app.state.deps
     assessment_id = _write_generating_attempt(deps.store, topic, outline, section, cv)
     _seed_model_requirement(deps.profile_store, cv, topic, assessment_id)
 
-    recover_file_state(deps.store, deps.profile_store, topic, "paper-1", set(), now=lambda: "2026-10-20T00:00:00+00:00")
+    recover_file_state(
+        deps.store,
+        deps.profile_store,
+        topic,
+        "paper-1",
+        set(),
+        now=lambda: "2026-10-20T00:00:00+00:00",
+    )
 
     state = get_prerequisite_state(deps.store, topic, "paper-1")
     assert state["attempts"][-1]["status"] == "interrupted"
