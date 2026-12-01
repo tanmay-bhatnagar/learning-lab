@@ -116,3 +116,50 @@ def test_focus_save_failure_can_retry_without_duplicate_snapshot(tmp_path, monke
     assert retry.status_code == 200 and retry.json()["imported"] is False
     assert len(retry.json()["messages"]) == 1
     assert get_conversation_profile(app.state.deps.store, topic)["active_assessment"]["assessment_id"] == "assessment-1"
+
+
+def test_versioned_import_requires_current_path_revision_and_preserves_session_on_refusal(tmp_path, monkeypatch):
+    from lab.chat_reprocessing import session_revision
+
+    app, client, topic = _prepared(tmp_path, monkeypatch)
+    conversation = app.state.deps.store.create_conversation(topic, "Versioned")["id"]
+    question, answer, path = (
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000002",
+        "00000000-0000-0000-0000-000000000003",
+    )
+    session = {
+        "schema_version": 2,
+        "revision": 1,
+        "messages": [
+            {"id": question, "role": "user", "content": "Question", "file_ids": []},
+            {"id": answer, "role": "assistant", "content": "Answer"},
+        ],
+        "paths": [{"id": path, "message_ids": [question, answer]}],
+        "active_path_id": path,
+    }
+    store = app.state.deps.store
+    store.save_session(topic, session, conversation)
+    session_path = store.topic(topic) / f"conversation_{conversation}.json"
+    before = session_path.read_bytes()
+    url = f"/api/topics/{topic}/conversations/{conversation}/prerequisite-imports"
+
+    stale = client.post(url, json={**_payload(), "path_id": path, "session_revision": "0" * 64})
+
+    assert stale.status_code == 409
+    assert stale.json() == {
+        "detail": "The conversation changed. Refresh it before generating or selecting an answer version."
+    }
+    assert session_path.read_bytes() == before
+    assert not app.state.deps.locks[topic].locked()
+
+    current = store.session(topic, conversation)
+    result = client.post(
+        url,
+        json={**_payload(), "path_id": path, "session_revision": session_revision(current)},
+    )
+    assert result.status_code == 200
+    saved = store.session(topic, conversation)
+    imported_id = result.json()["message"]["id"]
+    assert saved["paths"] == [{"id": path, "message_ids": [question, answer, imported_id]}]
+    assert result.json()["session_revision"] == session_revision(saved)
