@@ -1,6 +1,6 @@
 # R1 current state
 
-Completion status reconciled with the ordered roadmap on 30 October 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
+Completion status reconciled with the ordered roadmap on 1 December 2026; historical validation is labeled below. The [interactive system map](system-map.html) has two layers; select a block to see its components. [Editable diagram source](system-map.fragment.html). The full ordered plan remains in [R1.md](../../../R1.md).
 
 ## Built
 
@@ -17,15 +17,16 @@ Completion status reconciled with the ordered roadmap on 30 October 2026; histor
 - Request-scoped LangGraph admission and execution graphs for chat, section summaries and prerequisites, with unchanged HTTP contracts. See the [workflow study path](../../docs/workflows.md).
 
 - Saved-state restart recovery: exclusive backend ownership, linked accepted turns/results, truthful interruption display and existing-family reconciliation. [Contracts and limits](../../docs/restart_recovery.md).
+- Native selected-document retrieval: same-model Ollama tool exchange, explicit graph authorization, preselected JSON compatibility and protected context/source packing. [Study path](../../docs/retrieval_tools.md).
 - General message regeneration: edited question copies and document selection, preserved answer versions/continuations in the same chat, no-inference selection, guarded imports/progress and explicit fresh attempts. [Module study path](../../docs/message_reprocessing.md).
 
 ## R1 still to build
 
-Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8 is complete; graphs are request-scoped with no checkpointer, tools or interrupts.
+Order 6 (inferred prerequisites) is complete. The LangGraph part of orders 7–8 is complete; graphs are request-scoped with no checkpointer or interrupts; native selected-document tools are implemented.
 
 | Order | Work |
 | --- | --- |
-| 7–8 | Retrieval tools, tool-call validation and scoped approvals on the LangGraph workflows. |
+| 7–8 | Native selected-document retrieval tools and validation implemented; per-message consent enforced. Durable interrupt approvals for a concrete broader operation remain separate. |
 | 9–10 | Conversational questions, topic progress and saved-state restart recovery are implemented; durable graph-step resume remains pending. |
 | 11–12 | Full R1 acceptance demonstration; compaction deferred for a later comparison of approaches. |
 

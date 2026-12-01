@@ -2,7 +2,7 @@
 
 Chat, section summaries, personalized prerequisites and explicit topic-progress drafts run as LangGraph graphs. The pivot preserved its preexisting HTTP/NDJSON contracts and OpenAPI baseline; the later progress feature adds its own documented endpoints. HTTP characterization tests pin existing event order, saved records and traces. The [pivot plan](reports/langgraph-pivot/pivot_to_langgraph.md), [validation research](reports/langgraph-pivot/2026_10_20_langgraph_validation_research.md), [validation design](reports/langgraph-pivot/2026_10_20_langgraph_validation_design.md) and [implementation record](reports/langgraph-pivot/2026_10_20_langgraph_implementation.md) hold the decisions, deviations and verification evidence.
 
-Graphs are request-scoped: `checkpointer=None`, no LangGraph Store, no interrupts, no tools. Application stores own durable topic files, sessions, attempts, traces and progress; graphs do not become another data authority. Restart/resume, approvals and retrieval tools remain roadmap work; compaction is deferred. Topic progress is a separate topic-local editable note, not graph execution memory; its explicit draft workflow is described below. Conversational understanding questions are now part of the [runtime learning policy](runtime_policy.md#ordinary-conversational-explanations), using normal chat without a separate mode or grading workflow.
+Graphs are request-scoped: `checkpointer=None`, no LangGraph Store, no interrupts. Native retrieval uses a bounded explicit authorization/lookup node, not a generic tool loop. Application stores own durable topic files, sessions, attempts, traces and progress; graphs do not become another data authority. Durable saved-step resume and interrupt approvals remain roadmap work; native selected-document tools are described in [their study path](retrieval_tools.md); compaction is deferred. Topic progress is a separate topic-local editable note, not graph execution memory; its explicit draft workflow is described below. Conversational understanding questions are now part of the [runtime learning policy](runtime_policy.md#ordinary-conversational-explanations), using normal chat without a separate mode or grading workflow.
 
 ## Read these modules in order
 
@@ -49,7 +49,9 @@ flowchart TD
   ei -. error .-> pp[prepare_publication]
   d -. direct .-> da[direct_answer] --> pp
   d -. invalid .-> ip[invalid_prepare]
-  d -. search .-> lk[lookup]
+  d -. search .-> al[authorize_lookup]
+  al -. allowed .-> lk[lookup]
+  al -. refused .-> pp
   d -. error .-> pp
   ip -.-> sfa[stream_final_answer]
   ip -.-> pp
@@ -103,6 +105,7 @@ This keeps the pre-pivot rule: generated content is not proof of delivery. A dis
 ## Why a branch was taken
 
 - Opt-in chat buffers the first response until provider completion; partial JSON is never parsed. `decision` routes `direct` only for a valid answer action, `search` only for a valid lookup within the captured scope, `invalid` for a completed but invalid action (one fallback generation with a fixed warning), and `error` for provider failure, an oversized buffer or an unterminated stream (no second generation).
+- `authorize_lookup` enforces admitted consent, captured scope and one remaining lookup before effects. Native protocol invalidity is terminal; existing JSON invalidity retains its warned fallback.
 - `lookup` runs the app-owned search on the selected documents; the model supplies only a query. A lookup error or invalid result goes straight to publication; otherwise `merge_final_plan` revalidates the prompt-relevant snapshot before the second generation.
 - Prerequisite `check_current_inputs` re-reads the document map revision and the active CV's identity, status and extracted-text hash captured at admission. A change refuses publication rather than saving an assessment built from stale inputs.
 

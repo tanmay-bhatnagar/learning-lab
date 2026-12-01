@@ -2,6 +2,8 @@
 
 Date: 2 November 2026. Coordinator synthesis of separate research (Sol High) and design (Sol Medium). **Planning only; recommendations await Tanmay's discussion.** No application behavior changed. Earlier implementation approval covered message regeneration, not this increment.
 
+Subsequently approved for implementation on1December2026, including preselected JSON compatibility and visible invalid-native rejection. See the [dated implementation record](2026_12_01_retrieval_tools_implementation.md); the proposal below preserves the original discussion.
+
 ## Trigger and evidence
 
 The next current R1 roadmap item groups retrieval tools, validation and scoped approvals. Current [answer-or-search](../../evidence_search.md) already provides query-only model requests, server-owned selected-document scope, strict validation and finite LangGraph execution. Reimplementing that would not add capability. Research established that native `tools`/`tool_calls` transport is missing in the gateway; its MockHTTP probe found tool-only output currently becomes an empty completion. Design independently agreed on this distinction.

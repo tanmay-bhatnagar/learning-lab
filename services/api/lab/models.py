@@ -1,4 +1,4 @@
-"""Async local Ollama adapter for docs/API.md; no model downloads or tools."""
+"""Async local Ollama adapter with explicit native tool transport; no model downloads."""
 
 from __future__ import annotations
 
