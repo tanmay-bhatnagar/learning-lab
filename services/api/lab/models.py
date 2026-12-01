@@ -261,6 +261,8 @@ class OllamaGateway:
                             message = chunk.get("message") or {}
                             if not isinstance(message, dict):
                                 raise ValueError("Invalid Ollama stream message")
+                            if "role" in message and message["role"] != "assistant":
+                                raise ValueError("Invalid Ollama stream message role")
                             for field, kind in [("thinking", "thinking"), ("content", "token")]:
                                 text = message.get(field, "")
                                 if not isinstance(text, str):
