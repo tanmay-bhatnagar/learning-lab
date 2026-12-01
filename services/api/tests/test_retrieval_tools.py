@@ -100,6 +100,35 @@ def test_native_tool_call_yields_only_the_bounded_query_and_preserves_input():
     assert message == original
 
 
+def test_native_tool_call_accepts_optional_ollama_function_type():
+    action = parse_native_decision(
+        {"role": "assistant", "content": "", "tool_calls": [_call(id="call_123", type="function")]},
+        (),
+        can_search=True,
+    )
+
+    assert action == SearchSelectedAction(query="Appendix B comparison")
+
+
+def test_native_tool_call_rejects_unsupported_optional_type():
+    with pytest.raises(InvalidInput):
+        parse_native_decision(
+            {"role": "assistant", "content": "", "tool_calls": [_call(type="shell")]},
+            (),
+            can_search=True,
+        )
+
+
+@pytest.mark.parametrize("can_search", [None, 1, "true"])
+def test_native_direct_answer_requires_explicit_boolean_search_authority(can_search):
+    with pytest.raises(InvalidInput):
+        parse_native_decision(
+            {"role": "assistant", "content": "A direct answer."},
+            (),
+            can_search=can_search,
+        )
+
+
 @pytest.mark.parametrize(
     "message",
     [
