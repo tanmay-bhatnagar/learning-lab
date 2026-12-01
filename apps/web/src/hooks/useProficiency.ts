@@ -113,6 +113,7 @@ export function useProficiency(parser: string): UseProficiencyResult {
   const proficiencyRefreshController = useRef<AbortController | null>(null);
   const cvMutationController = useRef<AbortController | null>(null);
   const cvMutationRevision = useRef(0);
+  const profileMutationRevision = useRef(0);
   const previewRevision = useRef(0);
   const savePending = useRef(false);
 
@@ -162,17 +163,27 @@ export function useProficiency(parser: string): UseProficiencyResult {
     mountedRef.current = true;
     const profileController = new AbortController();
     const proficiencyController = new AbortController();
+    const profileRevisionAtLoad = profileMutationRevision.current;
     profileLoadController.current = profileController;
     proficiencyLoadController.current = proficiencyController;
     getProfile(profileController.signal).then(
       (value) => {
-        if (!mountedRef.current || profileController.signal.aborted) return;
+        if (
+          !mountedRef.current ||
+          profileController.signal.aborted ||
+          profileRevisionAtLoad !== profileMutationRevision.current
+        )
+          return;
         adoptProfile(value);
         setProfileError(null);
         void loadCvPreview(value.active_cv_id);
       },
       (error: unknown) => {
-        if (mountedRef.current && !profileController.signal.aborted) {
+        if (
+          mountedRef.current &&
+          !profileController.signal.aborted &&
+          profileRevisionAtLoad === profileMutationRevision.current
+        ) {
           setProfileError(errorMessage(error, 'Could not load the shared CV profile.'));
         }
       },
@@ -238,6 +249,7 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
+      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {
@@ -268,6 +280,7 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
+      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {
@@ -295,6 +308,7 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
+      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {

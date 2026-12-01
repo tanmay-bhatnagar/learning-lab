@@ -61,7 +61,12 @@ afterEach(() => vi.restoreAllMocks());
 describe('useProficiency', () => {
   test('does not let the initial profile read overwrite a profile refreshed after CV upload', async () => {
     const initial = deferred<Profile>();
-    const uploadedProfile: Profile = { ...emptyProfile, revision: 1, active_cv_id: cvOneId, cvs: [cvRecord(cvOneId, 'CV.pdf')] };
+    const uploadedProfile: Profile = {
+      ...emptyProfile,
+      revision: 1,
+      active_cv_id: cvOneId,
+      cvs: [cvRecord(cvOneId, 'CV.pdf')],
+    };
     vi.spyOn(profileApi, 'getProfile').mockReturnValueOnce(initial.promise).mockResolvedValue(uploadedProfile);
     vi.spyOn(profileApi, 'getProficiency').mockResolvedValue(emptyProficiency);
     vi.spyOn(profileApi, 'uploadCv').mockResolvedValue({ ...cvRecord(cvOneId, 'CV.pdf'), revision: 1 });

@@ -23,6 +23,19 @@ export type RequirementView = {
 
 export type ProficiencyEntryView = ProficiencyDraft;
 
+export type ProficiencyDraftEdit = {
+  draft: ProficiencyDraft;
+  baseline: ProficiencyDraft | null;
+  isNewAddition: boolean;
+};
+
+export type RefreshedDrafts = {
+  edits: ProficiencyDraftEdit[];
+  drafts: ProficiencyDraft[];
+  conflicts: string[];
+  uncertainAdditions: string[];
+};
+
 type StoredProficiencyEntryCommon = {
   id: string;
   concept: string;
@@ -101,14 +114,93 @@ export function hasDuplicateConcept(concept: string, drafts: ProficiencyDraft[])
 }
 
 export function mergeRefreshedDrafts(
-  current: ProficiencyDraft[],
+  current: ProficiencyDraftEdit[],
   incoming: ProficiencyDraft[],
   requirementIds: string[],
-): ProficiencyDraft[] {
+): RefreshedDrafts {
   const visibleRequirements = new Set(requirementIds);
   const retained = current.filter(
-    (draft) => draft.kind === 'manual' || (!!draft.requirementId && visibleRequirements.has(draft.requirementId)),
+    ({ draft }) => draft.kind === 'manual' || (!!draft.requirementId && visibleRequirements.has(draft.requirementId)),
   );
-  const existingIds = new Set(retained.map((draft) => draft.id));
-  return [...retained, ...incoming.filter((draft) => !existingIds.has(draft.id))];
+  const incomingById = new Map(incoming.map((draft) => [draft.id, draft]));
+  const reconciled: ProficiencyDraftEdit[] = [];
+  const conflicts: string[] = [];
+  const uncertainAdditions: string[] = [];
+
+  for (const edit of retained) {
+    const { draft, baseline } = edit;
+    if (edit.isNewAddition) {
+      const exactMatches = incoming.filter(
+        (candidate) =>
+          candidate.kind === 'manual' &&
+          candidate.concept === draft.concept &&
+          candidate.comfort === draft.comfort &&
+          candidate.note === draft.note,
+      );
+      if (exactMatches.length === 1) continue;
+      if (
+        exactMatches.length > 1 ||
+        incoming.some((candidate) => candidate.kind === 'manual' && candidate.concept === draft.concept)
+      ) {
+        uncertainAdditions.push(draft.id);
+      }
+      reconciled.push(edit);
+      continue;
+    }
+
+    const saved = incomingById.get(draft.id);
+    if (!saved) {
+      reconciled.push(edit);
+      conflicts.push(draft.id);
+      continue;
+    }
+    const baselineForSavedRow = baseline ?? saved;
+
+    const conceptDirty = draft.concept !== baselineForSavedRow.concept && draft.concept !== saved.concept;
+    const comfortDirty = draft.comfort !== baselineForSavedRow.comfort && draft.comfort !== saved.comfort;
+    const noteDirty = draft.note !== baselineForSavedRow.note && draft.note !== saved.note;
+    const merged: ProficiencyDraft = {
+      ...saved,
+      concept: draft.concept !== baselineForSavedRow.concept ? draft.concept : saved.concept,
+      comfort: draft.comfort !== baselineForSavedRow.comfort ? draft.comfort : saved.comfort,
+      note: draft.note !== baselineForSavedRow.note ? draft.note : saved.note,
+    };
+    const nextBaseline: ProficiencyDraft = {
+      ...baselineForSavedRow,
+      concept: draft.concept !== baselineForSavedRow.concept ? baselineForSavedRow.concept : saved.concept,
+      comfort: draft.comfort !== baselineForSavedRow.comfort ? baselineForSavedRow.comfort : saved.comfort,
+      note: draft.note !== baselineForSavedRow.note ? baselineForSavedRow.note : saved.note,
+    };
+    if (
+      draft.concept !== baselineForSavedRow.concept &&
+      saved.concept !== baselineForSavedRow.concept &&
+      draft.concept !== saved.concept
+    ) {
+      conflicts.push(`${draft.id}:concept`);
+    }
+    if (
+      draft.comfort !== baselineForSavedRow.comfort &&
+      saved.comfort !== baselineForSavedRow.comfort &&
+      draft.comfort !== saved.comfort
+    ) {
+      conflicts.push(`${draft.id}:comfort`);
+    }
+    if (
+      draft.note !== baselineForSavedRow.note &&
+      saved.note !== baselineForSavedRow.note &&
+      draft.note !== saved.note
+    ) {
+      conflicts.push(`${draft.id}:note`);
+    }
+    if (!conceptDirty && !comfortDirty && !noteDirty) continue;
+    reconciled.push({
+      draft: merged,
+      baseline: nextBaseline,
+      isNewAddition: false,
+    });
+  }
+
+  const retainedIds = new Set(reconciled.map(({ draft }) => draft.id));
+  const drafts = [...incoming.filter((draft) => !retainedIds.has(draft.id)), ...reconciled.map(({ draft }) => draft)];
+  return { edits: reconciled, drafts, conflicts, uncertainAdditions };
 }

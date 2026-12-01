@@ -98,15 +98,61 @@ describe('proficiency domain', () => {
     expect(hasDuplicateConcept('Topology', [manual])).toBe(false);
   });
 
-  test('refreshed drafts keep manual and still-visible requirement edits and add only new ids', () => {
+  test('rebase adopts untouched fields, preserves edited fields, and reports same-field collisions', () => {
+    const baseline = { ...manual, concept: 'Linear algebra', comfort: 'new' as const, note: '' };
+    const local = { ...baseline, concept: 'My concept', comfort: 'refresher' as const };
+    const incoming = [{ ...baseline, concept: 'Remote concept', comfort: 'comfortable' as const, note: 'Remote note' }];
+    const result = mergeRefreshedDrafts([{ draft: local, baseline, isNewAddition: false }], incoming, []);
+
+    expect(result.drafts).toEqual([{ ...incoming[0], concept: 'My concept', comfort: 'refresher' }]);
+    expect(result.conflicts).toEqual([`${manual.id}:concept`, `${manual.id}:comfort`]);
+    expect(result.uncertainAdditions).toEqual([]);
+  });
+
+  test('reconcile a new manual draft only against one exact manual row', () => {
+    const temporary: ProficiencyDraft = { ...manual, id: 'manual:temporary', comfort: 'new', note: 'Exact note' };
+    const exact: ProficiencyDraft = { ...temporary, id: 'server-id' };
+    const reconciled = mergeRefreshedDrafts([{ draft: temporary, baseline: null, isNewAddition: true }], [exact], []);
+    expect(reconciled.drafts).toEqual([exact]);
+    expect(reconciled.edits).toEqual([]);
+
+    const uncertain = mergeRefreshedDrafts(
+      [{ draft: temporary, baseline: null, isNewAddition: true }],
+      [{ ...exact, note: 'Different note' }],
+      [],
+    );
+    expect(uncertain.drafts).toHaveLength(2);
+    expect(uncertain.uncertainAdditions).toEqual(['manual:temporary']);
+  });
+
+  test('refreshed drafts keep only visible requirement edits', () => {
     const editedVisible = requirementDraft('r1', 'comfortable');
     const hidden = requirementDraft('r2', 'new');
-    const incoming = [requirementDraft('r1'), requirementDraft('r3'), { ...manual, comfort: '' as const }];
-    expect(mergeRefreshedDrafts([manual, editedVisible, hidden], incoming, ['r1', 'r3'])).toEqual([
-      manual,
-      editedVisible,
-      requirementDraft('r3'),
-    ]);
-    expect(mergeRefreshedDrafts([hidden], [], [])).toEqual([]);
+    const incoming = [requirementDraft('r1'), requirementDraft('r3')];
+    expect(
+      mergeRefreshedDrafts(
+        [
+          { draft: editedVisible, baseline: requirementDraft('r1'), isNewAddition: false },
+          { draft: hidden, baseline: requirementDraft('r2'), isNewAddition: false },
+        ],
+        incoming,
+        ['r1', 'r3'],
+      ).drafts,
+    ).toEqual([editedVisible, requirementDraft('r3')]);
+    expect(
+      mergeRefreshedDrafts([{ draft: hidden, baseline: requirementDraft('r2'), isNewAddition: false }], [], []).drafts,
+    ).toEqual([]);
+  });
+
+  test('clears a converged saved edit so later remote values cannot resurrect stale draft fields', () => {
+    const baseline = { ...manual, comfort: 'new' as const, note: 'Old note' };
+    const local = { ...baseline, note: 'My local note' };
+    const converged = { ...baseline, note: 'My local note' };
+    const firstReload = mergeRefreshedDrafts([{ draft: local, baseline, isNewAddition: false }], [converged], []);
+    expect(firstReload.edits).toEqual([]);
+
+    const laterRemote = { ...converged, comfort: 'comfortable' as const };
+    const secondReload = mergeRefreshedDrafts(firstReload.edits, [laterRemote], []);
+    expect(secondReload.drafts).toEqual([laterRemote]);
   });
 });
