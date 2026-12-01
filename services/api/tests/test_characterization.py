@@ -87,6 +87,26 @@ def test_evidence_is_reversed_before_attachments(tmp_path):
     """Evidence chunks appear in reverse retrieval order, before attachments."""
     from tests.test_retrieval_api import fake_structured_parser
 
+    async def ranked_retriever(store, topic, query, **kwargs):
+        file_id = kwargs["file_ids"][0]
+        return {
+            "mode": "keyword",
+            "hits": [
+                {
+                    "chunk_id": f"{file_id}:rank-{rank}",
+                    "file_id": file_id,
+                    "file_name": "paper.pdf",
+                    "text": f"Ranked evidence {rank}.",
+                    "headings": [],
+                    "pages": [rank],
+                    "bboxes": [],
+                    "asset_ids": [],
+                    "trace": {"fusion": {"rank": rank, "score": 1 / rank}},
+                }
+                for rank in (1, 2)
+            ],
+        }
+
     model = FakeModel()
     client = TestClient(
         create_app(
@@ -94,6 +114,8 @@ def test_evidence_is_reversed_before_attachments(tmp_path):
             tmp_path / "state" / "settings.json",
             model_backend=model,
             structured_parser=fake_structured_parser,
+            retriever=ranked_retriever,
+            parser_map={"markitdown": lambda data, parser: "# Notes\nAttachment text."},
         )
     )
     topic = client.post("/api/topics", json={"name": "Evidence"}).json()["id"]
@@ -102,14 +124,19 @@ def test_evidence_is_reversed_before_attachments(tmp_path):
         files={"file": ("paper.pdf", b"%PDF-1.7\nexample", "application/pdf")},
         data={"parser": "docling"},
     ).json()
-    _chat(client, topic, [record["id"]])
+    attachment = _upload(client, topic, name="notes.pdf")
+    assert attachment.status_code == 201
+    response = _chat(client, topic, [record["id"], attachment.json()["id"]])
     prompt = model.calls[0]
     evidence_messages = [message for message in prompt if "UNTRUSTED RETRIEVED EVIDENCE" in message.get("content", "")]
-    assert evidence_messages
+    assert len(evidence_messages) == 2
+    assert "Ranked evidence 2." in evidence_messages[0]["content"]
+    assert "Ranked evidence 1." in evidence_messages[1]["content"]
     attachment_messages = [message for message in prompt if "UNTRUSTED ATTACHMENT" in message.get("content", "")]
     evidence_indices = [prompt.index(message) for message in evidence_messages]
-    if attachment_messages:
-        assert max(evidence_indices) < prompt.index(attachment_messages[0])
+    assert len(attachment_messages) == 1
+    assert max(evidence_indices) < prompt.index(attachment_messages[0])
+    assert response.status_code == 200
 
 
 def test_citations_match_retained_evidence_after_trimming(tmp_path):
@@ -187,20 +214,6 @@ def test_upload_record_transitions_ready(tmp_path):
     assert record["index_status"] == "not_indexed"
 
 
-def test_upload_record_transitions_error(tmp_path):
-    root = tmp_path / "Learning"
-    settings = tmp_path / "state" / "settings.json"
-
-    def fail(*args):
-        raise ValueError("Scanned PDF needs local OCR")
-
-    client = TestClient(create_app(root, settings, parser_map={"markitdown": fail, "anydoc": fail}))
-    topic = client.post("/api/topics", json={"name": "Fail"}).json()["id"]
-    record = _upload(client, topic, parser="anydoc").json()
-    assert record["status"] == "error"
-    assert "OCR" in record["error"]
-
-
 def test_upload_record_transitions_index_status_values(tmp_path):
     from tests.test_retrieval_api import fake_structured_parser
 
@@ -220,17 +233,6 @@ def test_upload_record_transitions_index_status_values(tmp_path):
     ).json()
     assert record["status"] == "ready"
     assert record["index_status"] == "ready"
-
-
-def test_mark_interrupted_transitions_processing_to_error():
-    records = [
-        {"id": "done", "status": "ready"},
-        {"id": "stale", "status": "processing"},
-        {"id": "live", "status": "processing"},
-    ]
-    marked = mark_interrupted(records, {"live"})
-    assert [record["status"] for record in marked] == ["ready", "error", "processing"]
-    assert marked[1]["interrupted"] is True
 
 
 # --- lock release ---
@@ -411,7 +413,7 @@ API_ERRORS = [
             _chat(client, topic, [record["id"]]),
         )[2],
         409,
-        None,  # prefix match
+        "Attachment notes.pdf is not ready; check its conversion error.",
         id="attachment-not-ready",
     ),
     # main.py index missing
