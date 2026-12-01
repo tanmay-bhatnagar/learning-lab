@@ -540,9 +540,7 @@ def test_batch_preserves_identical_legacy_control_fields_when_resubmitted():
     assert saved["entries"][0]["notes"] == "Legacy\x85 note"
 
 
-@pytest.mark.parametrize(
-    ("field", "value"), [("concept", "Changed\x7f concept"), ("notes", "Changed\x85 note")]
-)
+@pytest.mark.parametrize(("field", "value"), [("concept", "Changed\x7f concept"), ("notes", "Changed\x85 note")])
 def test_batch_rejects_genuinely_changed_control_text(field, value):
     state = _state(_manual(1, "Legacy concept", notes="Legacy note"), revision=4)
     with pytest.raises(InvalidInput):

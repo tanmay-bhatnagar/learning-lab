@@ -271,15 +271,13 @@ def update_manual_proficiency(
     if selected is None or selected["source_kind"] != "user_manual":
         raise NotFound("Manual proficiency entry not found.")
     changed = {**selected, **updates}
-    changed["concept"] = (
-        _clean_concept(changed["concept"])
-        if "concept" in updates
-        else _clean_concept(changed["concept"], allow_legacy_controls=True)
+    changed["concept"] = _clean_concept(
+        changed["concept"],
+        allow_legacy_controls="concept" not in updates or updates["concept"] == selected["concept"],
     )
-    changed["notes"] = (
-        _clean_notes(changed.get("notes", ""))
-        if "notes" in updates
-        else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+    changed["notes"] = _clean_notes(
+        changed.get("notes", ""),
+        allow_legacy_controls="notes" not in updates or updates["notes"] == selected["notes"],
     )
     if changed["comfort"] not in {"comfortable", "refresher", "new", "unsure"}:
         raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
@@ -365,15 +363,13 @@ def apply_proficiency_batch(
         fields = {key: value for key, value in update.items() if key != "id"}
         if entry["source_kind"] == "user_manual":
             changed = {**entry, **fields}
-            changed["concept"] = (
-                _clean_concept(changed["concept"])
-                if "concept" in fields
-                else _clean_concept(changed["concept"], allow_legacy_controls=True)
+            changed["concept"] = _clean_concept(
+                changed["concept"],
+                allow_legacy_controls="concept" not in fields or fields["concept"] == entry["concept"],
             )
-            changed["notes"] = (
-                _clean_notes(changed.get("notes", ""))
-                if "notes" in fields
-                else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+            changed["notes"] = _clean_notes(
+                changed.get("notes", ""),
+                allow_legacy_controls="notes" not in fields or fields["notes"] == entry["notes"],
             )
             if changed["comfort"] not in {"comfortable", "refresher", "new", "unsure"}:
                 raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
@@ -386,10 +382,9 @@ def apply_proficiency_batch(
         if set(fields) - {"comfort", "notes"}:
             raise InvalidInput("Model-proposed requirement text and source identity cannot be edited.")
         changed = {**entry, **fields, "updated_at": updated_at}
-        changed["notes"] = (
-            _clean_notes(changed.get("notes", ""))
-            if "notes" in fields
-            else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+        changed["notes"] = _clean_notes(
+            changed.get("notes", ""),
+            allow_legacy_controls="notes" not in fields or fields["notes"] == entry["notes"],
         )
         if "comfort" in fields:
             if fields["comfort"] not in {None, "comfortable", "refresher", "new", "unsure"}:
