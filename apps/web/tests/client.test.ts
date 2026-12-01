@@ -14,7 +14,7 @@ const ndjson = (text: string, status = 200) =>
   );
 
 describe('api client', () => {
-  test('turns FastAPI validation arrays into learner messages without exposing debug fields', () => {
+  test('turns FastAPI validation arrays into readable messages without exposing debug fields', () => {
     expect(parseErrorDetail({ detail: 'Topic missing' }, 'fallback')).toBe('Topic missing');
     expect(
       parseErrorDetail(
@@ -41,7 +41,7 @@ describe('api client', () => {
             loc: ['body', 'name'],
             msg: `Value error, ${validationMessage}`,
             input: invalidTopic,
-            ctx: { error: validationMessage },
+              ctx: { error: {} },
           },
         ],
       },

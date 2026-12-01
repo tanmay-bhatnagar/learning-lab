@@ -1,10 +1,37 @@
 import { z } from 'zod';
 import { formatParseError, parsePayload, streamEventSchema, type StreamEvent } from './types';
 
+type FastApiValidationError = { type: string; loc: unknown[]; msg: string };
+
+function isFastApiValidationError(value: unknown): value is FastApiValidationError {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    typeof value.type === 'string' &&
+    'loc' in value &&
+    Array.isArray(value.loc) &&
+    'msg' in value &&
+    typeof value.msg === 'string'
+  );
+}
+
+function validationMessage(error: FastApiValidationError): string {
+  if (error.msg === 'Field required') {
+    return error.loc.at(-1) === 'name' ? 'Name is required.' : 'A required field is missing.';
+  }
+  return error.msg.replace(/^(?:Value error|Assertion failed),\s*/i, '');
+}
+
 export function parseErrorDetail(body: unknown, fallback: string): string {
   if (typeof body === 'object' && body !== null && 'detail' in body) {
     const detail = (body as { detail?: unknown }).detail;
     if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      if (detail.length === 0 || !detail.every(isFastApiValidationError)) return fallback;
+      const messages = [...new Set(detail.map(validationMessage).filter((message) => message.length > 0))];
+      return messages.length > 0 ? messages.join(' ') : fallback;
+    }
     if (detail !== undefined) return JSON.stringify(detail);
   }
   return fallback;
