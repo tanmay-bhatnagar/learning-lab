@@ -22,7 +22,14 @@ from lab.chat_paths import active_messages
 from lab.chat_recovery import recover_chat_session
 from lab.chat_session import history_messages
 from lab.contracts import ChatPromptPlan, CloseableAsyncStream, ModelGateway, Session, StoreProtocol, TopicSettings
-from lab.errors import Conflict, DomainError, InvalidInput
+from lab.errors import (
+    Conflict,
+    DomainError,
+    InvalidInput,
+    ModelMetadataUnavailable,
+    ModelNotInstalled,
+    RemoteModelRejected,
+)
 from lab.chat_reprocessing import (
     ReprocessSpec,
     ReprocessingReplay,
@@ -438,7 +445,14 @@ async def vision_probe_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
             vision = False
     ctx.artifacts.vision = vision
     if ctx.extra_search:
-        ctx.artifacts.native_tools = await ctx.model_backend.supports_tools(ctx.model) is True
+        try:
+            ctx.artifacts.native_tools = await ctx.model_backend.supports_tools(ctx.model) is True
+        except ModelMetadataUnavailable:
+            raise Conflict(
+                "The selected local model capabilities could not be verified. Check Ollama and retry."
+            ) from None
+        except (ModelNotInstalled, RemoteModelRejected):
+            raise InvalidInput("Select an installed local model before enabling extra search.") from None
     return {"stage": "vision_probed"}
 
 
