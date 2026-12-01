@@ -259,3 +259,38 @@ def test_tokenizer_parity_marks_unavailable_ollama_as_degraded(monkeypatch, tmp_
     monkeypatch.setattr(httpx.AsyncClient, "post", unavailable_remote)
     module.main()
     assert json.loads(capsys.readouterr().out)["status"] != "ok"
+
+
+@pytest.mark.parametrize(
+    ("remote", "expected"),
+    [
+        ([2, 2, 2, 2, 2], "ok"),
+        ([2, None, 2, 2, 2], "partial"),
+        ([3, 2, 2, 2, 2], "mismatch"),
+        ([3, None, 2, 2, 2], "mismatch"),
+        ([None, None, None, None, None], "unavailable"),
+    ],
+)
+def test_tokenizer_parity_reports_comparison_coverage(monkeypatch, tmp_path, capsys, remote, expected):
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    from lab import embedding_config
+
+    script = Path(__file__).resolve().parents[3] / "scripts/check_embedding_tokenizer_parity.py"
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    spec = importlib.util.spec_from_file_location("tokenizer_parity_coverage", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(embedding_config, "tokenizer_path", lambda _model: tmp_path)
+    monkeypatch.setattr(embedding_config, "count_embedding_tokens", lambda _text, _model: 2)
+
+    async def remote_counts(_url, _model, _texts):
+        return remote
+
+    monkeypatch.setattr(module, "_ollama_counts", remote_counts)
+    module.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == expected
+    assert [row["ollama_prompt_eval_count"] for row in report["samples"]] == remote

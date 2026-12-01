@@ -298,7 +298,7 @@ class Store:
             not isinstance(title, str)
             or not (title := title.strip())
             or len(title) > 120
-            or any(ord(char) < 32 for char in title)
+            or any(not char.isprintable() for char in title)
         ):
             raise InvalidInput("Conversation title must be 1–120 printable characters.")
         return title

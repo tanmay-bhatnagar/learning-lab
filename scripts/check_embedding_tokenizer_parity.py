@@ -105,10 +105,20 @@ def main() -> None:
             }
         )
 
+    compared = [row for row in rows if row["delta"] is not None]
+    if not compared:
+        status = "unavailable"
+    elif any(row["delta"] != 0 for row in compared):
+        status = "mismatch"
+    elif len(compared) < len(rows):
+        status = "partial"
+    else:
+        status = "ok"
+
     print(
         json.dumps(
             {
-                "status": "ok",
+                "status": status,
                 "model": model,
                 "ollama_base_url": base_url.rstrip("/"),
                 "tokenizer_path": str(path.resolve()),

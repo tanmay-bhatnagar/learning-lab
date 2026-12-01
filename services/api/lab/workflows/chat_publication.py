@@ -569,8 +569,9 @@ async def commit_optin_publication(
                 ],
                 save_failure=exc,
             )
+        stage = observer.workflow_stage or "generation"
         error = {
-            "stage": "generation",
+            "stage": stage,
             "code": code or "evidence_failed",
             "exception_type": "EvidenceWorkflowError",
             "summary": "The additional evidence workflow could not complete.",
@@ -579,7 +580,7 @@ async def commit_optin_publication(
         try:
             bundle.trace.persist(
                 "error",
-                "generation",
+                stage,
                 error=error,
                 output_chars=len(observer.content),
                 thinking_chars=len(observer.thinking),

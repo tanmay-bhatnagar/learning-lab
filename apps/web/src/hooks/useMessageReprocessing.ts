@@ -124,6 +124,7 @@ export function useMessageReprocessing(
         }
         if (mounted.current && refreshed && scopeRef.current === scope) {
           setEventState({ scope, questionId: '', events: [] });
+          if (controller.signal.aborted) setError('Response stopped. Saved answer versions refreshed.');
         }
         if (activeRequest.current?.id === requestId) activeRequest.current = null;
         if (mounted.current) setRequestState((current) => (current?.id === requestId ? null : current));

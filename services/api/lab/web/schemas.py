@@ -14,7 +14,7 @@ class TopicInput(BaseModel):
     @classmethod
     def clean_name(cls, value: str) -> str:
         value = value.strip()
-        if not value or any(ord(c) < 32 for c in value):
+        if not value or any(not c.isprintable() for c in value):
             raise ValueError("Topic name must contain printable text.")
         return value
 
@@ -26,7 +26,7 @@ class LearningGoalInput(BaseModel):
     @classmethod
     def clean_learning_goal(cls, value: str) -> str:
         value = value.strip()
-        if any(ord(char) < 32 and char not in "\n\t" for char in value):
+        if any(not char.isprintable() and char not in "\n\t" for char in value):
             raise ValueError("Learning goal must contain printable text.")
         return value
 
