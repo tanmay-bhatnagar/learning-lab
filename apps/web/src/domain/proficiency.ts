@@ -130,17 +130,19 @@ export function mergeRefreshedDrafts(
   for (const edit of retained) {
     const { draft, baseline } = edit;
     if (edit.isNewAddition) {
+      const submittedConcept = draft.concept.trim();
+      const submittedNote = draft.note.trim();
       const exactMatches = incoming.filter(
         (candidate) =>
           candidate.kind === 'manual' &&
-          candidate.concept === draft.concept &&
+          candidate.concept === submittedConcept &&
           candidate.comfort === draft.comfort &&
-          candidate.note === draft.note,
+          candidate.note === submittedNote,
       );
       if (exactMatches.length === 1) continue;
       if (
         exactMatches.length > 1 ||
-        incoming.some((candidate) => candidate.kind === 'manual' && candidate.concept === draft.concept)
+        incoming.some((candidate) => candidate.kind === 'manual' && candidate.concept === submittedConcept)
       ) {
         uncertainAdditions.push(draft.id);
       }
@@ -207,4 +209,27 @@ export function mergeRefreshedDrafts(
     ...reconciled.filter(({ draft }) => !incomingIds.has(draft.id)).map(({ draft }) => draft),
   ];
   return { edits: reconciled, drafts, conflicts, uncertainAdditions };
+}
+
+export function sameProficiencyDrafts(left: ProficiencyDraft[], right: ProficiencyDraft[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((draft, index) => {
+      const other = right[index];
+      return other !== undefined && sameProficiencyDraft(draft, other);
+    })
+  );
+}
+
+function sameProficiencyDraft(left: ProficiencyDraft, right: ProficiencyDraft): boolean {
+  return (
+    left.id === right.id &&
+    left.concept === right.concept &&
+    left.comfort === right.comfort &&
+    left.note === right.note &&
+    left.kind === right.kind &&
+    left.requirementId === right.requirementId &&
+    left.topicId === right.topicId &&
+    left.assessmentId === right.assessmentId
+  );
 }

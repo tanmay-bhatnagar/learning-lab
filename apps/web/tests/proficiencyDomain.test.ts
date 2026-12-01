@@ -125,6 +125,27 @@ describe('proficiency domain', () => {
     expect(uncertain.uncertainAdditions).toEqual(['manual:temporary']);
   });
 
+  test('matches a submitted manual addition using only the backend trim transformations', () => {
+    const temporary: ProficiencyDraft = {
+      id: 'manual:temporary',
+      concept: ' Linear algebra ',
+      comfort: 'new',
+      note: ' Personal note ',
+      kind: 'manual',
+    };
+    const saved: ProficiencyDraft = {
+      ...temporary,
+      id: 'server-entry',
+      concept: 'Linear algebra',
+      note: 'Personal note',
+    };
+
+    const result = mergeRefreshedDrafts([{ draft: temporary, baseline: null, isNewAddition: true }], [saved], []);
+
+    expect(result.drafts).toEqual([saved]);
+    expect(result.edits).toEqual([]);
+  });
+
   test('refreshed drafts keep only visible requirement edits', () => {
     const editedVisible = requirementDraft('r1', 'comfortable');
     const hidden = requirementDraft('r2', 'new');

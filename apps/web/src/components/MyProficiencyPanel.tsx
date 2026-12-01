@@ -2,14 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import {
   createRequirementDraft,
   hasDuplicateConcept,
-  mergeRefreshedDrafts,
   type ComfortAnswer,
   type CvView,
-  type ProficiencyDraftEdit,
   type ProficiencyDraft,
   type ProficiencyEntryView,
   type RequirementView,
 } from '../domain/proficiency';
+import { useProficiencyDrafts } from '../hooks/useProficiencyDrafts';
 import './proficiency.css';
 import type { PrerequisiteAssessment } from '../api/prerequisites';
 import { RequirementAnswers } from './RequirementAnswers';
@@ -122,7 +121,6 @@ export function MyProficiencyPanel({
     ],
     [entries, requirements],
   );
-  const [draftEdits, setDraftEdits] = useState<ProficiencyDraftEdit[]>([]);
   const [newConcept, setNewConcept] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filename, setFilename] = useState('');
@@ -131,30 +129,18 @@ export function MyProficiencyPanel({
   const [panelError, setPanelError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const saveInFlight = useRef(false);
-  const refreshedDrafts = mergeRefreshedDrafts(
-    draftEdits,
+  const proficiencyDrafts = useProficiencyDrafts(
     initialDrafts,
     requirements.map(({ id }) => id),
   );
-  const visibleDrafts = refreshedDrafts.drafts;
+  const visibleDrafts = proficiencyDrafts.drafts;
   const selectedCv = cvs.find((cv) => cv.id === selectedCvId);
   const canIncludeCv = !!activeConversationId && selectedCv?.status === 'ready' && !!selectedCv.extractedText;
   const canUpload = !!selectedFile && !!filename.trim() && !busy && !uploadPending;
 
   const updateDraft = (id: string, update: Partial<ProficiencyDraft>) => {
     if (busy || saving || savePending || saveInFlight.current) return;
-    setDraftEdits((current) => {
-      const existingEdit = refreshedDrafts.edits.find((edit) => edit.draft.id === id);
-      const source = existingEdit?.draft ?? visibleDrafts.find((draft) => draft.id === id);
-      if (!source) return current;
-      const baseline = existingEdit?.isNewAddition ? null : (existingEdit?.baseline ?? { ...source });
-      return [
-        ...(existingEdit
-          ? refreshedDrafts.edits.filter((edit) => edit.draft.id !== id)
-          : current.filter((edit) => edit.draft.id !== id)),
-        { draft: { ...source, ...update }, baseline, isNewAddition: existingEdit?.isNewAddition ?? false },
-      ];
-    });
+    proficiencyDrafts.update(id, update);
   };
 
   const addSkill = () => {
@@ -173,7 +159,7 @@ export function MyProficiencyPanel({
       note: '',
       kind: 'manual',
     };
-    setDraftEdits((current) => [...current, { draft: nextDraft, baseline: null, isNewAddition: true }]);
+    proficiencyDrafts.add(nextDraft);
     setNewConcept('');
     setPanelError('');
   };
@@ -185,7 +171,7 @@ export function MyProficiencyPanel({
     setPanelError('');
     try {
       await onSave(visibleDrafts);
-      setDraftEdits([]);
+      proficiencyDrafts.clear();
     } catch (cause) {
       setPanelError(cause instanceof Error ? cause.message : 'Could not save proficiency. Your edits are still here.');
     } finally {
@@ -341,25 +327,25 @@ export function MyProficiencyPanel({
                   rows={2}
                 />
               </label>
-              {refreshedDrafts.uncertainAdditions.includes(draft.id) && (
-                <div className="proficiency-warning" role="alert">
-                  <p>
-                    A saved entry with this exact name has different answers. Review both entries before saving; discard
-                    this unsaved draft if the saved entry is the one you intended.
-                  </p>
-                  <button
-                    className="text-button"
-                    type="button"
-                    disabled={busy || saving || savePending}
-                    onClick={() => setDraftEdits((current) => current.filter((edit) => edit.draft.id !== draft.id))}
-                  >
-                    Discard unsaved draft
-                  </button>
-                </div>
+              {proficiencyDrafts.uncertainAdditions.includes(draft.id) && (
+                <p className="proficiency-warning" role="alert">
+                  A saved entry with this exact name has different answers. Review both entries before saving; discard
+                  this unsaved draft if the saved entry is the one you intended.
+                </p>
+              )}
+              {proficiencyDrafts.newAdditionIds.has(draft.id) && (
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={busy || saving || savePending}
+                  onClick={() => proficiencyDrafts.discard(draft.id)}
+                >
+                  Discard unsaved draft
+                </button>
               )}
             </article>
           ))}
-        {refreshedDrafts.conflicts.length > 0 && (
+        {proficiencyDrafts.conflicts.length > 0 && (
           <p className="proficiency-warning" role="status">
             Some saved fields changed while you were editing. Your edits are kept; saving will replace any conflicting
             values shown here.
