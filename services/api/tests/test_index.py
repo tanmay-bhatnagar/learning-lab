@@ -442,6 +442,21 @@ def test_hybrid_candidate_pool_is_five_times_the_limit(index: TopicIndex) -> Non
     assert wide[0]["trace"]["fusion"]["score"] == 1 / 66 + 1 / 61
 
 
+def test_vector_candidate_pool_stops_before_rank_six_candidate(index: TopicIndex) -> None:
+    keyword_hits = [_chunk(f"k{i}", "file-a", chunk_index=i, text="needle") for i in range(5)]
+    vector_hits = [
+        _chunk(f"v{i}", "file-a", chunk_index=5 + i, text="unrelated", embedding=[1.0, i / 100]) for i in range(5)
+    ]
+    vector_hits.append(_chunk("k4", "file-a", chunk_index=10, text="needle", embedding=[0.8, 0.6]))
+    index.replace_file("file-a", [*keyword_hits[:4], *vector_hits[:5], vector_hits[5]])
+
+    result = index.hybrid_search("needle", [1.0, 0.0], limit=1)
+
+    assert result[0]["chunk_id"] == "k0"
+    assert result[0]["trace"]["keyword"]["rank"] == 1
+    assert result[0]["trace"]["embedding"]["rank"] is None
+
+
 def test_keyword_filters_apply_before_the_limit_and_results_are_deterministic(index: TopicIndex) -> None:
     index.replace_file(
         "file-a", [_chunk(f"a:{i}", "file-a", chunk_index=i, text="shared shared shared") for i in range(3)]
