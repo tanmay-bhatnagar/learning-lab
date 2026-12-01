@@ -409,6 +409,7 @@ def test_concurrent_reprocess_replay_never_dispatches_a_second_generation(prepar
                 assert all(response.json()["already_accepted"] for response in overlaps)
                 assert {response.json()["status"] for response in overlaps} == {"running"}
                 assert len({response.json()["operation_id"] for response in overlaps}) == 1
+                running_id = overlaps[0].json()["operation_id"]
                 assert len(gateway.requests) == 1
             finally:
                 gateway.release.set()
@@ -418,7 +419,8 @@ def test_concurrent_reprocess_replay_never_dispatches_a_second_generation(prepar
             assert all(response.status_code == 200 for response in replays)
             assert all(response.json()["already_accepted"] for response in replays)
             assert {response.json()["status"] for response in replays} == {"completed"}
-            assert len({response.json()["operation_id"] for response in replays}) == 1
+            assert {response.json()["operation_id"] for response in replays} == {running_id}
+            assert after["messages"][-2]["chat_operation"]["operation_id"] == running_id
             assert len(gateway.requests) == 1
             assert await _view(client, p.topic) == after
 
