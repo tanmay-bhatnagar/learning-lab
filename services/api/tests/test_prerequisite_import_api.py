@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+import pytest
 from fastapi.testclient import TestClient
 
 from lab.conversation_profile import get_conversation_profile
@@ -163,3 +164,75 @@ def test_versioned_import_requires_current_path_revision_and_preserves_session_o
     imported_id = result.json()["message"]["id"]
     assert saved["paths"] == [{"id": path, "message_ids": [question, answer, imported_id]}]
     assert result.json()["session_revision"] == session_revision(saved)
+
+
+def test_handoff_refuses_when_assessment_section_identity_changed(tmp_path, monkeypatch):
+    app, client, topic = _prepared(tmp_path, monkeypatch)
+    before = deepcopy(app.state.deps.store.session(topic))
+
+    response = client.post(
+        f"/api/topics/{topic}/conversations/default/prerequisite-imports",
+        json=_payload(section_id="different-section"),
+    )
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "The selected prerequisite assessment source identity changed."},
+    )
+    assert app.state.deps.store.session(topic) == before
+    assert get_conversation_profile(app.state.deps.store, topic)["active_assessment"] is None
+
+
+def test_handoff_refuses_when_document_map_revision_is_stale(tmp_path, monkeypatch):
+    app, client, topic = _prepared(tmp_path, monkeypatch)
+    before = deepcopy(app.state.deps.store.session(topic))
+    from lab.web import prerequisite_imports as routes
+
+    monkeypatch.setattr(
+        routes,
+        "get_document_map",
+        lambda *_args: {
+            "status": "ready",
+            "map": {
+                "revision": "b" * 64,
+                "sections": [{"id": "section-1", "title": "Synthetic Methods", "children": []}],
+            },
+        },
+    )
+
+    response = client.post(f"/api/topics/{topic}/conversations/default/prerequisite-imports", json=_payload())
+
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": "Reload the current document map before adding prerequisites."},
+    )
+    assert app.state.deps.store.session(topic) == before
+    assert get_conversation_profile(app.state.deps.store, topic)["active_assessment"] is None
+
+
+def test_handoff_refuses_a_busy_topic_without_writing_the_conversation(tmp_path, monkeypatch):
+    import asyncio
+
+    from lab.errors import Conflict
+    from lab.web.locks import acquire_topic_lock
+    from lab.web.prerequisite_imports import PrerequisiteImportInput, router
+
+    app, _client, topic = _prepared(tmp_path, monkeypatch)
+    deps = app.state.deps
+    before = deepcopy(deps.store.session(topic))
+    endpoint = router(deps).routes[0].endpoint
+    body = PrerequisiteImportInput(**_payload())
+
+    async def import_while_busy():
+        lease = await acquire_topic_lock(deps.locks, topic)
+        try:
+            with pytest.raises(Conflict, match="This topic is busy"):
+                await asyncio.wait_for(endpoint(topic, "default", body), timeout=1)
+        finally:
+            lease.release()
+
+    asyncio.run(import_while_busy())
+
+    assert deps.store.session(topic) == before
+    assert get_conversation_profile(deps.store, topic)["active_assessment"] is None
+    assert not deps.locks[topic].locked()
