@@ -159,6 +159,32 @@ describe('My proficiency panel', () => {
     expect(screen.getByRole('textbox', { name: 'Notes for Basic Python' })).toHaveValue('Later remote note');
   });
 
+  test.each([false, true])(
+    'clears converged field intent while another edit is pending (revert=%s)',
+    async (revert) => {
+      const user = userEvent.setup();
+      const entry = {
+        id: 'manual-python',
+        concept: 'Basic Python',
+        comfort: 'new' as const,
+        note: 'Old note',
+        kind: 'manual' as const,
+      };
+      const view = render(<MyProficiencyPanel {...baseProps} entries={[entry]} />);
+      const notes = screen.getByRole('textbox', { name: 'Notes for Basic Python' });
+      const comfort = screen.getByRole('combobox', { name: 'Your comfort with Basic Python' });
+      await user.clear(notes);
+      await user.type(notes, 'My local note');
+      await user.selectOptions(comfort, 'refresher');
+      view.rerender(<MyProficiencyPanel {...baseProps} entries={[{ ...entry, note: 'My local note' }]} />);
+      if (revert) await user.selectOptions(comfort, 'new');
+      view.rerender(<MyProficiencyPanel {...baseProps} entries={[{ ...entry, note: 'Later remote note' }]} />);
+      expect(notes).toHaveValue('Later remote note');
+      expect(comfort).toHaveValue(revert ? 'new' : 'refresher');
+      expect(screen.queryByText(/Some saved fields changed/)).not.toBeInTheDocument();
+    },
+  );
+
   test('asks independently about every model requirement and keeps its recommendation distinct from self-report', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
