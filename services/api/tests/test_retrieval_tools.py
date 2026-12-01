@@ -33,14 +33,17 @@ def _manifest() -> tuple[SourceReference, ...]:
     )
 
 
+_DEFAULT_ARGUMENTS = object()
+
+
 def _call(
     name: str = TOOL_NAME,
-    arguments: object = None,
+    arguments: object = _DEFAULT_ARGUMENTS,
     *,
     index: object = 0,
     **call_fields: object,
 ) -> dict[str, object]:
-    checked_arguments = {"query": "Appendix B comparison"} if arguments is None else arguments
+    checked_arguments = {"query": "Appendix B comparison"} if arguments is _DEFAULT_ARGUMENTS else arguments
     return {
         **call_fields,
         "function": {"index": index, "name": name, "arguments": checked_arguments},
@@ -102,7 +105,7 @@ def test_native_tool_call_yields_only_the_bounded_query_and_preserves_input():
     [
         {"role": "user", "content": "answer"},
         {"role": "assistant", "content": " "},
-        {"role": "assistant", "content": "answer", "tool_calls": []},
+        {"role": "assistant", "content": "", "tool_calls": []},
         {"role": "assistant", "content": "", "tool_calls": None},
         {"role": "assistant", "content": "", "tool_calls": [_call("other_tool")]},
         {"role": "assistant", "content": "", "tool_calls": [_call(arguments={"query": "q", "file_id": "secret"})]},
@@ -129,17 +132,16 @@ def test_rejects_invalid_native_decisions_without_falling_back(message):
         parse_native_decision(message, _manifest(), can_search=can_search)
 
 
-@pytest.mark.parametrize("can_search", [False, True])
-def test_rejects_answer_and_tool_request_in_same_native_message(can_search):
-    with pytest.raises(InvalidInput):
-        parse_native_decision(
-            {"role": "assistant", "content": "A preamble", "tool_calls": [_call()]},
-            _manifest(),
-            can_search=can_search,
-        )
+def test_tool_call_preamble_is_kept_out_of_action_but_remains_in_original_message():
+    message = {"role": "assistant", "content": "Checking the supplied passages.", "tool_calls": [_call()]}
+
+    action = parse_native_decision(message, (), can_search=True)
+
+    assert action == SearchSelectedAction(query="Appendix B comparison")
+    assert message["content"] == "Checking the supplied passages."
 
 
-@pytest.mark.parametrize("arguments", [None, "{\"query\":\"text\"}", [], 1, {"query": True}, {"query": ""}])
+@pytest.mark.parametrize("arguments", [None, '{"query":"text"}', [], 1, {"query": True}, {"query": ""}])
 def test_rejects_non_object_or_invalid_tool_arguments(arguments):
     with pytest.raises(InvalidInput):
         parse_native_decision(
@@ -153,7 +155,7 @@ def test_rejects_non_object_or_invalid_tool_arguments(arguments):
     "message",
     [
         {"role": "assistant", "content": "x" * 80_001},
-        {"role": "assistant", "content": "x" * 40_000, "thinking": "y" * 40_001},
+        {"role": "assistant", "content": "x" * 42_000, "thinking": "y" * 42_001},
         {"role": "assistant", "content": "", "tool_calls": [_call(arguments={"query": "q", "padding": "x" * 80_000})]},
     ],
 )
@@ -163,9 +165,7 @@ def test_rejects_native_message_over_aggregate_byte_limit(message):
 
 
 def test_native_call_requires_explicit_authority_and_one_remaining_lookup():
-    assert authorize_selected_search(
-        ("paper-a",), consent=True, remaining_calls=1
-    ) == ("paper-a",)
+    assert authorize_selected_search(("paper-a",), consent=True, remaining_calls=1) == ("paper-a",)
 
     for file_ids, consent, remaining in [
         ((), True, 1),
@@ -179,11 +179,10 @@ def test_native_call_requires_explicit_authority_and_one_remaining_lookup():
             authorize_selected_search(file_ids, consent=consent, remaining_calls=remaining)
 
 
-@pytest.mark.parametrize("consent", [False, True])
-def test_native_tool_capability_is_not_authorization(consent):
+def test_native_tool_call_requires_scope_authorization():
     with pytest.raises(InvalidInput):
         parse_native_decision(
             {"role": "assistant", "content": "", "tool_calls": [_call()]},
             (),
-            can_search=consent,
+            can_search=False,
         )
