@@ -232,3 +232,18 @@ def test_evidence_images_respect_the_budget_dedupe_and_skip_oversized_assets(sto
     text_only, text_citations = evidence_messages(store, topic, hits, include_images=False)
     assert all("images" not in message for message in text_only)
     assert [citation["assets"] for citation in text_citations] == [["big.png", "a.png"], ["a.png", "b.png"], ["c.png"]]
+
+
+def test_evidence_images_accept_exact_byte_limit_and_skip_next_byte(store, topic):
+    folder = store.topic(topic)
+    exact_limit = 8 * 1024 * 1024
+    (folder / "exact.png").write_bytes(b"x" * exact_limit)
+    (folder / "over.png").write_bytes(b"x" * (exact_limit + 1))
+    hits = [hit("f:0", "exact", assets=["exact.png"]), hit("f:1", "over", assets=["over.png"])]
+
+    messages, _citations = evidence_messages(store, topic, hits, include_images=True, max_images=2)
+
+    assert [len(base64.b64decode(message["images"][0])) for message in messages if message.get("images")] == [
+        exact_limit
+    ]
+    assert len([message for message in messages if message.get("images")]) == 1
