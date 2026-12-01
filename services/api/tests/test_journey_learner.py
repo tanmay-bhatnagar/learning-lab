@@ -431,3 +431,36 @@ def test_two_app_instances_never_share_in_memory_state(tmp_path):
     assert first.state.deps.locks is not second.state.deps.locks
     assert first.state.deps.model_generation_lock is not second.state.deps.model_generation_lock
     assert first.state.deps.active_runs is not second.state.deps.active_runs
+
+
+def test_nested_regeneration_reports_selected_path_and_replays_without_inference(tmp_path):
+    ws = workspace(tmp_path, POLICY)
+    gateway = ScriptedGateway()
+    with running(ws, gateway) as client:
+        topic = create_topic(client, "Nested versions")
+        _chat(client, topic, "default", chat_body("Original question?"))
+        view = versions(client, topic)
+        for question in ("First revision?", "Second revision?"):
+            body = {
+                "request_id": new_request_id(),
+                "target_message_id": view["messages"][0]["id"],
+                **selection(view),
+                "question": question,
+                "file_ids": [],
+                "model": MODEL,
+                "context_limit": CONTEXT_LIMIT,
+                "extra_search": False,
+            }
+            status, events = stream(client, f"/api/topics/{topic}/reprocess", body)
+            assert status == 200 and events[-1]["type"] == "done"
+            view = versions(client, topic)
+            selected = [item for item in view["versions"][0]["alternatives"] if item["selected"]]
+            assert len(selected) == 1
+            assert selected[0]["path_id"] == view["active_path_id"]
+            assert view["messages"][0]["content"] == question
+            calls = len(gateway.requests)
+            replay = ok(client.post(f"/api/topics/{topic}/reprocess", json=body))
+            assert replay["already_accepted"] is True and replay["status"] == "completed"
+            assert len(gateway.requests) == calls
+            assert versions(client, topic) == view
+        assert len(view["versions"][0]["alternatives"]) == 3
