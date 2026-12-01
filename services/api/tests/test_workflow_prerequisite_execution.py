@@ -10,8 +10,9 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from lab.prerequisite_store import get_prerequisite_state, write_prerequisite_attempt
+from lab.prerequisite_store import get_prerequisite_state, validate_prerequisite_state, write_prerequisite_attempt
 from lab.errors import Conflict, InvalidInput
+from lab.workflows.prerequisite_publication import discard_if_unpublished, published_assessment
 from lab.workflows.prerequisites import (
     PREREQUISITE_ADMISSION_RECURSION_LIMIT,
     PREREQUISITE_EXECUTION_RECURSION_LIMIT,
@@ -30,7 +31,9 @@ from tests.test_web_prerequisites import (
     _model_response,
     _prepared,
     _request,
+    _seed_model_requirement,
 )
+from tests.test_prerequisite_store import _assessment as _saved_assessment, _attempt as _saved_attempt
 
 NOW = "2026-10-20T00:00:00+00:00"
 GENERIC_FAILURE = "Prerequisite generation could not be completed."
@@ -271,6 +274,63 @@ async def test_ambiguous_save_recognizes_published_assessment(tmp_path, monkeypa
         "attempt": state["attempts"][-1],
     }
     assert state["attempts"][-1]["status"] == "completed"
+
+
+def test_publication_recovery_matches_attempt_and_preserves_published_retry(tmp_path) -> None:
+    client, topic, _outline, _model, cv = _prepared(tmp_path)
+    deps = client.app.state.deps
+    assessment_id = "assessment-1"
+    failed_start = {
+        **_saved_attempt(attempt_id="failed-attempt", assessment_id=assessment_id),
+        "topic_id": topic,
+        "file_id": "paper-1",
+    }
+    failed = {
+        **failed_start,
+        "status": "error",
+        "finished_at": NOW,
+        "diagnostic": GENERIC_FAILURE,
+    }
+    completed_start = {
+        **_saved_attempt(attempt_id="completed-attempt", assessment_id=assessment_id),
+        "topic_id": topic,
+        "file_id": "paper-1",
+    }
+    completed = {**completed_start, "status": "completed", "finished_at": NOW}
+    assessment = {
+        **_saved_assessment(attempt_id="completed-attempt", assessment_id=assessment_id),
+        "topic_id": topic,
+        "file_id": "paper-1",
+        "finished_at": NOW,
+    }
+    write_prerequisite_attempt(deps.store, topic, "paper-1", failed_start)
+    write_prerequisite_attempt(deps.store, topic, "paper-1", failed)
+    write_prerequisite_attempt(deps.store, topic, "paper-1", completed_start)
+    write_prerequisite_attempt(deps.store, topic, "paper-1", completed, assessment=assessment)
+
+    state = get_prerequisite_state(deps.store, topic, "paper-1")
+    assert validate_prerequisite_state(state, topic_id=topic, file_id="paper-1") == state
+    assert [(item["id"], item["status"], item["assessment_id"]) for item in state["attempts"]] == [
+        ("failed-attempt", "error", assessment_id),
+        ("completed-attempt", "completed", assessment_id),
+    ]
+    assert published_assessment(state, "failed-attempt", assessment_id) is None
+    assert published_assessment(state, "completed-attempt", assessment_id) == assessment
+
+    _seed_model_requirement(deps.profile_store, cv, topic, assessment_id)
+    discard_if_unpublished(
+        deps.profile_store,
+        deps.store,
+        topic,
+        "paper-1",
+        "failed-attempt",
+        assessment_id,
+    )
+
+    entries = deps.profile_store.read_proficiency()["entries"]
+    assert len(entries) == 1
+    assert entries[0]["assessment_id"] == assessment_id
+    assert entries[0]["concept"] == "Synthetic pending concept"
 
 
 @pytest.mark.anyio
