@@ -61,14 +61,14 @@ describe('accessible names', () => {
 });
 
 describe('documented accessibility gaps', () => {
-  it.fails('GAP: Escape closes the new topic dialog', async () => {
+  test('Escape closes the new topic dialog while idle', async () => {
     const user = await renderReady();
     await user.click(screen.getByRole('button', { name: 'New topic' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it.fails('GAP: Escape closes the file preview dialog', async () => {
+  test('Escape closes the file preview dialog', async () => {
     const user = await renderReady();
     await user.click(screen.getByRole('button', { name: /Attached files/ }));
     await user.click((await screen.findAllByRole('button', { name: 'Inspect' }))[0]);
@@ -77,14 +77,14 @@ describe('documented accessibility gaps', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it.fails('GAP: each Inspect button names the file it opens', async () => {
+  test('each Inspect button names the file it opens', async () => {
     const user = await renderReady();
     await user.click(screen.getByRole('button', { name: /Attached files/ }));
     expect(await screen.findByRole('button', { name: /Inspect paper-a\.pdf/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Inspect paper-b\.pdf/ })).toBeInTheDocument();
   });
 
-  it.fails('GAP: the active workspace tab is exposed to assistive technology', async () => {
+  test('the active workspace tab is exposed to assistive technology', async () => {
     const user = await renderReady();
     await user.click(screen.getByRole('button', { name: /Attached files/ }));
     const files = screen.getByRole('button', { name: /Attached files/ });
@@ -95,9 +95,45 @@ describe('documented accessibility gaps', () => {
     ).toBe(true);
   });
 
-  it.fails('GAP: the selected topic is exposed to assistive technology', async () => {
+  test('the selected topic is exposed to assistive technology', async () => {
     await renderReady();
     expect(screen.getByRole('button', { name: 'Topic A' })).toHaveAttribute('aria-current');
+  });
+
+  test('new-topic focus stays within the dialog and returns to its opener on Escape', async () => {
+    const user = await renderReady();
+    const opener = screen.getByRole('button', { name: 'New topic' });
+    await user.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Make room for a new topic' });
+    const name = within(dialog).getByRole('textbox', { name: 'Topic name' });
+    const create = within(dialog).getByRole('button', { name: 'Create topic' });
+
+    expect(name).toHaveFocus();
+    await user.tab();
+    expect(create).toHaveFocus();
+    await user.tab();
+    expect(name).toHaveFocus();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  test('preview focus enters and stays in the dialog, then returns to Inspect', async () => {
+    const user = await renderReady();
+    await user.click(screen.getByRole('button', { name: /Attached files/ }));
+    const inspect = (await screen.findAllByRole('button', { name: /Inspect paper-a\.pdf/ }))[0];
+    await user.click(inspect);
+    const dialog = await screen.findByRole('dialog', { name: 'Inspect paper-a.pdf' });
+    const close = within(dialog).getByRole('button', { name: 'Close preview' });
+
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole('button', { name: 'Parsed Markdown' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(inspect).toHaveFocus();
   });
 
   test('citation card ids stay unique when two messages cite the same chunk', async () => {
