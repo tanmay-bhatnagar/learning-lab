@@ -624,13 +624,6 @@ def test_failed_paths_stop_visibly_without_hidden_retry(tmp_path, scenario: Fail
     assert topic_unlocked(world.client, world.topic)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: docs/query_traces.md says opt-in error records preserve the last known workflow stage, but "
-        "chat_publication.commit_optin_publication persists every workflow error with stage 'generation'."
-    ),
-)
 @pytest.mark.parametrize(
     ("scenario_name", "stage"),
     [

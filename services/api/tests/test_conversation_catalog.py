@@ -321,14 +321,6 @@ def test_catalog_listing_does_not_rewrite_a_valid_existing_catalog(tmp_path):
     assert catalog_path.stat().st_ino == stat.st_ino
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: Store._conversation_title (lab/storage.py) refuses only code points below 32, so DEL, "
-        "mid-title C1 controls and U+2028/U+2029 separators pass although its contract and error say "
-        "'1–120 printable characters'."
-    ),
-)
 @pytest.mark.parametrize("title", ["Delete\x7fchar", "Next\x85line", "Line\u2028separator", "Para\u2029graph"])
 def test_non_printable_control_and_separator_titles_are_refused(tmp_path, title):
     client, _store, _model = _client(tmp_path)

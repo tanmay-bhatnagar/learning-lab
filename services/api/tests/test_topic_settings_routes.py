@@ -48,7 +48,8 @@ def test_rename_preserves_learning_goal(workspace, method):
         "",
         "   ",
         "ba\x1fd",
-        pytest.param("ba\x7fd", marks=pytest.mark.xfail(strict=True, reason="BUG: DEL is accepted by TopicInput")),
+        "ba\x7fd",
+        "ba\x85d",
         "x" * 121,
     ],
 )
@@ -80,9 +81,8 @@ def test_learning_goal_normalizes_blank_and_allows_newline_tab(workspace, goal):
         "x" * 2000,
         "x" * 2001,
         "bad\x01",
-        pytest.param(
-            "bad\x7f", marks=pytest.mark.xfail(strict=True, reason="BUG: DEL is accepted by LearningGoalInput")
-        ),
+        "bad\x7f",
+        "bad\x85",
     ],
 )
 def test_learning_goal_bounds_and_control_validation(workspace, goal):

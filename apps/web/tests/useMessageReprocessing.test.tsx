@@ -222,6 +222,7 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
     return originalFetch(input, init);
   });
   const session = makeSession();
+  const setError = vi.fn();
   const { result } = renderHook(() => {
     const activity = useActivity();
     return useMessageReprocessing(
@@ -232,7 +233,7 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
       {},
       activity.activity,
       session,
-      vi.fn(),
+      setError,
       activity,
     );
   });
@@ -250,6 +251,7 @@ test('Stop aborts the owned request and waits for canonical reconciliation', asy
   expect(result.current.isGenerating).toBe(false);
   await act(async () => generation);
   expect(streamController).toBeDefined();
+  expect(setError).toHaveBeenLastCalledWith('Response stopped. Saved answer versions refreshed.');
 });
 
 test('unmount abort settles regeneration without starting a history refresh afterward', async () => {

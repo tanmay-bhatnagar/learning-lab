@@ -236,9 +236,6 @@ def test_chunk_tokenizer_counts_embedding_special_tokens_at_boundary(monkeypatch
     )
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="BUG: parity script reports status ok after all Ollama counts fail"
-)
 def test_tokenizer_parity_marks_unavailable_ollama_as_degraded(monkeypatch, tmp_path, capsys):
     import importlib.util
     import json
