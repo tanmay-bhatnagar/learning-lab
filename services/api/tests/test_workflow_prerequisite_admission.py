@@ -219,6 +219,76 @@ async def test_admission_plan_includes_full_section_cv_goal_and_policy(tmp_path)
 
 
 @pytest.mark.anyio
+async def test_admission_persists_exact_attempt_before_registering_it(tmp_path, monkeypatch) -> None:
+    import lab.workflows.prerequisites as workflow
+
+    client, topic, outline, model, cv = _prepared(tmp_path)
+    section = outline["sections"][0]
+    body = _request(outline)
+    deps = client.app.state.deps
+    writes = []
+    registrations = []
+    original_write = workflow.write_prerequisite_attempt
+
+    def capture_write(store, topic_id, file_id, attempt, **kwargs):
+        writes.append(attempt.copy())
+        return original_write(store, topic_id, file_id, attempt, **kwargs)
+
+    caps, _registered = _admission_capabilities(deps, topic, "paper-1", body["revision"], section["id"])
+    original_register = caps.register_active
+
+    def register_after_write(attempt_id):
+        registrations.append(attempt_id)
+        assert writes and writes[-1]["id"] == attempt_id
+        persisted = get_prerequisite_state(deps.store, topic, "paper-1")["attempts"]
+        assert any(item["id"] == attempt_id and item == writes[-1] for item in persisted)
+        original_register(attempt_id)
+
+    object.__setattr__(caps, "register_active", register_after_write)
+    monkeypatch.setattr(workflow, "write_prerequisite_attempt", capture_write)
+    result = await workflow.admit_prerequisite_generation(
+        workflow.compile_prerequisite_admission_graph(),
+        capabilities=caps,
+        topic_id=topic,
+        file_id="paper-1",
+        section_id=section["id"],
+        revision=body["revision"],
+        model=body["model"],
+        context_limit=body["context_limit"],
+        think=body.get("think"),
+        goal=body.get("goal"),
+        active_attempt_ids=set(),
+    )
+
+    expected = {
+        "id": result.attempt_id,
+        "assessment_id": result.assessment_id,
+        "topic_id": topic,
+        "file_id": "paper-1",
+        "map_revision": body["revision"],
+        "section_id": section["id"],
+        "status": "generating",
+        "started_at": "2026-10-20T00:00:00+00:00",
+        "finished_at": None,
+        "provenance": {
+            "prompt_version": result.plan["provenance"]["prompt_version"],
+            "source_sha256": result.plan["provenance"]["source_sha256"],
+            "runtime_policy_sha256": result.plan["provenance"]["runtime_policy_sha256"],
+            "cv_id": cv["id"],
+            "cv_text_sha256": result.plan["provenance"]["cv_text_sha256"],
+            "goal": body["goal"],
+            "model": body["model"],
+        },
+        "diagnostic": None,
+    }
+    assert writes == [expected]
+    assert registrations == [result.attempt_id]
+    assert result.attempt == expected
+    assert PREREQUISITE_ADMISSION_RECURSION_LIMIT == 8
+    assert model.requests == []
+
+
+@pytest.mark.anyio
 async def test_recovery_reconciles_orphaned_pending_while_preserving_manual_and_published(tmp_path) -> None:
     client, topic, outline, _model, cv = _prepared(tmp_path)
     section = outline["sections"][0]
