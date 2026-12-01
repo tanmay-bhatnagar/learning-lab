@@ -339,6 +339,21 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-2]["type"], "tool_calls")
         self.assertEqual(events[-1]["type"], "done")
 
+    async def test_explicit_non_assistant_provider_role_is_rejected_before_events(self):
+        for role in ["user", "system", 17, None]:
+            with self.subTest(role=role):
+                message = {
+                    "role": role,
+                    "content": "untrusted preamble",
+                    "tool_calls": [
+                        {"function": {"name": "search_selected_documents", "arguments": {"query": "synthetic"}}}
+                    ],
+                }
+                self.parts = [(json.dumps({"message": message, "done": True}) + "\n").encode()]
+                events = await self.collect()
+                self.assertEqual(events[-1]["type"], "error")
+                self.assertEqual([event["type"] for event in events], ["error"])
+
     async def test_split_ndjson_thinking_content_actual_usage_and_options(self):
         events = await self.collect()
         self.assertEqual(
