@@ -283,7 +283,7 @@ def update_manual_proficiency(
     )
     if changed["comfort"] not in {"comfortable", "refresher", "new", "unsure"}:
         raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
-    key = proficiency_label_key(changed["concept"])
+    key = _proficiency_label_key(changed["concept"], allow_legacy_controls=True)
     if any(
         entry["id"] != entry_id
         and entry["source_kind"] == "user_manual"
@@ -386,7 +386,11 @@ def apply_proficiency_batch(
         if set(fields) - {"comfort", "notes"}:
             raise InvalidInput("Model-proposed requirement text and source identity cannot be edited.")
         changed = {**entry, **fields, "updated_at": updated_at}
-        changed["notes"] = _clean_notes(changed.get("notes", ""))
+        changed["notes"] = (
+            _clean_notes(changed.get("notes", ""))
+            if "notes" in fields
+            else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+        )
         if "comfort" in fields:
             if fields["comfort"] not in {None, "comfortable", "refresher", "new", "unsure"}:
                 raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
@@ -582,12 +586,7 @@ def _clean_concept(concept: str, *, allow_legacy_controls: bool = False) -> str:
     if not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in concept):
         raise InvalidInput("Concept must contain 1–160 printable characters.")
     value = concept.strip()
-    if (
-        not value
-        or len(value) > 160
-        or any(ord(char) < 32 for char in value)
-        or (not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in value))
-    ):
+    if not value or len(value) > 160 or any(ord(char) < 32 for char in value):
         raise InvalidInput("Concept must contain 1–160 printable characters.")
     return value
 
@@ -598,10 +597,6 @@ def _clean_notes(notes: str, *, allow_legacy_controls: bool = False) -> str:
     if not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in notes):
         raise InvalidInput("Proficiency notes must be at most 240 printable characters.")
     value = notes.strip()
-    if (
-        len(value) > 240
-        or any(ord(char) < 32 and char not in "\n\t" for char in value)
-        or (not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in value))
-    ):
+    if len(value) > 240 or any(ord(char) < 32 and char not in "\n\t" for char in value):
         raise InvalidInput("Proficiency notes must be at most 240 printable characters.")
     return value
