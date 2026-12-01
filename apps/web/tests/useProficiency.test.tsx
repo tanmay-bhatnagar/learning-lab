@@ -1,8 +1,11 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as profileApi from '../src/api/profile';
 import type { Profile, ProfileCv, ProficiencyState } from '../src/api/profile';
 import type { ProficiencyDraft } from '../src/domain/proficiency';
+import { adaptProficiencyEntries } from '../src/domain/proficiency';
+import { MyProficiencyPanel } from '../src/components/MyProficiencyPanel';
 import { useProficiency } from '../src/hooks/useProficiency';
 import { deferred, pendingUntilAborted } from './hookHarness';
 
@@ -56,6 +59,163 @@ const populatedProficiency: ProficiencyState = {
 afterEach(() => vi.restoreAllMocks());
 
 describe('useProficiency', () => {
+  test('does not let the initial profile read overwrite a profile refreshed after CV upload', async () => {
+    const initial = deferred<Profile>();
+    const uploadedProfile: Profile = { ...emptyProfile, revision: 1, active_cv_id: cvOneId, cvs: [cvRecord(cvOneId, 'CV.pdf')] };
+    vi.spyOn(profileApi, 'getProfile').mockReturnValueOnce(initial.promise).mockResolvedValue(uploadedProfile);
+    vi.spyOn(profileApi, 'getProficiency').mockResolvedValue(emptyProficiency);
+    vi.spyOn(profileApi, 'uploadCv').mockResolvedValue({ ...cvRecord(cvOneId, 'CV.pdf'), revision: 1 });
+    vi.spyOn(profileApi, 'getCvText').mockResolvedValue({
+      id: cvOneId,
+      original_name: 'CV.pdf',
+      parser: 'docling',
+      parser_version: '2.55.1',
+      text: 'Synthetic CV text.',
+    });
+    const { result } = renderHook(() => useProficiency('docling'));
+
+    await act(async () => result.current.uploadCv(new File(['synthetic'], 'CV.pdf'), 'CV.pdf'));
+    expect(result.current.profile).toEqual(uploadedProfile);
+
+    await act(async () => initial.resolve(emptyProfile));
+    expect(result.current.profile).toEqual(uploadedProfile);
+    expect(result.current.profile?.active_cv_id).toBe(cvOneId);
+  });
+
+  test('reconciles an exactly saved manual addition after the save acknowledgment is lost', async () => {
+    const savedEntry: ProficiencyState['entries'][number] = {
+      id: manualId,
+      concept: 'Synthetic skill',
+      comfort: 'new',
+      notes: '',
+      source_kind: 'user_manual',
+      updated_at: '2026-12-01T00:00:00Z',
+    };
+    let persisted = false;
+    vi.spyOn(profileApi, 'getProfile').mockResolvedValue(emptyProfile);
+    vi.spyOn(profileApi, 'getProficiency').mockImplementation(async () => ({
+      schema_version: 1,
+      revision: persisted ? 1 : 0,
+      entries: persisted ? [savedEntry] : [],
+    }));
+    const save = vi.spyOn(profileApi, 'saveProficiencyBatch').mockImplementation(async () => {
+      if (!persisted) {
+        persisted = true;
+        throw new Error('Connection lost after saving');
+      }
+      throw new Error('Duplicate manual concept');
+    });
+    function Harness() {
+      const state = useProficiency('docling');
+      return (
+        <MyProficiencyPanel
+          requirements={[]}
+          entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
+          cvs={[]}
+          selectedCvId=""
+          activeConversationId=""
+          includeCv={false}
+          busy={false}
+          saving={false}
+          error={state.proficiencyError ?? ''}
+          notice=""
+          preferencesAvailable={false}
+          refreshing={false}
+          onSave={state.saveProficiency}
+          onRefresh={state.refreshProficiency}
+          onUploadCv={state.uploadCv}
+          onSelectCv={() => undefined}
+          onRevokeCv={() => undefined}
+          onIncludeCvChange={() => undefined}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Harness />);
+    await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(1));
+    await user.type(screen.getByRole('textbox', { name: 'Add a skill or concept' }), 'Synthetic skill');
+    await user.click(screen.getByRole('button', { name: 'Add skill' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Your comfort with Synthetic skill' }), 'new');
+    await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost after saving');
+
+    await user.click(screen.getByRole('button', { name: 'Reload proficiency' }));
+    await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('group', { name: 'Synthetic skill' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Duplicate manual concept')).not.toBeInTheDocument();
+  });
+
+  test('rebases only edited proficiency fields after a conflict reload', async () => {
+    const oldEntry: ProficiencyState['entries'][number] = {
+      id: manualId,
+      concept: 'Synthetic skill',
+      comfort: 'new',
+      notes: 'Old note',
+      source_kind: 'user_manual',
+      updated_at: '2026-12-01T00:00:00Z',
+    };
+    const remoteEntry = { ...oldEntry, comfort: 'comfortable' as const };
+    let latest = false;
+    vi.spyOn(profileApi, 'getProfile').mockResolvedValue(emptyProfile);
+    vi.spyOn(profileApi, 'getProficiency').mockImplementation(async () => ({
+      schema_version: 1,
+      revision: latest ? 1 : 0,
+      entries: [latest ? remoteEntry : oldEntry],
+    }));
+    const save = vi.spyOn(profileApi, 'saveProficiencyBatch').mockImplementation(async () => {
+      if (!latest) {
+        latest = true;
+        throw new Error('My proficiency changed; reload before saving.');
+      }
+      return { schema_version: 1, revision: 2, entries: [{ ...remoteEntry, notes: 'My local note' }] };
+    });
+    function Harness() {
+      const state = useProficiency('docling');
+      return (
+        <MyProficiencyPanel
+          requirements={[]}
+          entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
+          cvs={[]}
+          selectedCvId=""
+          activeConversationId=""
+          includeCv={false}
+          busy={false}
+          saving={false}
+          error={state.proficiencyError ?? ''}
+          notice=""
+          preferencesAvailable={false}
+          refreshing={false}
+          onSave={state.saveProficiency}
+          onRefresh={state.refreshProficiency}
+          onUploadCv={state.uploadCv}
+          onSelectCv={() => undefined}
+          onRevokeCv={() => undefined}
+          onIncludeCvChange={() => undefined}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Harness />);
+    const notes = await screen.findByRole('textbox', { name: 'Notes for Synthetic skill' });
+    await user.clear(notes);
+    await user.type(notes, 'My local note');
+    await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('My proficiency changed; reload before saving.');
+
+    await user.click(screen.getByRole('button', { name: 'Reload proficiency' }));
+    await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('combobox', { name: 'Your comfort with Synthetic skill' })).toHaveValue('comfortable');
+    expect(screen.getByRole('textbox', { name: 'Notes for Synthetic skill' })).toHaveValue('My local note');
+    await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
+    expect(save.mock.calls[1]?.[0]).toEqual({
+      expected_revision: 1,
+      additions: [],
+      updates: [{ id: manualId, concept: 'Synthetic skill', notes: 'My local note' }],
+    });
+  });
+
   test('a CV profile load error does not block manual proficiency load and save', async () => {
     vi.spyOn(profileApi, 'getProfile').mockRejectedValue(new Error('Shared CV profile is unavailable.'));
     vi.spyOn(profileApi, 'getProficiency').mockResolvedValue(emptyProficiency);
