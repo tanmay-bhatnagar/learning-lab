@@ -124,14 +124,6 @@ def test_cv_filename_rejects_reserved_symbols_whitespace_edges_and_control_chara
     assert error.value.message == UNSAFE_NAME
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: validate_cv_filename promises to reject control characters but only checks code points below "
-        "U+0020; DEL and C1 controls pass. validate_profile reuses the rule for stored names, so tightening it "
-        "needs a stored-data compatibility decision."
-    ),
-)
 @pytest.mark.parametrize("filename", ["delete\x7f.pdf", "next-line\x85.pdf", "csi\x9b.pdf"])
 def test_cv_filename_rejects_del_and_c1_control_characters(filename):
     with pytest.raises(InvalidInput):
@@ -143,6 +135,11 @@ def test_cv_filename_rejects_non_text_values_as_invalid_input(filename):
     with pytest.raises(InvalidInput) as error:
         validate_cv_filename(filename)
     assert error.value.message == UNSAFE_NAME
+
+
+def test_profile_reads_legacy_cv_filename_controls_without_rewriting_them():
+    legacy = _profile(_cv(CV_A, "legacy\x7f.pdf"), active=CV_A)
+    assert validate_profile(legacy) == legacy
 
 
 @pytest.mark.parametrize("filename", ["CON.pdf", "con.PDF", "Nul.pdf", "aux", "COM1.pdf", "lpt9.pdf", "prn.tar.pdf"])
@@ -466,18 +463,15 @@ def test_manual_notes_reject_overlong_text_and_other_control_characters(notes):
     assert error.value.message == NOTES_RULE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: concept and notes are documented as printable text, but only code points below U+0020 are "
-        "refused, so DEL and C1 controls are saved. validate_proficiency reuses the rule for stored rows, so "
-        "tightening it needs a stored-data compatibility decision."
-    ),
-)
 @pytest.mark.parametrize(("field", "value"), [("concept", "Delete\x7f"), ("notes", "next-line\x85")])
 def test_manual_text_rejects_del_and_c1_control_characters(field, value):
     with pytest.raises(InvalidInput):
         _add(empty_proficiency(), **{field: value})
+
+
+def test_proficiency_reads_legacy_control_text_without_rewriting_it():
+    legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"))
+    assert validate_proficiency(legacy) == legacy
 
 
 @pytest.mark.parametrize("comfort", [None, "pending", "Comfortable", ""])
@@ -605,6 +599,42 @@ def test_mixed_batch_applies_additions_manual_and_model_updates_as_one_revision(
     assert saved["entries"][1]["requirement_id"] == state["entries"][1]["requirement_id"]
     assert (state, additions, updates) == inputs_before
     assert _batch(state, additions=additions, updates=updates, entry_ids=["d" * 32]) == saved
+
+
+def test_batch_can_rename_manual_concept_and_reuse_freed_label():
+    state = _state(_manual(1, "Linear algebra"), revision=4)
+    saved = _batch(
+        state,
+        additions=[{"concept": "Linear algebra", "comfort": "comfortable", "notes": ""}],
+        updates=[{"id": f"{1:032x}", "concept": "Matrix algebra"}],
+        entry_ids=["d" * 32],
+    )
+    assert saved["revision"] == 5
+    assert [(item["id"], item["concept"]) for item in saved["entries"]] == [
+        (f"{1:032x}", "Matrix algebra"),
+        ("d" * 32, "Linear algebra"),
+    ]
+
+
+def test_batch_can_swap_manual_concept_labels():
+    state = _state(_manual(1, "Linear algebra"), _manual(2, "Statistics"), revision=7)
+    saved = _batch(
+        state,
+        updates=[
+            {"id": f"{1:032x}", "concept": "Statistics"},
+            {"id": f"{2:032x}", "concept": "Linear algebra"},
+        ],
+    )
+    assert saved["revision"] == 8
+    assert [item["concept"] for item in saved["entries"]] == ["Statistics", "Linear algebra"]
+
+
+def test_batch_rejects_duplicate_labels_in_final_manual_state_atomically():
+    state = _state(_manual(1, "Linear algebra"), _manual(2, "Statistics"), revision=7)
+    before = copy.deepcopy(state)
+    with pytest.raises(Conflict, match="already in My proficiency"):
+        _batch(state, updates=[{"id": f"{1:032x}", "concept": "Statistics"}])
+    assert state == before
 
 
 def test_model_requirement_notes_only_update_preserves_the_learner_answer():

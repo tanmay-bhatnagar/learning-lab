@@ -166,13 +166,6 @@ def test_cache_restored_from_an_older_backup_cannot_lower_the_revision(tmp_path)
         progress_store.save(topic_id, progress="stale editor", expected_revision=2)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: restoring an older coherent backup of both progress.md and progress.json reuses the log high-water "
-        "revision for different content, so an editor holding that revision overwrites the restored note unseen"
-    ),
-)
 def test_restored_backup_of_both_public_files_gets_a_fresh_revision(tmp_path):
     _store, progress_store, topic_path, topic_id = _topic(tmp_path)
     backup = progress_store.save(topic_id, progress="A", expected_revision=0)
