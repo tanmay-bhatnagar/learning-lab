@@ -492,6 +492,19 @@ def test_manual_update_can_change_comfort_on_a_legacy_control_concept():
     assert saved["entries"][0]["comfort"] == "comfortable"
 
 
+def test_manual_update_preserves_identical_legacy_control_fields_when_resubmitted():
+    legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"), revision=4)
+    saved = update_manual_proficiency(
+        legacy,
+        f"{1:032x}",
+        updates={"concept": "Legacy\x7f concept", "notes": "Legacy\x85 note", "comfort": "comfortable"},
+        expected_revision=4,
+        updated_at=LATER,
+    )
+    assert saved["entries"][0]["concept"] == "Legacy\x7f concept"
+    assert saved["entries"][0]["notes"] == "Legacy\x85 note"
+
+
 def test_batch_can_update_legacy_control_row_without_rewriting_unchanged_text():
     legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"), revision=4)
     saved = _batch(legacy, updates=[{"id": f"{1:032x}", "comfort": "comfortable"}])
@@ -502,9 +515,38 @@ def test_batch_can_update_legacy_control_row_without_rewriting_unchanged_text():
 
 def test_batch_can_update_model_comfort_with_legacy_unchanged_note():
     legacy = _state(_model(1, "Legacy requirement", notes="Legacy\x85 note"), revision=4)
-    saved = _batch(legacy, updates=[{"id": f"{1:032x}", "comfort": "comfortable"}])
+    saved = _batch(
+        legacy,
+        updates=[{"id": f"{1:032x}", "comfort": "comfortable", "notes": "Legacy\x85 note"}],
+    )
     assert saved["entries"][0]["notes"] == "Legacy\x85 note"
     assert saved["entries"][0]["comfort"] == "comfortable"
+
+
+def test_batch_preserves_identical_legacy_control_fields_when_resubmitted():
+    legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"), revision=4)
+    saved = _batch(
+        legacy,
+        updates=[
+            {
+                "id": f"{1:032x}",
+                "concept": "Legacy\x7f concept",
+                "notes": "Legacy\x85 note",
+                "comfort": "comfortable",
+            }
+        ],
+    )
+    assert saved["entries"][0]["concept"] == "Legacy\x7f concept"
+    assert saved["entries"][0]["notes"] == "Legacy\x85 note"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("concept", "Changed\x7f concept"), ("notes", "Changed\x85 note")]
+)
+def test_batch_rejects_genuinely_changed_control_text(field, value):
+    state = _state(_manual(1, "Legacy concept", notes="Legacy note"), revision=4)
+    with pytest.raises(InvalidInput):
+        _batch(state, updates=[{"id": f"{1:032x}", field: value}])
 
 
 @pytest.mark.parametrize("comfort", [None, "pending", "Comfortable", ""])

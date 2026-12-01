@@ -92,6 +92,28 @@ def test_initial_proficiency_read_returns_version_one_default_without_creating_t
     assert not (tmp_path / "Profile" / "proficiency.json").exists()
 
 
+def test_actual_api_save_accepts_unchanged_legacy_control_values_from_editor(tmp_path):
+    manual_id = MANUAL_ID
+    legacy_concept = "Legacy\x7f concept"
+    legacy_note = "Legacy\x85 note"
+    path = _seed(tmp_path, [_manual(manual_id, legacy_concept, notes=legacy_note)])
+    client = _client(tmp_path)
+
+    loaded = client.get("/api/profile/proficiency")
+    assert loaded.status_code == 200
+    [entry] = loaded.json()["entries"]
+    response = _put(
+        client,
+        updates=[{"id": entry["id"], "concept": entry["concept"], "notes": entry["notes"], "comfort": "comfortable"}],
+    )
+
+    assert response.status_code == 200
+    [saved] = response.json()["entries"]
+    assert saved["concept"] == legacy_concept
+    assert saved["notes"] == legacy_note
+    assert json.loads(path.read_text(encoding="utf-8"))["entries"][0]["concept"] == legacy_concept
+
+
 @pytest.mark.parametrize(
     ("request_kwargs", "status", "detail"),
     [
