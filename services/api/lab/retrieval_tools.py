@@ -51,6 +51,8 @@ def parse_native_decision(
     can_search: bool,
 ) -> EvidenceAction:
     """Validate one completed native answer or one exact, authorized tool request."""
+    if type(can_search) is not bool:
+        raise InvalidInput("Search availability must be explicit.")
     if not isinstance(message, Mapping):
         raise InvalidInput("The native model response must be an assistant message.")
     try:
@@ -83,8 +85,10 @@ def parse_native_decision(
         )
 
     call = calls[0]
-    if not isinstance(call, Mapping) or set(call) - {"function", "id"}:
+    if not isinstance(call, Mapping) or set(call) - {"function", "id", "type"}:
         raise InvalidInput("The native tool call has unsupported fields.")
+    if "type" in call and call["type"] != "function":
+        raise InvalidInput("The native tool call type is unsupported.")
     call_id = call.get("id")
     if call_id is not None and (
         not isinstance(call_id, str) or not call_id.strip() or len(call_id) > _MAX_CALL_ID_CHARS
