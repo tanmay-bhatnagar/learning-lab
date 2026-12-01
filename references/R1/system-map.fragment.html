@@ -71,14 +71,14 @@
       ['Mac + Jetson split','planned','Decide placement after model/latency tests']]},
     {id:'agent', title:'Agent workflow', status:'partial', x:456, y:245, parts:[
       ['LangGraph state machine','built','Request-scoped graphs for chat, summaries, prerequisites and progress drafts'],
-      ['Retrieval tools','planned','Search and read neighbouring chunks'],
-      ['Tool-call validation','planned','Check schema, topic scope and limits'],
+      ['Retrieval tools','partial','Native selected-document search built; neighbouring reads remain planned'],
+      ['Tool-call validation','built','Validate native schema, selected topic/file scope, consent and one-call budget'],
       ['Interrupt & approval','planned','Pause before actions outside the topic'],
       ['Saved-state recovery','built','Exact saved results or interrupted status; no automatic model calls'],
-      ['Message reprocessing','planned','Fresh answers for prior questions with changed document context'],
+      ['Message reprocessing','built','Fresh answers for prior questions with changed document context and saved versions'],
       ['Restart checkpoint','planned','Durable saved-step graph resume remains separate']]},
     {id:'learning', title:'Learning functions', status:'partial', x:236, y:245, parts:[
-      ['Explain & investigate','partial','Grounded chat with optional extra document search; agent tools remain'],
+      ['Explain & investigate','partial','Grounded chat with native selected-document search; broader tools remain planned'],
       ['Map the material','built','On-demand sections, cited summaries and personalized prerequisites'],
       ['Learning dialogue','partial','One constructive question through runtime policy; model consistency remains imperfect'],
       ['Coding experiments','planned','Later release: controlled code tools'],
