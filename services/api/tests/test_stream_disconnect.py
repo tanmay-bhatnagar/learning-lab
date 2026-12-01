@@ -24,6 +24,9 @@ def test_disconnect_during_silent_initial_provider_cancels_and_saves_empty_incom
         def __init__(self):
             self.calls = []
 
+        async def supports_tools(self, model):
+            return False
+
         async def list_models(self):
             return {"models": [{"id": "local", "vision": False}]}
 

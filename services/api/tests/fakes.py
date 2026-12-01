@@ -17,6 +17,9 @@ class FakeModel:
         self.vision = vision
         self.token_text = token_text
 
+    async def supports_tools(self, model):
+        return False
+
     async def list_models(self) -> dict:
         return {"models": [{"id": "fake", "vision": self.vision}]}
 

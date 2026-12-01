@@ -46,6 +46,7 @@ from lab.query_traces import (
     trace_path,
 )
 from lab.retrieval import evidence_messages, search
+from lab.retrieval_tools import retrieval_tool_schema
 from lab.runtime_policy import load_runtime_policy
 from lab.topic_progress import progress_context_json
 from lab.topic_progress_store import TopicProgressStore
@@ -104,6 +105,7 @@ class ChatAdmissionArtifacts:
     search_result: dict[str, object] = field(default_factory=lambda: {"hits": [], "mode": "none"})
     retrieval_ms: float = 0.0
     vision: bool = False
+    native_tools: bool = False
     plan: ChatPromptPlan | None = None
     evidence_prompt_kwargs: dict[str, object] | None = None
     evidence_initial_chunks: tuple[dict[str, object], ...] = ()
@@ -221,6 +223,7 @@ class AdmittedChat:
     evidence_initial_chunks: tuple[dict[str, object], ...] = ()
     evidence_prompt_kwargs: dict[str, object] | None = None
     evidence_vision: bool = False
+    native_tools: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +233,7 @@ class AdmittedOptInEvidence:
     initial_chunks: tuple[dict[str, object], ...]
     prompt_kwargs: dict[str, object]
     vision: bool
+    native_tools: bool
 
 
 def opt_in_evidence(admitted: AdmittedChat) -> AdmittedOptInEvidence:
@@ -245,6 +249,7 @@ def opt_in_evidence(admitted: AdmittedChat) -> AdmittedOptInEvidence:
         initial_chunks=admitted.evidence_initial_chunks,
         prompt_kwargs=admitted.evidence_prompt_kwargs,
         vision=admitted.evidence_vision,
+        native_tools=admitted.native_tools,
     )
 
 
@@ -432,6 +437,8 @@ async def vision_probe_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
         except Exception:  # noqa: BLE001 - vision is optional; any model-list failure falls back to text evidence
             vision = False
     ctx.artifacts.vision = vision
+    if ctx.extra_search:
+        ctx.artifacts.native_tools = await ctx.model_backend.supports_tools(ctx.model) is True
     return {"stage": "vision_probed"}
 
 
@@ -481,6 +488,7 @@ async def build_prompt_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
             prompt_kwargs=prompt_kwargs,
             source_chunks=search_result.get("hits", []),
             selected_file_ids=set(ctx.artifacts.evidence_scope),
+            native_tools=[retrieval_tool_schema()] if ctx.artifacts.native_tools else None,
         )
         ctx.artifacts.evidence_initial_chunks = tuple(search_result.get("hits", []))
         evidence_metadata = initial_outcomes()
@@ -821,4 +829,5 @@ async def admit_chat(
         evidence_initial_chunks=context.artifacts.evidence_initial_chunks,
         evidence_prompt_kwargs=context.artifacts.evidence_prompt_kwargs,
         evidence_vision=context.artifacts.vision,
+        native_tools=context.artifacts.native_tools,
     )

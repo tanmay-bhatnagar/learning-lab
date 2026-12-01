@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
+from copy import deepcopy
+import json
 from typing import Literal, cast
 
 from lab.contracts import CloseableAsyncStream
@@ -67,6 +69,7 @@ class _DecisionResult:
     model: str | None
     context: dict[str, object] | None
     error_code: str | None
+    message: dict[str, object] | None = None
 
 
 async def consume_decision(stream: AsyncIterator[dict]) -> _DecisionResult:
@@ -117,6 +120,58 @@ async def consume_decision(stream: AsyncIterator[dict]) -> _DecisionResult:
             error_code = "provider_close_failed"
             completed = False
     return _DecisionResult("".join(pieces), completed, model, context, error_code)
+
+
+async def consume_native_decision(stream: AsyncIterator[dict]) -> _DecisionResult:
+    """Buffer a bounded complete native assistant message before any tool effects."""
+    message: dict[str, object] = {"role": "assistant", "content": "", "thinking": "", "tool_calls": []}
+    completed = False
+    model = None
+    context = None
+    error_code = None
+    try:
+        async for event in stream:
+            kind = event.get("type") if isinstance(event, Mapping) else None
+            if kind in {"token", "thinking"}:
+                text = event.get("text")
+                if not isinstance(text, str):
+                    error_code = "invalid_provider_event"
+                    break
+                key = "content" if kind == "token" else "thinking"
+                message[key] += text
+            elif kind == "tool_calls":
+                calls = event.get("calls")
+                if not isinstance(calls, list):
+                    error_code = "invalid_provider_event"
+                    break
+                message["tool_calls"].extend(deepcopy(calls))
+            elif kind == "done":
+                raw_model, raw_context = event.get("model"), event.get("context")
+                if not isinstance(raw_model, str) or not isinstance(raw_context, dict):
+                    error_code = "invalid_provider_completion"
+                else:
+                    completed, model, context = True, raw_model, dict(raw_context)
+                break
+            else:
+                error_code = "provider_failed"
+                break
+            try:
+                size = len(json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            except (TypeError, ValueError, UnicodeError, RecursionError):
+                error_code = "invalid_provider_event"
+                break
+            if size > MAX_ACTION_BYTES:
+                error_code = "action_too_large"
+                break
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - the local model stream is an effect boundary.
+        error_code = "provider_failed"
+    finally:
+        close_error = await close_stream(stream)
+        if close_error is not None:
+            error_code, completed = "provider_close_failed", False
+    return _DecisionResult(str(message["content"]), completed, model, context, error_code, message)
 
 
 async def close_stream(stream: CloseableAsyncStream | AsyncIterator[dict]) -> str | None:

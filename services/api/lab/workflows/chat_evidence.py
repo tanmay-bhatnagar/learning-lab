@@ -15,8 +15,8 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 
 from lab.contracts import CloseableAsyncStream, ModelGateway, StoreProtocol
-from lab.errors import Conflict, InvalidInput
-from lab.evidence_prompt import EvidencePromptPlan, build_final_evidence_prompt
+from lab.errors import Conflict, DoesNotFit, InvalidInput
+from lab.evidence_prompt import EvidencePromptPlan, build_final_evidence_prompt, build_native_final_evidence_prompt
 from lab.evidence_request import (
     MAX_SOURCE_REFERENCES,
     AnswerAction,
@@ -34,6 +34,7 @@ from lab.evidence_result import (
     checked_scope,
     close_stream,
     consume_decision,
+    consume_native_decision,
     initial_outcomes,
     merge_images,
     retrieval_warning_for_search_mode,
@@ -44,6 +45,7 @@ from lab.evidence_result import (
 from lab import evidence_snapshot
 from lab.profile_store import ProfileStore
 from lab.retrieval import evidence_messages, search
+from lab.retrieval_tools import authorize_selected_search, parse_native_decision, retrieval_tool_schema
 from lab.query_traces import retrieval_fields
 from lab.workflows.chat_publication import (
     ChatOptInObserver,
@@ -90,6 +92,9 @@ class ChatOptInExecutionContext:
     evidence_prompt_kwargs: dict[str, object]
     evidence_snapshot: object
     observer: ChatOptInObserver
+    native_tools: bool = False
+    search_authorized: bool = False
+    assistant_message: dict[str, object] | None = None
     evidence_state: dict[str, object] = field(default_factory=initial_outcomes)
     initial_available: tuple[dict[str, object], ...] = ()
     initial_retained: tuple[dict[str, object], ...] = ()
@@ -167,6 +172,18 @@ def build_final_evidence_plan(
         "citations": final_citations,
         "retrieval_record": final_retrieval_record,
     }
+    if ctx.native_tools:
+        if ctx.assistant_message is None:
+            raise InvalidInput("The native search has no completed assistant call.")
+        return build_native_final_evidence_prompt(
+            prompt_kwargs=final_kwargs,
+            initial_chunks=initial_hits,
+            additional_chunks=additional_hits,
+            selected_file_ids=set(ctx.evidence_scope),
+            max_sources=ctx.retrieval_top_k,
+            initial_manifest=ctx.initial_plan["source_manifest"],
+            assistant_message=ctx.assistant_message,
+        )
     return build_final_evidence_prompt(
         prompt_kwargs=final_kwargs,
         initial_chunks=initial_hits,
@@ -279,7 +296,11 @@ async def decision_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecut
             ctx.context_limit,
             ctx.initial_plan["prompt_context"],
             generation_lock=ctx.generation_lock,
-            response_schema=evidence_action_schema(labels),
+            **(
+                {"tools": [retrieval_tool_schema()]}
+                if ctx.native_tools
+                else {"response_schema": evidence_action_schema(labels)}
+            ),
         )
     except Exception:  # noqa: BLE001 - gateway boundary
         ctx.evidence_state["outcome"] = "error"
@@ -291,7 +312,9 @@ async def decision_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecut
     if ctx.evidence_state.get("generation_count") == 1:
         _record_initial_supply(ctx)
     try:
-        first = await consume_decision(decision_stream)
+        first = await (
+            consume_native_decision(decision_stream) if ctx.native_tools else consume_decision(decision_stream)
+        )
     finally:
         await close_stream(decision_stream)
     if first.error_code is not None:
@@ -303,7 +326,11 @@ async def decision_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecut
         ctx.observer.set_workflow_error("incomplete_decision", INVALID_OUTPUT)
         return {"route": "error", "stage": "deciding"}
     try:
-        action = parse_evidence_action(first.content, manifest, can_search=bool(ctx.evidence_scope))
+        if ctx.native_tools:
+            action = parse_native_decision(first.message, manifest, can_search=bool(ctx.evidence_scope))
+            ctx.assistant_message = first.message
+        else:
+            action = parse_evidence_action(first.content, manifest, can_search=bool(ctx.evidence_scope))
     except InvalidInput:
         action = None
     ctx.observer.decision_model = first.model
@@ -311,11 +338,20 @@ async def decision_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecut
     if isinstance(action, AnswerAction):
         ctx.evidence_state["action"] = "answer"
         ctx.evidence_state["outcome"] = "direct_answer"
-        ctx.evidence_state["declared_source_labels"] = [reference.label for reference in action.references]
+        if not ctx.native_tools:
+            ctx.evidence_state["declared_source_labels"] = [reference.label for reference in action.references]
         ctx.evidence_state["final_chunk_ids"] = [str(source["chunk_id"]) for source in ctx.initial_retained]
         ctx.observer.direct_answer_text = action.markdown
         ctx.final_plan = ctx.initial_plan
         return {"route": "direct", "stage": "deciding"}
+    if action is None and ctx.native_tools:
+        ctx.evidence_state["action"] = "invalid"
+        ctx.evidence_state["outcome"] = "error"
+        ctx.observer.set_workflow_error(
+            "invalid_native_decision",
+            "The model returned an invalid tool request or answer. No additional search was performed.",
+        )
+        return {"route": "error", "stage": "deciding"}
     if action is None:
         ctx.evidence_state["action"] = "invalid"
         ctx.evidence_state["warning"] = INVALID_ACTION_WARNING
@@ -378,6 +414,16 @@ async def lookup_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecutio
         ctx.evidence_state["outcome"] = "error"
         ctx.observer.set_workflow_error("snapshot_changed", INVALID_OUTPUT)
         return {"route": "error", "stage": "lookup"}
+    try:
+        authorize_selected_search(
+            ctx.evidence_scope,
+            consent=ctx.search_authorized if ctx.native_tools else bool(ctx.evidence_scope),
+            remaining_calls=1 - int(ctx.evidence_state["lookup_count"]),
+        )
+    except InvalidInput:
+        ctx.evidence_state["outcome"] = "error"
+        ctx.observer.set_workflow_error("tool_not_authorized", LOOKUP_ERROR)
+        return {"route": "error", "stage": "lookup"}
     ctx.evidence_state["lookup_count"] = 1
     query = ctx.observer.search_query or ""
     lookup_task = asyncio.create_task(run_evidence_lookup(ctx, query, file_ids=ctx.evidence_scope))
@@ -423,7 +469,15 @@ async def merge_final_plan_node(_state: ChatOptInState, runtime: Runtime[ChatOpt
     returned = ctx.observer.lookup_returned or ()
     novel = ctx.observer.lookup_novel or ()
     ctx.bundle.trace.record["evidence_search"] = dict(ctx.evidence_state)
-    ctx.final_plan = build_final_evidence_plan(ctx, ctx.initial_available, novel)
+    try:
+        ctx.final_plan = build_final_evidence_plan(ctx, ctx.initial_available, novel)
+    except (DoesNotFit, InvalidInput):
+        ctx.evidence_state["outcome"] = "error"
+        ctx.observer.set_workflow_error(
+            "tool_result_does_not_fit",
+            "The tool result and required context do not fit. Try a smaller context selection.",
+        )
+        return {"route": "error", "stage": "merge"}
     final_retained = retained_chunks(
         ctx.final_plan,
         merge_scoped_sources(

@@ -20,8 +20,21 @@ class NativeModel(EvidenceModel):
         self.capability_calls += 1
         return True
 
-    def stream_chat(self, messages, model, think=None, context_limit=8192, context_metadata=None, *, generation_lock, response_schema=None, tools=None):
-        self.calls.append({"messages": deepcopy(messages), "tools": deepcopy(tools), "response_schema": response_schema})
+    def stream_chat(
+        self,
+        messages,
+        model,
+        think=None,
+        context_limit=8192,
+        context_metadata=None,
+        *,
+        generation_lock,
+        response_schema=None,
+        tools=None,
+    ):
+        self.calls.append(
+            {"messages": deepcopy(messages), "tools": deepcopy(tools), "response_schema": response_schema}
+        )
         first = len(self.calls) == 1
 
         async def stream():
@@ -29,7 +42,14 @@ class NativeModel(EvidenceModel):
                 if first and self.mode == "direct":
                     yield {"type": "token", "text": "Calibration is 42 [E1]. What value was specified?"}
                 elif first:
-                    call = {"id": "call_synthetic", "function": {"index": 0, "name": "search_selected_documents", "arguments": {"query": "calibration value"}}}
+                    call = {
+                        "id": "call_synthetic",
+                        "function": {
+                            "index": 0,
+                            "name": "search_selected_documents",
+                            "arguments": {"query": "calibration value"},
+                        },
+                    }
                     if self.mode == "unknown":
                         call["function"]["name"] = "read_other_topic"
                     if self.mode == "scope":
@@ -39,10 +59,18 @@ class NativeModel(EvidenceModel):
                     if self.mode == "cutoff":
                         return
                 elif self.mode == "repeat":
-                    yield {"type": "tool_calls", "calls": [{"function": {"name": "search_selected_documents", "arguments": {"query": "again"}}}]}
+                    yield {
+                        "type": "tool_calls",
+                        "calls": [{"function": {"name": "search_selected_documents", "arguments": {"query": "again"}}}],
+                    }
                 else:
                     yield {"type": "token", "text": "The calibration value is 42. What does it represent?"}
-                yield {"type": "done", "model": model, "context": {"used": 100, "limit": context_limit, "estimated": False}}
+                yield {
+                    "type": "done",
+                    "model": model,
+                    "context": {"used": 100, "limit": context_limit, "estimated": False},
+                }
+
         return stream()
 
 
@@ -53,7 +81,10 @@ def _run(tmp_path, mode="search"):
     app.state.deps.retriever = _retriever(lookups)
     client = TestClient(app)
     topic, record = _topic_with_index(client)
-    response = client.post(f"/api/topics/{topic}/chat", json={**payload(message="What calibration value?"), "file_ids": [record["id"]], "extra_search": True})
+    response = client.post(
+        f"/api/topics/{topic}/chat",
+        json={**payload(message="What calibration value?"), "file_ids": [record["id"]], "extra_search": True},
+    )
     return model, lookups, [json.loads(line) for line in response.text.splitlines() if line], client, topic, record
 
 

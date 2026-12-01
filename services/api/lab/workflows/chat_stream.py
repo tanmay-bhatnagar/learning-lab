@@ -379,6 +379,8 @@ def build_optin_chat_stream_handle(
         retrieval_top_k=admitted.current_settings.retrieval_top_k,
         embedding_model=admitted.current_settings.embedding_model,
         evidence_vision=opt_in.vision,
+        native_tools=opt_in.native_tools,
+        search_authorized=admitted.extra_search,
         evidence_prompt_kwargs=opt_in.prompt_kwargs,
         evidence_snapshot=opt_in.snapshot,
         observer=observer,

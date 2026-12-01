@@ -19,6 +19,9 @@ class EvidenceModel:
         self.actions = list(actions or [])
         self.calls: list[dict[str, object]] = []
 
+    async def supports_tools(self, model):
+        return False
+
     async def list_models(self):
         return {"models": [{"id": "local", "vision": False}]}
 
