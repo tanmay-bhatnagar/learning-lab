@@ -452,3 +452,17 @@ def test_late_summary_publication_error_keeps_attempt_identity_and_releases_topi
         assert not client.app.state.deps.locks[prepared.topic].locked()
         assert client.get("/api/health").status_code == 200
     assert gateway.closed_streams == len(gateway.requests) == 1
+
+
+def test_new_summary_rejects_marker_left_open_at_line_break(prepared):
+    gateway = ScriptedGateway(outputs={"summary": "Malformed [S0\nOtherwise cited [S1]."})
+    with running(prepared.ws, gateway) as client:
+        status, events = stream(client, _summary_path(prepared), generation_body(prepared.revision))
+        assert status == 200
+        assert events[-1]["type"] == "error"
+        assert events[-1]["attempt_id"] == events[0]["attempt_id"]
+        assert not [event for event in events if event["type"] == "done"]
+        assert not client.app.state.deps.locks[prepared.topic].locked()
+        section = _section(client, prepared)
+        assert section["latest_attempt"]["status"] == "error"
+        assert section["last_summary"]["content"] == prepared.summary
