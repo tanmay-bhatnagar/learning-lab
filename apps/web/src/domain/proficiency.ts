@@ -200,7 +200,11 @@ export function mergeRefreshedDrafts(
     });
   }
 
-  const retainedIds = new Set(reconciled.map(({ draft }) => draft.id));
-  const drafts = [...incoming.filter((draft) => !retainedIds.has(draft.id)), ...reconciled.map(({ draft }) => draft)];
+  const reconciledById = new Map(reconciled.map(({ draft }) => [draft.id, draft]));
+  const incomingIds = new Set(incoming.map(({ id }) => id));
+  const drafts = [
+    ...incoming.map((draft) => reconciledById.get(draft.id) ?? draft),
+    ...reconciled.filter(({ draft }) => !incomingIds.has(draft.id)).map(({ draft }) => draft),
+  ];
   return { edits: reconciled, drafts, conflicts, uncertainAdditions };
 }

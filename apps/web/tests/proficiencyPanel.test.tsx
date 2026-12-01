@@ -105,6 +105,27 @@ describe('My proficiency panel', () => {
     expect(screen.getByLabelText('Your comfort with Basic Python')).toHaveValue('new');
   });
 
+  test('shows same-field conflicts while preserving local intent and adopting untouched remote fields', async () => {
+    const user = userEvent.setup();
+    const saved = {
+      id: 'manual-basic-python',
+      concept: 'Basic Python',
+      comfort: 'new' as const,
+      note: 'Old note',
+      kind: 'manual' as const,
+    };
+    const view = render(<MyProficiencyPanel {...baseProps} entries={[saved]} />);
+
+    await user.selectOptions(screen.getByLabelText('Your comfort with Basic Python'), 'refresher');
+    view.rerender(
+      <MyProficiencyPanel {...baseProps} entries={[{ ...saved, comfort: 'comfortable', note: 'Remote note' }]} />,
+    );
+
+    expect(screen.getByLabelText('Your comfort with Basic Python')).toHaveValue('refresher');
+    expect(screen.getByLabelText('Notes for Basic Python')).toHaveValue('Remote note');
+    expect(screen.getByRole('status')).toHaveTextContent('Your edits are kept');
+  });
+
   test('asks independently about every model requirement and keeps its recommendation distinct from self-report', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

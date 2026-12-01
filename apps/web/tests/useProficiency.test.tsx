@@ -87,6 +87,24 @@ describe('useProficiency', () => {
     expect(result.current.profile?.active_cv_id).toBe(cvOneId);
   });
 
+  test('keeps the pending initial profile read usable when CV upload fails', async () => {
+    const initial = deferred<Profile>();
+    vi.spyOn(profileApi, 'getProfile').mockReturnValueOnce(initial.promise);
+    vi.spyOn(profileApi, 'getProficiency').mockResolvedValue(emptyProficiency);
+    vi.spyOn(profileApi, 'uploadCv').mockRejectedValue(new Error('Upload failed.'));
+    const { result } = renderHook(() => useProficiency('docling'));
+
+    await act(async () => {
+      await expect(result.current.uploadCv(new File(['synthetic'], 'CV.pdf'), 'CV.pdf')).rejects.toThrow(
+        'Upload failed.',
+      );
+    });
+    await act(async () => initial.resolve(emptyProfile));
+
+    expect(result.current.profile).toEqual(emptyProfile);
+    expect(result.current.profileError).toBeNull();
+  });
+
   test('reconciles an exactly saved manual addition after the save acknowledgment is lost', async () => {
     const savedEntry: ProficiencyState['entries'][number] = {
       id: manualId,
@@ -108,31 +126,34 @@ describe('useProficiency', () => {
         persisted = true;
         throw new Error('Connection lost after saving');
       }
-      throw new Error('Duplicate manual concept');
+      return { schema_version: 1, revision: 2, entries: [savedEntry] };
     });
     function Harness() {
       const state = useProficiency('docling');
       return (
-        <MyProficiencyPanel
-          requirements={[]}
-          entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
-          cvs={[]}
-          selectedCvId=""
-          activeConversationId=""
-          includeCv={false}
-          busy={false}
-          saving={false}
-          error={state.proficiencyError ?? ''}
-          notice=""
-          preferencesAvailable={false}
-          refreshing={false}
-          onSave={state.saveProficiency}
-          onRefresh={state.refreshProficiency}
-          onUploadCv={state.uploadCv}
-          onSelectCv={() => undefined}
-          onRevokeCv={() => undefined}
-          onIncludeCvChange={() => undefined}
-        />
+        <>
+          <MyProficiencyPanel
+            requirements={[]}
+            entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
+            cvs={[]}
+            selectedCvId=""
+            activeConversationId=""
+            includeCv={false}
+            busy={false}
+            saving={false}
+            error={state.proficiencyError ?? ''}
+            notice=""
+            preferencesAvailable={false}
+            refreshing={false}
+            onSave={state.saveProficiency}
+            onRefresh={state.refreshProficiency}
+            onUploadCv={state.uploadCv}
+            onSelectCv={() => undefined}
+            onRevokeCv={() => undefined}
+            onIncludeCvChange={() => undefined}
+          />
+          <output>proficiency-revision:{state.proficiency?.revision ?? 'loading'}</output>
+        </>
       );
     }
     const user = userEvent.setup();
@@ -146,10 +167,15 @@ describe('useProficiency', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reload proficiency' }));
     await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(2));
+    await screen.findByText('proficiency-revision:1');
     expect(screen.getAllByRole('group', { name: 'Synthetic skill' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Save proficiency' }));
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText('Duplicate manual concept')).not.toBeInTheDocument();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[0]).toEqual({
+      expected_revision: 1,
+      additions: [],
+      updates: [{ id: manualId, concept: 'Synthetic skill' }],
+    });
   });
 
   test('rebases only edited proficiency fields after a conflict reload', async () => {
@@ -179,26 +205,29 @@ describe('useProficiency', () => {
     function Harness() {
       const state = useProficiency('docling');
       return (
-        <MyProficiencyPanel
-          requirements={[]}
-          entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
-          cvs={[]}
-          selectedCvId=""
-          activeConversationId=""
-          includeCv={false}
-          busy={false}
-          saving={false}
-          error={state.proficiencyError ?? ''}
-          notice=""
-          preferencesAvailable={false}
-          refreshing={false}
-          onSave={state.saveProficiency}
-          onRefresh={state.refreshProficiency}
-          onUploadCv={state.uploadCv}
-          onSelectCv={() => undefined}
-          onRevokeCv={() => undefined}
-          onIncludeCvChange={() => undefined}
-        />
+        <>
+          <MyProficiencyPanel
+            requirements={[]}
+            entries={adaptProficiencyEntries(state.proficiency?.entries ?? [])}
+            cvs={[]}
+            selectedCvId=""
+            activeConversationId=""
+            includeCv={false}
+            busy={false}
+            saving={false}
+            error={state.proficiencyError ?? ''}
+            notice=""
+            preferencesAvailable={false}
+            refreshing={false}
+            onSave={state.saveProficiency}
+            onRefresh={state.refreshProficiency}
+            onUploadCv={state.uploadCv}
+            onSelectCv={() => undefined}
+            onRevokeCv={() => undefined}
+            onIncludeCvChange={() => undefined}
+          />
+          <output>proficiency-revision:{state.proficiency?.revision ?? 'loading'}</output>
+        </>
       );
     }
     const user = userEvent.setup();
@@ -211,6 +240,7 @@ describe('useProficiency', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reload proficiency' }));
     await waitFor(() => expect(profileApi.getProficiency).toHaveBeenCalledTimes(2));
+    await screen.findByText('proficiency-revision:1');
     expect(screen.getByRole('combobox', { name: 'Your comfort with Synthetic skill' })).toHaveValue('comfortable');
     expect(screen.getByRole('textbox', { name: 'Notes for Synthetic skill' })).toHaveValue('My local note');
     await user.click(screen.getByRole('button', { name: 'Save proficiency' }));

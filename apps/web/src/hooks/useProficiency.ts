@@ -118,6 +118,7 @@ export function useProficiency(parser: string): UseProficiencyResult {
   const savePending = useRef(false);
 
   const adoptProfile = useCallback((next: Profile) => {
+    profileMutationRevision.current += 1;
     profileRef.current = next;
     setProfile(next);
   }, []);
@@ -249,7 +250,6 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
-      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {
@@ -280,7 +280,6 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
-      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {
@@ -308,7 +307,6 @@ export function useProficiency(parser: string): UseProficiencyResult {
       const controller = new AbortController();
       cvMutationController.current = controller;
       const revision = ++cvMutationRevision.current;
-      profileMutationRevision.current += 1;
       setCvOperationError(null);
       setCvPreviewError(null);
       try {
