@@ -466,3 +466,28 @@ def test_new_summary_rejects_marker_left_open_at_line_break(prepared):
         section = _section(client, prepared)
         assert section["latest_attempt"]["status"] == "error"
         assert section["last_summary"]["content"] == prepared.summary
+
+
+def test_graph_failure_after_saved_summary_reports_the_published_attempt(prepared, monkeypatch):
+    from lab.workflows import summary as workflow
+
+    publish = workflow.validate_and_publish
+
+    async def fail_after_publication(state, runtime):
+        await publish(state, runtime)
+        raise RuntimeError("synthetic post-publication graph failure")
+
+    monkeypatch.setattr(workflow, "validate_and_publish", fail_after_publication)
+    with running(prepared.ws, ScriptedGateway()) as client:
+        status, events = stream(client, _summary_path(prepared), generation_body(prepared.revision))
+        assert status == 200
+        assert events[-1] == {
+            "type": "error",
+            "attempt_id": events[0]["attempt_id"],
+            "message": "The summary was saved, but a workflow error occurred afterward.",
+        }
+        assert not [event for event in events if event["type"] == "done"]
+        assert not client.app.state.deps.locks[prepared.topic].locked()
+        saved = _section(client, prepared)
+        assert saved["latest_attempt"]["status"] == "completed"
+        assert saved["last_summary"]["id"] == events[0]["attempt_id"]
