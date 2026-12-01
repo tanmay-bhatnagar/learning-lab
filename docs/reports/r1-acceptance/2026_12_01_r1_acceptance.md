@@ -23,19 +23,19 @@ Raw evidence belongs under ignored `.local/verification/reports/r1-acceptance/` 
 
 | Area | Required observations | Round1 |
 | --- | --- | --- |
-| Workspace/settings | Topic goal, model/thinking/context/parser settings, reload, two-topic isolation | Pending |
-| Ingestion/originals | Docling and alternate converter, invalid/duplicate uploads, diagnostics, byte/hash preservation | Pending |
-| Grounded chat | Selected source answers, question spanning two sections, unsupported question/limitation, citations and physical pages | Pending |
-| Context boundaries | Selected/unselected files, context-fit errors, full runtime policy, safe topic/path denial | Pending |
-| Native/JSON retrieval | Opt-in off/on, finite native search, unsupported-model compatibility through isolated fixtures, truthful source/attempt outcomes | Pending |
-| Learning dialogue | One relevant question, constructive follow-up without grades, no automatic proficiency mutation | Pending |
-| Document map | Explicit outline/sections/source inspection; full-section summary, Stop, previous result retained, import to selected existing chat | Pending |
-| CV/profile | Shared synthetic CV original filename/duplicates/rename/reuse, prerequisites blocked without CV, per-requirement familiarity, manual proficiency topic | Pending |
-| CV context | Optional full literal extracted text on/off; current proficiency context without unnecessary CV reinjection | Pending |
-| Conversations/versions | Default/named histories, edits/doc changes, old/new continuations, Stop, stale inputs, composer preservation, no-inference version selection | Pending |
-| Progress | Editable Markdown/JSON synchronization, compact context, selected-range draft/save, stale provenance, topic sharing/isolation | Pending |
-| Failures/recovery | Failed generation, disconnect/Stop/unmount, restart, explicit Regenerate, duplicate requests/lost acknowledgements, leases released | Pending |
-| Architecture/contracts | Pure domain decisions, I/O boundaries, typed validation, compatibility and stored identity, no bypasses/test-only branches | Pending |
+| Workspace/settings | Topic goal, model/thinking/context/parser settings, reload, two-topic isolation | Passed synthetic topic/goal/model settings and reload; cross-topic API isolation verified |
+| Ingestion/originals | Docling and alternate converter, invalid/duplicate uploads, diagnostics, byte/hash preservation | Passed Docling indexed, MarkItDown/AnyDoc unindexed, invalid header/name rejection; original SHA equal |
+| Grounded chat | Selected source answers, question spanning two sections, unsupported question/limitation, citations and physical pages | Passed two-section 80-token calculation, saved source/page links, honest missing latency |
+| Context boundaries | Selected/unselected files, context-fit errors, full runtime policy, safe topic/path denial | Passed protected-context 422 without saving, policy delivery and cross-topic file/chat 404; broader fault tests targeted |
+| Native/JSON retrieval | Opt-in off/on, finite native search, unsupported-model compatibility through isolated fixtures, truthful source/attempt outcomes | Passed real native direct and one-lookup branches; compatibility/privacy/disconnect use targeted tests |
+| Learning dialogue | One relevant question, constructive follow-up without grades, no automatic proficiency mutation | Constructive correction/no auto proficiency writes passed; single-question/model capability guidance unreliable (Q1/Q2) |
+| Document map | Explicit outline/sections/source inspection; full-section summary, Stop, previous result retained, import to selected existing chat | Passed explicit map, full-section summary, Stop retaining prior result and immutable main-chat import; no-model gap R1-06 |
+| CV/profile | Shared synthetic CV original filename/duplicates/rename/reuse, prerequisites blocked without CV, per-requirement familiarity, manual proficiency topic | Passed CV naming/duplicate/rename/reuse/prerequisites/per-requirement/manual entry; valid rename batch failed R1-02 |
+| CV context | Optional full literal extracted text on/off; current proficiency context without unnecessary CV reinjection | Passed full extracted-text inclusion on/off with token accounting and shared CV reuse |
+| Conversations/versions | Default/named histories, edits/doc changes, old/new continuations, Stop, stale inputs, composer preservation, no-inference version selection | Passed default/named histories, regenerate Stop/incomplete/version selection/composer preservation; R1-17 stale notice |
+| Progress | Editable Markdown/JSON synchronization, compact context, selected-range draft/save, stale provenance, topic sharing/isolation | Passed Markdown synchronization, explicit selected-range draft/save/reload and topic isolation; restore revision gap R1-01 |
+| Failures/recovery | Failed generation, disconnect/Stop/unmount, restart, explicit Regenerate, duplicate requests/lost acknowledgements, leases released | Passed actual Stop/reconciliation and targeted fault/replay tests; whole-process restart pending repaired push |
+| Architecture/contracts | Pure domain decisions, I/O boundaries, typed validation, compatibility and stored identity, no bypasses/test-only branches | Reviewer production-boundary probes complete; batch repairs and full static gates pending |
 
 ## Bug ledger
 
@@ -88,3 +88,10 @@ Tester6 used actual Docling, MarkItDown, AnyDoc and `qwen3.5:4b-q8_0`; coordinat
 The original two-page synthetic PDF remained SHA-256 `de83ba9df4c6c3bf052abfb263063d02ae6b1ea4133f556d522f117399b8331a`. No personal learning data was used. The actual file-picker tool refused local-file access; upload used the production HTTP endpoint, then browser controls drove the resulting ready file. This is not proof of native chooser interaction.
 
 **R1-Q1/Q2 model quality:** six of eight API replies and two coordinator learning replies did not follow the one-question teaching convention consistently; one continuation suggested unsupported external operations. Full runtime policy was actually included, and no tool/access leak occurred. Correct citations and arithmetic do not establish general semantic correctness. Coordinator will evaluate a bounded chat-prompt reinforcement respecting user opt-out, without extra model calls, output rewriting, grades or quiz mode; prompt regression tests can verify dispatch only, and actual-model retests must report residual variability honestly. This does not authorize a structural model/streaming redesign merely to force compliance.
+
+
+## Repair checkpoints — continued 2 December 2026
+
+The usage-limit interruption preserved all owned work and the same isolated services/data. Coders resumed their original path ownership rather than starting another design effort. Red checkpoints: `d291209` profile recovery (22 pass/3 intended fail), `b03f8f4` backend state/compatibility (198 pass/8 intended fail), `8ecb5f6` input/diagnostics/Stop (116 backend pass/12 intended fail/1 skip, 16 web pass/1 intended fail), `19f5ffc` accessibility/no-model (3 pass/8 intended fail). These checkpoints deliberately preserve failing intermediate states.
+
+Coordinator diagnostic implementation `497e0f6` passed127 backend cases but exposed a trailing-C1 goal input removed by normalization. Repair `078da34` validates raw new metadata before trimming:133 targeted backend pass/1 skip,17 reprocessing hook pass; additional metadata-only check74 pass and parity coverage16 pass/1 skip. Parity statuses now distinguish unavailable, partial and mismatch; one failed comparison dominates partial coverage. Error traces retain deciding/searching/answering, and successful stopped-version reconciliation no longer says it is still checking. Full-suite/restart evidence is still pending; these checks establish bounded repairs, not completed acceptance.
