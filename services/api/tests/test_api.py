@@ -133,10 +133,19 @@ def test_upload_validation(setup, name, data, parser, status):
 
 
 def test_upload_size_limit(setup):
-    _, topic, _, _, _, build = setup
+    _, topic, root, _, _, build = setup
     client = build(max_upload_bytes=10)
-    assert upload(client, topic, data=b"%PDF-1" + b"x" * 20).status_code == 413
-    assert client.get(f"/api/topics/{topic}/files").json() == {"files": []}
+    boundary = upload(client, topic, data=b"%PDF-12345")
+    assert boundary.status_code == 201
+    assert (root / topic / boundary.json()["original_name"]).read_bytes() == b"%PDF-12345"
+
+    oversized = upload(client, topic, data=b"%PDF-123456")
+    assert oversized.status_code == 413
+    assert oversized.json() == {"detail": "PDF exceeds the 10 byte upload limit."}
+    files = client.get(f"/api/topics/{topic}/files").json()["files"]
+    assert len(files) == 1 and files[0]["id"] == boundary.json()["id"]
+    assert sorted(path.name for path in (root / topic).iterdir()) == ["files.json", boundary.json()["original_name"]]
+    assert not list((root / topic).glob(".write-*.tmp"))
 
 
 def test_parser_error_keeps_original(setup):
@@ -237,7 +246,7 @@ def test_context_limit_cap(setup):
 
 
 def test_chunked_upload_body_limit(setup):
-    _, topic, _, _, _, build = setup
+    _, topic, root, _, _, build = setup
     client = build(max_upload_bytes=10)
     boundary = "testboundary"
 
@@ -252,6 +261,9 @@ def test_chunked_upload_body_limit(setup):
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
     assert response.status_code == 413
+    assert response.json() == {"detail": "Upload exceeds 10 byte PDF limit."}
+    assert client.get(f"/api/topics/{topic}/files").json() == {"files": []}
+    assert not list((root / topic).glob(".write-*.tmp"))
 
 
 def test_parser_adapters_are_direct_local_python(monkeypatch):
