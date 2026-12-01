@@ -156,6 +156,7 @@ def build_final_evidence_plan(
     initial_evidence_search = ctx.initial_plan["retrieval_record"].get("evidence_search")
     final_retrieval_record = {
         "mode": mode,
+        "tool_transport": "native" if ctx.native_tools else "structured",
         "warning": final_warning,
         "citations": final_citations,
         "evidence_search": dict(
@@ -338,6 +339,10 @@ async def decision_node(_state: ChatOptInState, runtime: Runtime[ChatOptInExecut
     if isinstance(action, AnswerAction):
         ctx.evidence_state["action"] = "answer"
         ctx.evidence_state["outcome"] = "direct_answer"
+        if ctx.native_tools:
+            ctx.initial_plan["retrieval_record"]["inline_source_labels"] = [
+                reference.label for reference in action.references
+            ]
         if not ctx.native_tools:
             ctx.evidence_state["declared_source_labels"] = [reference.label for reference in action.references]
         ctx.evidence_state["final_chunk_ids"] = [str(source["chunk_id"]) for source in ctx.initial_retained]

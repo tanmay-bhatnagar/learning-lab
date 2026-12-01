@@ -96,6 +96,22 @@ describe('captured optional evidence-search wire contract', () => {
     ).toMatchObject({ type: 'done' });
   });
 
+  test('native provenance is additive and validated separately from structured declarations', () => {
+    const saved = asRecord(structuredClone<unknown>(capturedSaved(directCapture)));
+    const messages = saved.messages;
+    if (!Array.isArray(messages)) throw new Error('Capture is missing messages.');
+    const retrieval = asRecord(asRecord(messages[1]).retrieval);
+    retrieval.tool_transport = 'native';
+    retrieval.inline_source_labels = ['E1'];
+    asRecord(retrieval.evidence_search).declared_source_labels = [];
+    expect(messagesResponseSchema.parse(saved)).toEqual(saved);
+    retrieval.tool_transport = 'arbitrary';
+    expect(messagesResponseSchema.safeParse(saved).success).toBe(false);
+    retrieval.tool_transport = 'native';
+    retrieval.inline_source_labels = [1];
+    expect(messagesResponseSchema.safeParse(saved).success).toBe(false);
+  });
+
   test('public evidence status accepts only documented stages and safe warning text', () => {
     expect(streamEventSchema.parse({ type: 'evidence_status', stage: 'searching' })).toEqual({
       type: 'evidence_status',

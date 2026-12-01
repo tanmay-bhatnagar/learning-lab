@@ -468,6 +468,7 @@ async def build_prompt_node(_state: ChatAdmissionState, runtime: Runtime[ChatAdm
     }
     if ctx.extra_search:
         retrieval_record["evidence_search"] = initial_outcomes()
+        retrieval_record["tool_transport"] = "native" if ctx.artifacts.native_tools else "structured"
     prompt_kwargs = dict(
         history=history_messages({"messages": ctx.artifacts.prompt_history}),
         evidence=evidence,

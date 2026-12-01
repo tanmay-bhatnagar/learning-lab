@@ -164,6 +164,8 @@ export const evidenceSearchMetadataSchema = z
 export type EvidenceSearchMetadata = z.infer<typeof evidenceSearchMetadataSchema>;
 
 export const messageRetrievalSchema = z.looseObject({
+  tool_transport: z.enum(['native', 'structured']).nullish(),
+  inline_source_labels: z.array(z.string()).nullish(),
   mode: retrievalTraceModeSchema,
   warning: z.string().nullish(),
   citations: z.array(citationSchema),

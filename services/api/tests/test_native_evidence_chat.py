@@ -107,6 +107,7 @@ def test_native_search_uses_real_pair_same_model_and_captured_scope(tmp_path):
     assert len(saved) == 2
     assert "private planner" not in json.dumps(saved)
     assert "call_synthetic" not in json.dumps(saved)
+    assert saved[1]["retrieval"]["tool_transport"] == "native"
 
 
 def test_native_direct_answer_needs_no_lookup_or_second_generation(tmp_path):
