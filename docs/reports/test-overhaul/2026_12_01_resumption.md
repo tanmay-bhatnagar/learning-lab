@@ -35,3 +35,13 @@ One confirmed review defect mattered: the parity strict xfail initially masked a
 Journey tests now114pass in normal and reversed file order, and each of the six files passes alone (10/54/4/7/22/17). Raw `journey-determinism.log` records outputs. H7/H8/H12 reruns now assertion-kill all three targeted historical reversions. Each has113passing cases alongside the one intended failure; no hang. All coordinator-owned disposable mutation worktrees were removed.
 
 Final static gates pass: engineering, global Ruff, stricter tooling subset, Python formatting, frontend ESLint and Prettier. Frontend896pass/5expected failures and production build pass (existing bundle warnings). Final backend rerun on updated test tree remains in progress. No remote publication performed.
+
+## Full-suite outcome
+
+The full backend run collected at `58d2083` completed: **3411passed,24subtests,16strict xfails,2skips**, three existing dependency deprecations,241.09seconds; raw `backend-final.log`. No hanging test reproduced. Frontend896pass/5expected failures and build/static gates passed. Later additions are narrowly targeted test-only mutation closures and receive supplemental focused runs; the full-run count must not be presented as a subsequent collection.
+
+Prerequisite verification reconciled30specifications:26valid and4invalid anchors; original19assertion kills/7survivors. Chronology and3API regressions kill4more. One bool/range change is equivalent under minimum1024. Caller analysis of the other2publication survivors found valid-state witnesses rather than assuming equivalence, so final helper regression/rechecks are underway. No completed prerequisite mutation replay timeout is counted as an assertion kill; initial classifier parsing mistakes are preserved in raw logs and reconciled explicitly.
+
+Progress8files each pass3standalone repeats and reversed collected-ID execution (32commands). M46 now fails2busy-lock assertions rather than hanging. Platform changed-file subset115pass/1skip/3xfail forward/reverse and per-file runs are stable. Six chat mutations,7historical journey reversions plus M15, and platform probes are documented separately; no aggregate claim that every possible bug is caught. Historic unidentified S3/S5/S7 cannot be recovered retroactively; fresh explicit mutants replace unverifiable identifiers.
+
+Known design decisions remain strict expected failures or documented questions: control-character validation and compatibility, progress backup revision reuse, opt-in trace error-stage meaning, proficiency batch label swaps, stored section pages and route taxonomy inconsistencies. The parity-script false-success bug now has a verified strict expected failure. These are not silently fixed by this test-overhaul scope.

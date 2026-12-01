@@ -22,7 +22,7 @@ Organized by feature on 12 October 2026. Feature folder names contain no more th
 | [Parser Skills](parser-skills/) | [Parser-skill provenance and review](parser-skills/skills-review.md) |
 | [Foundation](foundation/) | [Initial foundation validation and follow-ups](foundation/validation.md) |
 
-These are 40 durable reports. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
+The index identifies separate role reports, historical handoffs and consolidated records. Current API/architecture/engineering documentation stays at its canonical location. Additional combined decision/validation material remains in [runtime policy](../runtime_policy.md) and [query traces](../query_traces.md).
 
 ## Older local reports
 
