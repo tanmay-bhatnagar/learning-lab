@@ -405,7 +405,10 @@ def test_concurrent_reprocess_replay_never_dispatches_a_second_generation(prepar
             await wait_for(gateway.started)
             try:
                 overlaps = await asyncio.gather(*(client.post(url, json=body) for _ in range(3)))
-                assert [(response.status_code, response.json()) for response in overlaps] == [(409, BUSY)] * 3
+                assert all(response.status_code == 200 for response in overlaps)
+                assert all(response.json()["already_accepted"] for response in overlaps)
+                assert {response.json()["status"] for response in overlaps} == {"running"}
+                assert len({response.json()["operation_id"] for response in overlaps}) == 1
                 assert len(gateway.requests) == 1
             finally:
                 gateway.release.set()
