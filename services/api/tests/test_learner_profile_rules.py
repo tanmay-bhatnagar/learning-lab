@@ -142,6 +142,11 @@ def test_profile_reads_legacy_cv_filename_controls_without_rewriting_them():
     assert validate_profile(legacy) == legacy
 
 
+def test_adding_cv_record_rejects_new_control_character_filename():
+    with pytest.raises(InvalidInput):
+        add_cv_record(empty_profile(), _cv(CV_A, "new\x7f.pdf"), expected_revision=0)
+
+
 @pytest.mark.parametrize("filename", ["CON.pdf", "con.PDF", "Nul.pdf", "aux", "COM1.pdf", "lpt9.pdf", "prn.tar.pdf"])
 def test_cv_filename_rejects_windows_reserved_device_names(filename):
     with pytest.raises(InvalidInput) as error:
@@ -472,6 +477,14 @@ def test_manual_text_rejects_del_and_c1_control_characters(field, value):
 def test_proficiency_reads_legacy_control_text_without_rewriting_it():
     legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"))
     assert validate_proficiency(legacy) == legacy
+
+
+def test_batch_can_update_legacy_control_row_without_rewriting_unchanged_text():
+    legacy = _state(_manual(1, "Legacy\x7f concept", notes="Legacy\x85 note"), revision=4)
+    saved = _batch(legacy, updates=[{"id": f"{1:032x}", "comfort": "comfortable"}])
+    assert saved["entries"][0]["concept"] == "Legacy\x7f concept"
+    assert saved["entries"][0]["notes"] == "Legacy\x85 note"
+    assert saved["entries"][0]["comfort"] == "comfortable"
 
 
 @pytest.mark.parametrize("comfort", [None, "pending", "Comfortable", ""])

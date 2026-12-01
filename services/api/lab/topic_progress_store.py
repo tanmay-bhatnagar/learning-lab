@@ -130,9 +130,11 @@ class TopicProgressStore:
             self._write_projection(json_path, updated)
             return updated
         if current["revision"] < high_water:
+            revision = max(current["revision"], high_water) + 1
+            _reserve_revision(lock_file, revision, valid_anchor_bytes=valid_anchor_bytes)
             updated = {
                 **current,
-                "revision": high_water,
+                "revision": revision,
                 "updated_at": datetime.now(UTC).isoformat(),
             }
             self._write_projection(json_path, updated)

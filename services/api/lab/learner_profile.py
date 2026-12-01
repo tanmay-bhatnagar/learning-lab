@@ -29,6 +29,10 @@ _WINDOWS_RESERVED = {
 
 def validate_cv_filename(filename: str) -> str:
     """Validate a user-selected portable basename without renaming it."""
+    return _validate_cv_filename(filename, allow_legacy_controls=False)
+
+
+def _validate_cv_filename(filename: str, *, allow_legacy_controls: bool) -> str:
     invalid = (
         not isinstance(filename, str)
         or not filename
@@ -36,6 +40,7 @@ def validate_cv_filename(filename: str) -> str:
         or filename != filename.strip()
         or any(char in filename for char in '/\\<>:\x00"|?*')
         or any(ord(char) < 32 for char in filename)
+        or (not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in filename))
         or filename.endswith(".")
     )
     if invalid:
@@ -49,7 +54,12 @@ def validate_cv_filename(filename: str) -> str:
 
 def filename_collision_key(filename: str) -> str:
     """Return a portable collision key while leaving the displayed name unchanged."""
-    return unicodedata.normalize("NFC", validate_cv_filename(filename)).casefold()
+    return _filename_collision_key(filename, allow_legacy_controls=True)
+
+
+def _filename_collision_key(filename: str, *, allow_legacy_controls: bool) -> str:
+    checked = _validate_cv_filename(filename, allow_legacy_controls=allow_legacy_controls)
+    return unicodedata.normalize("NFC", checked).casefold()
 
 
 def empty_profile() -> dict[str, Any]:
@@ -89,7 +99,7 @@ def validate_profile(value: object) -> dict[str, Any]:
         ):
             raise CorruptData("Invalid CV record in learner profile; restore a compatible profile backup.")
         try:
-            key = filename_collision_key(original_name)
+            key = _filename_collision_key(original_name, allow_legacy_controls=True)
         except InvalidInput:
             raise CorruptData("Invalid CV filename in learner profile; restore a compatible profile backup.") from None
         if key in seen_names:
@@ -113,8 +123,9 @@ def add_cv_record(profile: dict[str, Any], record: dict[str, Any], expected_revi
     _require_revision(current, expected_revision)
     if record["id"] in {item["id"] for item in current["cvs"]}:
         raise Conflict("This CV version is already registered.")
+    validate_cv_filename(record["original_name"])
     key = filename_collision_key(record["original_name"])
-    if key in {filename_collision_key(item["original_name"]) for item in current["cvs"]}:
+    if key in {_filename_collision_key(item["original_name"], allow_legacy_controls=True) for item in current["cvs"]}:
         raise Conflict("A CV with the same filename is already registered.")
     updated = {**current, "revision": current["revision"] + 1, "cvs": [*current["cvs"], copy.deepcopy(record)]}
     return validate_profile(updated)
@@ -180,8 +191,8 @@ def validate_proficiency(value: object) -> dict[str, Any]:
         ):
             raise CorruptData("Invalid proficiency entry; restore a compatible backup.")
         try:
-            clean_concept = _clean_concept(concept)
-            clean_notes = _clean_notes(notes)
+            clean_concept = _clean_concept(concept, allow_legacy_controls=True)
+            clean_notes = _clean_notes(notes, allow_legacy_controls=True)
         except InvalidInput:
             raise CorruptData("Invalid proficiency entry text; restore a compatible backup.") from None
         if source_kind == "user_manual":
@@ -189,7 +200,7 @@ def validate_proficiency(value: object) -> dict[str, Any]:
                 raise CorruptData("Invalid manual proficiency level; restore a compatible backup.")
             if any(key in entry for key in ("topic_id", "assessment_id", "requirement_id")):
                 raise CorruptData("Manual proficiency cannot carry model assessment identity.")
-            label = proficiency_label_key(clean_concept)
+            label = _proficiency_label_key(clean_concept, allow_legacy_controls=True)
             if label in manual_labels:
                 raise CorruptData("Duplicate manual proficiency concept; restore a compatible backup.")
             manual_labels.add(label)
@@ -226,7 +237,8 @@ def add_manual_proficiency(
         raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
     label = proficiency_label_key(clean_concept)
     if any(
-        entry["source_kind"] == "user_manual" and proficiency_label_key(entry["concept"]) == label
+        entry["source_kind"] == "user_manual"
+        and _proficiency_label_key(entry["concept"], allow_legacy_controls=True) == label
         for entry in current["entries"]
     ):
         raise Conflict("This concept is already in My proficiency.")
@@ -259,15 +271,23 @@ def update_manual_proficiency(
     if selected is None or selected["source_kind"] != "user_manual":
         raise NotFound("Manual proficiency entry not found.")
     changed = {**selected, **updates}
-    changed["concept"] = _clean_concept(changed["concept"])
-    changed["notes"] = _clean_notes(changed.get("notes", ""))
+    changed["concept"] = (
+        _clean_concept(changed["concept"])
+        if "concept" in updates
+        else _clean_concept(changed["concept"], allow_legacy_controls=True)
+    )
+    changed["notes"] = (
+        _clean_notes(changed.get("notes", ""))
+        if "notes" in updates
+        else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+    )
     if changed["comfort"] not in {"comfortable", "refresher", "new", "unsure"}:
         raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
     key = proficiency_label_key(changed["concept"])
     if any(
         entry["id"] != entry_id
         and entry["source_kind"] == "user_manual"
-        and proficiency_label_key(entry["concept"]) == key
+        and _proficiency_label_key(entry["concept"], allow_legacy_controls=True) == key
         for entry in current["entries"]
     ):
         raise Conflict("This concept is already in My proficiency.")
@@ -308,15 +328,25 @@ def apply_proficiency_batch(
     for entry_id, addition in zip(entry_ids, additions, strict=True):
         if not isinstance(addition, dict) or set(addition) != {"concept", "comfort", "notes"}:
             raise InvalidInput("Manual proficiency additions cannot set source identity or assessment fields.")
-        next_state = add_manual_proficiency(
-            next_state,
-            concept=addition["concept"],
-            comfort=addition["comfort"],
-            notes=addition["notes"],
-            expected_revision=next_state["revision"],
-            entry_id=entry_id,
-            updated_at=updated_at,
-        )
+        concept = _clean_concept(addition["concept"])
+        notes = _clean_notes(addition["notes"])
+        comfort = addition["comfort"]
+        if comfort not in {"comfortable", "refresher", "new", "unsure"}:
+            raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
+        next_state = {
+            **next_state,
+            "entries": [
+                *next_state["entries"],
+                {
+                    "id": entry_id,
+                    "concept": concept,
+                    "comfort": comfort,
+                    "notes": notes,
+                    "source_kind": "user_manual",
+                    "updated_at": updated_at,
+                },
+            ],
+        }
 
     if not all(isinstance(update, dict) for update in updates):
         raise InvalidInput("My proficiency updates must be objects.")
@@ -334,13 +364,24 @@ def apply_proficiency_batch(
             raise NotFound("Proficiency entry not found.")
         fields = {key: value for key, value in update.items() if key != "id"}
         if entry["source_kind"] == "user_manual":
-            next_state = update_manual_proficiency(
-                next_state,
-                entry["id"],
-                updates=fields,
-                expected_revision=next_state["revision"],
-                updated_at=updated_at,
+            changed = {**entry, **fields}
+            changed["concept"] = (
+                _clean_concept(changed["concept"])
+                if "concept" in fields
+                else _clean_concept(changed["concept"], allow_legacy_controls=True)
             )
+            changed["notes"] = (
+                _clean_notes(changed.get("notes", ""))
+                if "notes" in fields
+                else _clean_notes(changed.get("notes", ""), allow_legacy_controls=True)
+            )
+            if changed["comfort"] not in {"comfortable", "refresher", "new", "unsure"}:
+                raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
+            changed["updated_at"] = updated_at
+            next_state = {
+                **next_state,
+                "entries": [changed if item["id"] == entry["id"] else item for item in next_state["entries"]],
+            }
             continue
         if set(fields) - {"comfort", "notes"}:
             raise InvalidInput("Model-proposed requirement text and source identity cannot be edited.")
@@ -349,9 +390,18 @@ def apply_proficiency_batch(
         if "comfort" in fields:
             if fields["comfort"] not in {None, "comfortable", "refresher", "new", "unsure"}:
                 raise InvalidInput("Choose Comfortable, Needs a refresher, New to me, or Not sure.")
-        entries = [changed if item["id"] == entry["id"] else item for item in next_state["entries"]]
-        next_state = validate_proficiency({**next_state, "revision": next_state["revision"] + 1, "entries": entries})
+        next_state = {
+            **next_state,
+            "entries": [changed if item["id"] == entry["id"] else item for item in next_state["entries"]],
+        }
 
+    labels: set[str] = set()
+    for entry in next_state["entries"]:
+        if entry["source_kind"] == "user_manual":
+            label = _proficiency_label_key(entry["concept"], allow_legacy_controls=True)
+            if label in labels:
+                raise Conflict("This concept is already in My proficiency.")
+            labels.add(label)
     return validate_proficiency({**next_state, "revision": current["revision"] + 1})
 
 
@@ -518,22 +568,40 @@ def proficiency_context(
 
 
 def proficiency_label_key(concept: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", _clean_concept(concept)).casefold().split())
+    return _proficiency_label_key(concept, allow_legacy_controls=False)
 
 
-def _clean_concept(concept: str) -> str:
+def _proficiency_label_key(concept: str, *, allow_legacy_controls: bool) -> str:
+    cleaned = _clean_concept(concept, allow_legacy_controls=allow_legacy_controls)
+    return " ".join(unicodedata.normalize("NFC", cleaned).casefold().split())
+
+
+def _clean_concept(concept: str, *, allow_legacy_controls: bool = False) -> str:
     if not isinstance(concept, str):
         raise InvalidInput("Concept must be text.")
+    if not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in concept):
+        raise InvalidInput("Concept must contain 1–160 printable characters.")
     value = concept.strip()
-    if not value or len(value) > 160 or any(ord(char) < 32 for char in value):
+    if (
+        not value
+        or len(value) > 160
+        or any(ord(char) < 32 for char in value)
+        or (not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in value))
+    ):
         raise InvalidInput("Concept must contain 1–160 printable characters.")
     return value
 
 
-def _clean_notes(notes: str) -> str:
+def _clean_notes(notes: str, *, allow_legacy_controls: bool = False) -> str:
     if not isinstance(notes, str):
         raise InvalidInput("Proficiency notes must be text.")
+    if not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in notes):
+        raise InvalidInput("Proficiency notes must be at most 240 printable characters.")
     value = notes.strip()
-    if len(value) > 240 or any(ord(char) < 32 and char not in "\n\t" for char in value):
+    if (
+        len(value) > 240
+        or any(ord(char) < 32 and char not in "\n\t" for char in value)
+        or (not allow_legacy_controls and any(0x7F <= ord(char) <= 0x9F for char in value))
+    ):
         raise InvalidInput("Proficiency notes must be at most 240 printable characters.")
     return value
