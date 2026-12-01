@@ -283,3 +283,36 @@ def test_changed_original_or_native_artifact_marks_the_map_stale_until_rebuilt(t
                 },
             )
             assert ok(import_replay)["imported"] is False, "exact import replays succeed after a rebuild"
+
+
+@pytest.mark.parametrize("artifact", ["retrieval.sqlite", "native"])
+def test_deleted_required_artifact_is_reported_without_recreation(template, tmp_path, artifact):
+    case = Workspace((tmp_path / "deleted").resolve())
+    shutil.copytree(template.ws.base, case.base)
+    journey = template.journey
+    key = (
+        "Learning/{topic}/retrieval.sqlite"
+        if artifact == "retrieval.sqlite"
+        else "Learning/{topic}/{original}.docling.json"
+    )
+    target = case.base / _persisted(template)[key].relative_to(template.ws.base)
+    target.unlink()
+    gateway = ScriptedGateway()
+    with running(case, gateway) as client:
+        if artifact == "retrieval.sqlite":
+            response = client.post(
+                f"/api/topics/{journey.topic}/retrieval/trace",
+                json={"query": "calibration", "file_ids": [journey.file_id]},
+            )
+            assert response.status_code == 409
+            assert response.json() == {
+                "detail": "Indexed evidence is unavailable for paper.pdf: the topic retrieval index is missing. "
+                "Restore retrieval.sqlite or re-upload the selected files."
+            }
+        else:
+            response = client.get(f"/api/topics/{journey.topic}/files/{journey.file_id}/parsed")
+            assert response.status_code == 404
+            assert response.json() == {"detail": "File not found."}
+        assert not target.exists(), "a read must not recreate a missing artifact"
+        assert gateway.requests == []
+        assert learner_views(client, template.control) == template.control_views
