@@ -105,6 +105,15 @@ describe('My proficiency panel', () => {
     expect(screen.getByLabelText('Your comfort with Basic Python')).toHaveValue('new');
   });
 
+  test('can discard a temporary manual draft without a saved-name collision', async () => {
+    const user = userEvent.setup();
+    render(<MyProficiencyPanel {...baseProps} />);
+    await user.type(screen.getByRole('textbox', { name: 'Add a skill or concept' }), 'Temporary skill');
+    await user.click(screen.getByRole('button', { name: 'Add skill' }));
+    await user.click(screen.getByRole('button', { name: 'Discard unsaved draft' }));
+    expect(screen.queryByRole('group', { name: 'Temporary skill' })).not.toBeInTheDocument();
+  });
+
   test('shows same-field conflicts while preserving local intent and adopting untouched remote fields', async () => {
     const user = userEvent.setup();
     const saved = {
