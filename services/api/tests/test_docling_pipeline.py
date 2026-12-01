@@ -203,10 +203,10 @@ def test_parse_pdf_bytes_returns_artifacts(monkeypatch):
 
 
 def test_parse_pdf_bytes_defaults_artifacts_path_to_none(monkeypatch):
+    monkeypatch.setenv("DOCLING_ARTIFACTS_PATH", "/cache/ignored")
     _install_docling_mocks(monkeypatch)
     docling_pipeline.parse_pdf_bytes(b"%PDF-1.7\n")
     assert FakePdfPipelineOptions.last_kwargs["artifacts_path"] is None
-    assert "os.environ" not in Path(docling_pipeline.__file__).read_text()
 
 
 def test_parse_pdf_bytes_collects_flat_image_assets(monkeypatch):
