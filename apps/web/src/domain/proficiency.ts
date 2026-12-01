@@ -163,15 +163,15 @@ export function mergeRefreshedDrafts(
     const noteDirty = draft.note !== baselineForSavedRow.note && draft.note !== saved.note;
     const merged: ProficiencyDraft = {
       ...saved,
-      concept: draft.concept !== baselineForSavedRow.concept ? draft.concept : saved.concept,
-      comfort: draft.comfort !== baselineForSavedRow.comfort ? draft.comfort : saved.comfort,
-      note: draft.note !== baselineForSavedRow.note ? draft.note : saved.note,
+      concept: conceptDirty ? draft.concept : saved.concept,
+      comfort: comfortDirty ? draft.comfort : saved.comfort,
+      note: noteDirty ? draft.note : saved.note,
     };
     const nextBaseline: ProficiencyDraft = {
       ...baselineForSavedRow,
-      concept: draft.concept !== baselineForSavedRow.concept ? baselineForSavedRow.concept : saved.concept,
-      comfort: draft.comfort !== baselineForSavedRow.comfort ? baselineForSavedRow.comfort : saved.comfort,
-      note: draft.note !== baselineForSavedRow.note ? baselineForSavedRow.note : saved.note,
+      concept: conceptDirty ? baselineForSavedRow.concept : saved.concept,
+      comfort: comfortDirty ? baselineForSavedRow.comfort : saved.comfort,
+      note: noteDirty ? baselineForSavedRow.note : saved.note,
     };
     if (
       draft.concept !== baselineForSavedRow.concept &&

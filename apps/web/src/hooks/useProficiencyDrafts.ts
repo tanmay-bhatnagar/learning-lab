@@ -29,10 +29,7 @@ export function useProficiencyDrafts(
     incomingSnapshot.requirementIds.some((id, index) => id !== requirementIds[index])
   ) {
     setIncomingSnapshot({ drafts: incoming, requirementIds });
-    setDraftEdits((current) => {
-      const next = mergeRefreshedDrafts(current, incoming, requirementIds).edits;
-      return next;
-    });
+    setDraftEdits((current) => mergeRefreshedDrafts(current, incoming, requirementIds).edits);
   }
 
   const refreshed = mergeRefreshedDrafts(draftEdits, incoming, requirementIds);
@@ -45,10 +42,11 @@ export function useProficiencyDrafts(
         const source = existing?.draft ?? latest.drafts.find((draft) => draft.id === id);
         if (!source) return current;
         const baseline = existing?.isNewAddition ? null : (existing?.baseline ?? { ...source });
-        return [
+        const updated = [
           ...latest.edits.filter((edit) => edit.draft.id !== id),
           { draft: { ...source, ...changes }, baseline, isNewAddition: existing?.isNewAddition ?? false },
         ];
+        return mergeRefreshedDrafts(updated, incoming, requirementIds).edits;
       });
     },
     [incoming, requirementIds],
