@@ -180,3 +180,26 @@ def test_native_regeneration_keeps_prefix_scope_and_replay_never_dispatches(tmp_
     assert (len(model.calls), len(lookups), model.capability_calls) == counts
     assert not app.state.deps.locks[topic].locked()
     assert not app.state.deps.model_generation_lock.locked()
+
+
+def test_native_capability_failure_is_actionable_before_acceptance(tmp_path):
+    from lab.errors import ModelMetadataUnavailable
+
+    class UnavailableNativeModel(NativeModel):
+        async def supports_tools(self, model):
+            raise ModelMetadataUnavailable("private provider diagnostic")
+
+    model = UnavailableNativeModel()
+    app = _app(tmp_path, model)
+    app.state.deps.retriever = _retriever([])
+    client = TestClient(app, raise_server_exceptions=False)
+    topic, record = _topic_with_index(client)
+    response = client.post(
+        f"/api/topics/{topic}/chat", json={**payload(), "file_ids": [record["id"]], "extra_search": True}
+    )
+    assert response.status_code == 409
+    assert "model" in response.json()["detail"].lower()
+    assert "private provider diagnostic" not in response.text
+    assert client.get(f"/api/topics/{topic}/messages").json()["messages"] == []
+    assert model.calls == []
+    assert not app.state.deps.locks[topic].locked()
