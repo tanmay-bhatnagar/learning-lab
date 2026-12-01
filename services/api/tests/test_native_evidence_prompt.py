@@ -113,7 +113,7 @@ def test_native_initial_plan_uses_provider_tool_definition_in_budget_not_json_in
     assert "native function tool" in instruction
     assert "return exactly one json action object" not in instruction
     assert plan["prompt_context"]["used"] == estimate_request(plan["prompt"], tools)
-    assert "tool" not in " ".join(str(message) for message in plan["prompt"])
+    assert '"parameters"' not in " ".join(str(message) for message in plan["prompt"])
     assert kwargs == original
 
 
@@ -169,7 +169,13 @@ def test_native_final_plan_refuses_when_protected_transcript_and_tool_result_do_
     source = _source("only", "A" * 2000)
     evidence, citation = _evidence_and_citation(source)
     kwargs = _kwargs([evidence], [citation], context_limit=1024)
-    call = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "function": {"name": "search_selected_documents", "arguments": {"query": "value"}}}]}
+    call = {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {"id": "c1", "function": {"name": "search_selected_documents", "arguments": {"query": "value"}}}
+        ],
+    }
 
     with pytest.raises(DoesNotFit):
         build_native_final_evidence_prompt(

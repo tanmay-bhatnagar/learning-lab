@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 
-from lab.context import estimate_tokens, prepare_context_details
+from lab.context import estimate_request, estimate_tokens, prepare_context_details
 from lab.contracts import ChatPromptPlan, Citation
 from lab.errors import DoesNotFit, InvalidInput
 
@@ -35,6 +36,9 @@ def build_chat_prompt(
     cv_text: str | None = None,
     cv_name: str | None = None,
     trusted_extra_instruction: str = "",
+    tools: list[dict] | None = None,
+    tail_messages: list[dict[str, object]] | None = None,
+    protect_question: bool = False,
 ) -> ChatPromptPlan:
     evidence_pairs = list(zip(evidence, citations, strict=True))[::-1]
     evidence = [pair[0] for pair in evidence_pairs]
@@ -100,6 +104,15 @@ def build_chat_prompt(
     protected_indices.add(cursor + len(evidence) + len(attachments))
     evidence_start = cursor
     atomic_indices = set(range(evidence_start, evidence_start + len(evidence)))
+    question_index = cursor + len(evidence) + len(attachments)
+    tail = deepcopy(tail_messages or [])
+    if any(not isinstance(message, dict) or message.get("role") not in {"assistant", "tool"} for message in tail):
+        raise InvalidInput("Native conversation tail must contain assistant and tool messages.")
+    tail_indices = set(range(question_index + 1, question_index + 1 + len(tail)))
+    atomic_indices.update(tail_indices)
+    protected_indices.update(tail_indices)
+    if protect_question:
+        protected_indices.add(question_index)
     prompt: list[dict[str, object]] = [
         {"role": "system", "content": system_content},
         *history,
@@ -109,6 +122,7 @@ def build_chat_prompt(
         *evidence,
         *attachments,
         {"role": "user", "content": question},
+        *tail,
     ]
     try:
         prompt, prompt_context, _, retained_indices = prepare_context_details(
@@ -116,6 +130,7 @@ def build_chat_prompt(
             context_limit,
             atomic_indices=atomic_indices,
             protected_indices=protected_indices,
+            overhead_tokens=estimate_request([], tools) - estimate_request([]) if tools else 0,
         )
     except ValueError as exc:
         raise DoesNotFit(f"The selected material does not fit this context limit: {exc}") from exc
@@ -125,6 +140,8 @@ def build_chat_prompt(
         prompt_context = {**prompt_context, "cv_text_tokens": estimate_tokens(cv_text)}
     if progress_message is not None:
         prompt_context = {**prompt_context, "topic_progress_tokens": estimate_tokens(topic_progress_json)}
+    if tools:
+        prompt_context = {**prompt_context, "tool_schema_tokens": estimate_request([], tools) - estimate_request([])}
     citations = retained_citations(citations, evidence_start, retained_indices)
     retrieval_record = {**retrieval_record, "citations": citations}
     return {

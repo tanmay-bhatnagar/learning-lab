@@ -34,12 +34,21 @@ def estimate_messages(messages: list[dict]) -> int:
     return total
 
 
+def estimate_request(messages: list[dict], tools: list[dict] | None = None) -> int:
+    """Count message and native-tool schema bytes with shared request framing."""
+    message_tokens = estimate_messages(messages)
+    if tools is None:
+        return message_tokens
+    return message_tokens + 32 + estimate_tokens(json.dumps(tools, ensure_ascii=False, separators=(",", ":")))
+
+
 def prepare_context_details(
     messages: list[dict],
     context_limit: int = DEFAULT_CONTEXT_LIMIT,
     *,
     atomic_indices: set[int] | None = None,
     protected_indices: set[int] | None = None,
+    overhead_tokens: int = 0,
 ) -> tuple[list[dict], dict[str, int | bool], int, tuple[int, ...]]:
     """Return a bounded prompt, metadata, reserve, and original indices retained.
 
@@ -57,8 +66,10 @@ def prepare_context_details(
     protected = set(protected_indices or ())
     if type(context_limit) is not int or not 256 <= context_limit <= MAX_CONTEXT_LIMIT:
         raise ValueError("context_limit must be an integer between 256 and 32768")
+    if type(overhead_tokens) is not int or overhead_tokens < 0:
+        raise ValueError("overhead_tokens must be a non-negative integer")
     reserve = response_token_reserve(context_limit)
-    budget = context_limit - reserve
+    budget = context_limit - reserve - overhead_tokens
     copied = deepcopy(messages)
     if any(type(index) is not int or not 0 <= index < len(copied) for index in protected | atomic):
         raise ValueError("Message indices must refer to an input message")
@@ -125,8 +136,8 @@ def prepare_context_details(
         if not shorten(latest_user):
             raise ValueError("System messages or protected context exceed prompt budget")
     prompt = selected()
-    used = estimate_messages(prompt)
-    if used > budget:
+    used = estimate_messages(prompt) + overhead_tokens
+    if used > context_limit - reserve:
         raise ValueError("System messages exceed prompt budget")
     return (
         prompt,
