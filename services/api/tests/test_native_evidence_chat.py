@@ -127,3 +127,56 @@ def test_final_unsolicited_call_is_error_without_another_lookup(tmp_path):
     model, lookups, events, *_ = _run(tmp_path, "repeat")
     assert events[-1]["type"] == "error"
     assert len(model.calls) == len(lookups) == 2
+
+
+@pytest.mark.parametrize("named", [False, True])
+@pytest.mark.parametrize("mode", ["search", "unknown"])
+def test_native_regeneration_keeps_prefix_scope_and_replay_never_dispatches(tmp_path, named, mode):
+    from uuid import uuid4
+
+    model = NativeModel(mode)
+    app = _app(tmp_path, model)
+    lookups = []
+    app.state.deps.retriever = _retriever(lookups)
+    client = TestClient(app)
+    topic, record = _topic_with_index(client)
+    store = app.state.deps.store
+    conversation = store.create_conversation(topic, "Native versions")["id"] if named else "default"
+    original_messages = [
+        {"role": "user", "content": "OLD_QUESTION_CANARY", "file_ids": []},
+        {"role": "assistant", "content": "OLD_ANSWER_CANARY", "thinking": "OLD_REASONING_CANARY"},
+        {"role": "user", "content": "LATER_QUESTION_CANARY", "file_ids": []},
+        {"role": "assistant", "content": "LATER_ANSWER_CANARY"},
+    ]
+    store.save_session(topic, {"messages": original_messages}, conversation)
+    base = f"/api/topics/{topic}" + (f"/conversations/{conversation}" if named else "")
+    original = client.get(base + "/messages?include_versions=true").json()
+    body = {
+        "request_id": str(uuid4()),
+        "target_message_id": original["messages"][0]["id"],
+        "path_id": original["active_path_id"],
+        "session_revision": original["session_revision"],
+        "question": "New calibration question",
+        "file_ids": [record["id"]],
+        "model": "local",
+        "context_limit": 32768,
+        "extra_search": True,
+    }
+    response = client.post(base + "/reprocess", json=body)
+    terminal = json.loads(response.text.splitlines()[-1])
+    assert terminal["type"] == ("done" if mode == "search" else "error")
+    current = client.get(base + "/messages?include_versions=true").json()
+    assert (current["active_path_id"] != original["active_path_id"]) == (mode == "search")
+    if mode == "unknown":
+        assert [m["content"] for m in current["messages"]] == [m["content"] for m in original_messages]
+    prompt = json.dumps(model.calls[0]["messages"])
+    assert "New calibration question" in prompt
+    assert all(m["content"] not in prompt for m in original_messages)
+    assert "OLD_REASONING_CANARY" not in prompt
+    counts = len(model.calls), len(lookups), model.capability_calls
+    assert counts == ((2, 2, 1) if mode == "search" else (1, 1, 1))
+    repeated = client.post(base + "/reprocess", json=body)
+    assert repeated.json()["already_accepted"] is True
+    assert (len(model.calls), len(lookups), model.capability_calls) == counts
+    assert not app.state.deps.locks[topic].locked()
+    assert not app.state.deps.model_generation_lock.locked()
