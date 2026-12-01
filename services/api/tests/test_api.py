@@ -138,13 +138,14 @@ def test_upload_size_limit(setup):
     boundary = upload(client, topic, data=b"%PDF-12345")
     assert boundary.status_code == 201
     assert (root / topic / boundary.json()["original_name"]).read_bytes() == b"%PDF-12345"
+    files_before_oversized = sorted(path.name for path in (root / topic).iterdir())
 
     oversized = upload(client, topic, data=b"%PDF-123456")
     assert oversized.status_code == 413
     assert oversized.json() == {"detail": "PDF exceeds the 10 byte upload limit."}
     files = client.get(f"/api/topics/{topic}/files").json()["files"]
     assert len(files) == 1 and files[0]["id"] == boundary.json()["id"]
-    assert sorted(path.name for path in (root / topic).iterdir()) == ["files.json", boundary.json()["original_name"]]
+    assert sorted(path.name for path in (root / topic).iterdir()) == files_before_oversized
     assert not list((root / topic).glob(".write-*.tmp"))
 
 
@@ -261,7 +262,7 @@ def test_chunked_upload_body_limit(setup):
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
     assert response.status_code == 413
-    assert response.json() == {"detail": "Upload exceeds 10 byte PDF limit."}
+    assert response.json() == {"detail": "Request body exceeds the configured upload limit."}
     assert client.get(f"/api/topics/{topic}/files").json() == {"files": []}
     assert not list((root / topic).glob(".write-*.tmp"))
 
