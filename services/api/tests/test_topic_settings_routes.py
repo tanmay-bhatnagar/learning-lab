@@ -14,7 +14,17 @@ from lab.web.app import create_app
 def workspace(tmp_path):
     root = tmp_path.resolve() / "Learning"
     settings = tmp_path.resolve() / "state" / "settings.json"
-    return TestClient(create_app(root, settings)), root, settings
+    return (
+        TestClient(
+            create_app(
+                root,
+                settings,
+                parser_map={"markitdown": lambda _data, _parser: "# Synthetic notes"},
+            )
+        ),
+        root,
+        settings,
+    )
 
 
 @pytest.mark.parametrize("method", ["put", "patch"])
