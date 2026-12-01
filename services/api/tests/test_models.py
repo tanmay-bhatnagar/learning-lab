@@ -133,9 +133,11 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         for configure in [
             lambda: setattr(self, "status", 503),
             lambda: setattr(self, "tags", {"malformed": True}),
+            lambda: setattr(self, "show_status", 503),
         ]:
             with self.subTest(configure=configure):
                 self.status = 200
+                self.show_status = 200
                 self.tags = [{"name": "qwen3.5:4b-q8_0"}]
                 configure()
                 with self.assertRaises(ModelMetadataUnavailable) as caught:

@@ -103,8 +103,11 @@ class OllamaGateway:
 
     async def supports_tools(self, model: str) -> bool:
         """Report native-tool support from the selected installed model's metadata."""
-        async with self._client() as client:
-            _, info = await self._resolve_local_model(client, model)
+        try:
+            async with self._client() as client:
+                _, info = await self._resolve_local_model(client, model)
+        except (httpx.HTTPError, ValueError, ModelMetadataUnavailable) as exc:
+            raise ModelMetadataUnavailable("Model metadata unavailable; cannot verify native-tool support") from exc
         return self._supports_tools(info)
 
     async def embed_texts(
